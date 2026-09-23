@@ -47,7 +47,7 @@ test('indeterminate and error results never read as free', () => {
 
 test('resolver names in the reason are stable regardless of primary order', () => {
   const reason = describeResult(makeResult())
-  assert.match(reason, /^Cloudflare and Google both report no such name/)
+  assert.match(reason, /^Cloudflare and Google have no record of this domain/)
 })
 
 test('third-level-only registries explain where names are actually sold', () => {
@@ -55,7 +55,7 @@ test('third-level-only registries explain where names are actually sold', () => 
     domain: 'lumen.br',
     status: DomainAvailabilityStatus.INDETERMINATE,
   }))
-  assert.equal(reason, 'The .br registry sells names like lumen.com.br, not lumen.br.')
+  assert.equal(reason, 'The .br registry sells domains like lumen.com.br, not lumen.br.')
 })
 
 test('wildcard and resolver failures get their own unclear explanations', () => {
@@ -68,7 +68,7 @@ test('wildcard and resolver failures get their own unclear explanations', () => 
       status: DomainAvailabilityStatus.INDETERMINATE,
       providerStatuses: [{ name: 'Google', ok: false }, { name: 'Cloudflare', ok: true }],
     })),
-    /^Google didn't answer/
+    /^Google did not answer/
   )
 })
 
@@ -77,7 +77,7 @@ test('transient RDAP failures point the user at a retry', () => {
     status: DomainAvailabilityStatus.INDETERMINATE,
     rdapVerification: { status: 'rate_limited', checkedAt: '' },
   }))
-  assert.match(reason, /rate-limiting/)
+  assert.match(reason, /too many requests/)
 })
 
 test('only unremarkable rows are treated as routine', () => {

@@ -6,79 +6,56 @@
 
 <style>
 /*
- * tiptil by night.
- * One rule carries the design: warm light means "you can have this".
- * Chrome stays monochrome night-slate; lamplight is spent only on free
- * names, the Register action and the two dots in the wordmark.
+ * tiptil: every ending of a name, printed like a catalog.
+ * Grey newsprint and soft ink. Red is the printer's spot colour and marks
+ * only the halls; ballpoint blue is the hand that circles what is free.
+ * Taken names are struck through in graphite, so they recede.
  */
 :root {
-  color-scheme: dark;
-  --tt-ground: #111720;
-  --tt-wall: #161d27;
-  --tt-raised: #1b2330;
-  --tt-recess: #0d1219;
-  --tt-line: #232d3a;
-  --tt-line-soft: #1c2530;
-  --tt-ink: #e4e8ee;
-  --tt-mute: #8b97a6;
-  --tt-faint: #5c687a;
+  color-scheme: light;
+  --tt-paper: #e5e1d7;
+  --tt-paper-hi: #eeebe4;
+  --tt-paper-lo: #d8d3c7;
+  --tt-ink: #1b1a18;
+  --tt-ink-2: #4c4843;
+  --tt-ink-3: #635e56;
+  --tt-hair: #b9b4a9;
+  --tt-dot: rgb(27 26 24 / 0.17);
+  --tt-red: #c02f2a;
+  --tt-red-ink: #a82824;
+  --tt-on-red: #f3efe6;
+  --tt-biro: #2b3f9e;
+  --tt-biro-wash: rgb(43 63 158 / 0.08);
+  --tt-graphite: #7b766d;
+  --tt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .08 .42 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 
-  --tt-lamp: #f5c07e;
-  --tt-lamp-text: #f3c58c;
-  --tt-lamp-halo: rgb(245 184 110 / 0.34);
-  --tt-lit-top: #f9d7a6;
-  --tt-lit-bottom: #eeb271;
-  --tt-lit-ink: #3a230c;
-  --tt-halo: 1;
+  --tt-radius-panel: 10px;
+  --tt-radius: 6px;
+  --tt-radius-stamp: 3px;
 
-  --tt-moon: #dde3ea;
-  --tt-moon-ink: #111720;
-
-  --tt-unsure: #d6b07e;
-  --tt-unsure-bg: rgb(214 176 126 / 0.08);
-  --tt-premium: #c7b2ee;
-  --tt-premium-bg: rgb(199 178 238 / 0.12);
-  --tt-parked: #d49a62;
-  --tt-danger: #f0968c;
-
-  --tt-radius: 14px;
-  --tt-radius-sm: 10px;
-
-  --tt-display: "Fanwood Text", "Iowan Old Style", Georgia, serif;
-  --tt-text: "Commissioner Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --tt-display: "Archivo Variable", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --tt-text: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --tt-mono: "Red Hat Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
-/* First light: the same rule at dawn, sunlight on a pale wall. */
-:root.light {
-  color-scheme: light;
-  --tt-ground: #eef1f4;
-  --tt-wall: #f6f8fa;
-  --tt-raised: #ffffff;
-  --tt-recess: #e3e8ed;
-  --tt-line: #d9dfe6;
-  --tt-line-soft: #e6ebf0;
-  --tt-ink: #1b2430;
-  --tt-mute: #5d6977;
-  --tt-faint: #8e99a6;
-
-  --tt-lamp: #e0923a;
-  --tt-lamp-text: #a85b14;
-  --tt-lamp-halo: rgb(232 150 62 / 0.28);
-  --tt-lit-top: #ffe9c8;
-  --tt-lit-bottom: #fbd39c;
-  --tt-lit-ink: #5e3509;
-  --tt-halo: 0;
-
-  --tt-moon: #1b2430;
-  --tt-moon-ink: #f6f8fa;
-
-  --tt-unsure: #8f630e;
-  --tt-unsure-bg: rgb(149 103 15 / 0.07);
-  --tt-premium: #6b54a3;
-  --tt-premium-bg: rgb(107 84 163 / 0.09);
-  --tt-parked: #b0692a;
-  --tt-danger: #b3261e;
+/* Dark theme: the same catalog printed on ink-soaked charcoal stock. */
+:root.night {
+  color-scheme: dark;
+  --tt-paper: #1a1917;
+  --tt-paper-hi: #22211e;
+  --tt-paper-lo: #131210;
+  --tt-ink: #e4dfd3;
+  --tt-ink-2: #bdb7ab;
+  --tt-ink-3: #948e83;
+  --tt-hair: #4a463f;
+  --tt-dot: rgb(228 223 211 / 0.13);
+  --tt-red: #e0584d;
+  --tt-red-ink: #ea7a70;
+  --tt-on-red: #1a1917;
+  --tt-biro: #9aabff;
+  --tt-biro-wash: rgb(154 171 255 / 0.1);
+  --tt-graphite: #8a847a;
+  --tt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .83 .3 0 0 0 -.11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 html,
@@ -90,16 +67,17 @@ body,
 
 body {
   color: var(--tt-ink);
-  background: var(--tt-ground);
+  background-color: var(--tt-paper);
+  background-image: var(--tt-grain);
   font-family: var(--tt-text);
   font-size: 15px;
-  font-weight: 300;
-  line-height: 1.55;
-  /* Commissioner's flair axis gives the strokes softly flared ends. */
-  font-variation-settings: "FLAR" 70;
+  font-weight: 400;
+  font-stretch: 94%;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  transition: background-color 300ms ease, color 300ms ease;
+  caret-color: var(--tt-biro);
+  scrollbar-color: var(--tt-hair) transparent;
 }
 
 * {
@@ -107,18 +85,23 @@ body {
 }
 
 ::selection {
-  color: var(--tt-lit-ink);
-  background: var(--tt-lit-top);
+  color: var(--tt-paper);
+  background: var(--tt-biro);
 }
 
 :focus-visible {
-  outline: 1.5px solid var(--tt-lamp);
+  outline: 2px solid var(--tt-biro);
   outline-offset: 3px;
+}
+
+::placeholder {
+  color: var(--tt-ink-3);
+  opacity: 1;
 }
 
 strong,
 b {
-  font-weight: 500;
+  font-weight: 650;
 }
 
 .app-shell {
@@ -127,13 +110,30 @@ b {
 
 .mono {
   font-family: var(--tt-mono);
+  font-stretch: normal;
 }
 
-/* The whisper: italic display for state words and titles. */
-.tt-say {
+/* The catalog's loud voice: condensed black caps, for halls and titles. */
+.tt-display {
   font-family: var(--tt-display);
-  font-style: italic;
-  font-weight: 400;
+  font-stretch: 62%;
+  font-weight: 850;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+/* Codes, captions and small labels: condensed caps, never tracked wide. */
+.tt-caps {
+  font-family: var(--tt-display);
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.tt-panel {
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius-panel);
 }
 
 .visually-hidden {
@@ -145,29 +145,39 @@ b {
   white-space: nowrap;
 }
 
-/* Buttons */
+/* Buttons: printed boxes. A second line inside means pressed or hovered. */
 .tt-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: var(--tt-radius-sm);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 450;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius);
+  color: var(--tt-ink);
+  background: transparent;
+  font-family: var(--tt-display);
+  font-size: 0.95rem;
+  font-stretch: 72%;
+  font-weight: 800;
   line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition: filter 160ms ease, box-shadow 160ms ease, color 160ms ease, background-color 160ms ease;
+  transition: box-shadow 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.tt-btn:hover:not(:disabled),
+.tt-btn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-ink);
 }
 
 .tt-btn:disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .tt-btn svg {
@@ -175,80 +185,69 @@ b {
   height: 12px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* Lit: only for acting on a name you can have. */
-.tt-btn-lit {
-  color: var(--tt-lit-ink);
-  background: linear-gradient(180deg, var(--tt-lit-top), var(--tt-lit-bottom));
-  font-weight: 500;
-  box-shadow: 0 0 22px var(--tt-lamp-halo);
+/* Ink: the one solid button per decision. */
+.tt-btn-ink {
+  color: var(--tt-paper);
+  background: var(--tt-ink);
 }
 
-.tt-btn-lit:hover:not(:disabled) {
-  filter: brightness(1.05);
-  box-shadow: 0 0 30px var(--tt-lamp-halo);
+.tt-btn-ink:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--tt-paper);
 }
 
-/* Moon: the neutral bright, for starting a check. */
-.tt-btn-moon {
-  color: var(--tt-moon-ink);
-  background: var(--tt-moon);
+.tt-btn-sm {
+  min-height: 32px;
+  padding: 0 12px;
+  border-width: 1.5px;
+  font-size: 0.8rem;
 }
 
-.tt-btn-moon:hover:not(:disabled) {
-  filter: brightness(1.06);
+.tt-btn-sm:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
 }
 
-.tt-btn-outline {
-  color: var(--tt-ink);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+.tt-btn-ink.tt-btn-sm:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper);
 }
 
-.tt-btn-outline:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
-}
-
-/* Quiet: an underlined word, for everything secondary. */
-.tt-quiet {
+/* Link: an underlined caption, for everything secondary. */
+.tt-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 0 2px;
+  padding: 0 1px;
   border: 0;
-  color: var(--tt-mute);
+  color: var(--tt-ink);
   background: none;
-  font: inherit;
-  font-size: 0.84rem;
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   text-decoration: underline;
-  text-decoration-color: var(--tt-faint);
-  text-decoration-thickness: 1px;
+  text-decoration-color: var(--tt-ink-3);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 160ms ease, text-decoration-color 160ms ease;
+  transition: text-decoration-color 140ms ease, color 140ms ease;
 }
 
-.tt-quiet:hover:not(:disabled),
-.tt-quiet[aria-expanded="true"] {
-  color: var(--tt-ink);
-  text-decoration-color: var(--tt-mute);
+.tt-link:hover:not(:disabled),
+.tt-link[aria-expanded="true"] {
+  text-decoration-color: var(--tt-ink);
 }
 
-.tt-quiet:disabled {
+.tt-link:disabled {
   cursor: default;
-  opacity: 0.6;
-}
-
-.tt-btn-sm {
-  min-height: 34px;
-  padding: 0 14px;
-  font-size: 0.8125rem;
+  opacity: 0.55;
 }
 
 .tt-spinner {
@@ -269,6 +268,7 @@ b {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

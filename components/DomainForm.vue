@@ -1,56 +1,42 @@
 <template>
   <form class="search-form" novalidate @submit.prevent="handleSubmit">
-    <div class="search-row">
-      <div class="field" :class="{ invalid: Boolean(visibleError) }">
-        <label for="domain" class="visually-hidden">Name to check, without an ending</label>
-        <input
-          id="domain"
-          ref="inputEl"
-          v-model="domain"
-          type="text"
-          name="domain"
-          class="field-input mono"
-          placeholder="yourname"
-          autocomplete="off"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          enterkeyhint="search"
-          :aria-invalid="Boolean(visibleError)"
-          aria-describedby="domain-note"
-        />
-        <span
-          v-if="showSuffix"
-          class="field-suffix"
-          :style="{ '--chars': suffixOffset }"
-          aria-hidden="true"
-        >
-          <span class="mono">{{ orderedSelection[0] }}</span>
-          <span v-if="displayCount > 1" class="suffix-more">+{{ displayCount - 1 }}</span>
-        </span>
-        <kbd v-if="!domain" class="field-kbd" aria-hidden="true">/</kbd>
-        <button
-          v-else-if="!checking"
-          type="button"
-          class="field-clear"
-          aria-label="Clear name"
-          @click="clearDomain"
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-        </button>
-      </div>
-
-      <button
-        v-if="!checking"
-        type="submit"
-        class="tt-btn tt-btn-moon go"
-        :disabled="!parsed.label || displayCount === 0"
+    <div class="field" :class="{ invalid: Boolean(visibleError) }">
+      <label for="domain" class="visually-hidden">Name to check, without an ending</label>
+      <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
+      <input
+        id="domain"
+        ref="inputEl"
+        v-model="domain"
+        type="text"
+        name="domain"
+        class="field-input mono"
+        placeholder="yourname"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        :aria-invalid="Boolean(visibleError)"
+        aria-describedby="domain-note"
+      />
+      <span
+        v-if="showSuffix"
+        class="field-suffix"
+        :style="{ '--chars': suffixOffset }"
+        aria-hidden="true"
       >
-        check {{ displayCount }} {{ displayCount === 1 ? 'domain' : 'domains' }}
-      </button>
-      <button v-else type="button" class="tt-btn tt-btn-outline go" @click="emit('cancel')">
-        <span class="stop-icon" aria-hidden="true"></span>
-        stop
+        <span class="mono">{{ orderedSelection[0] }}</span>
+        <span v-if="displayCount > 1" class="suffix-more">+{{ displayCount - 1 }}</span>
+      </span>
+      <kbd v-if="!domain" class="field-kbd" aria-hidden="true">/</kbd>
+      <button
+        v-else-if="!checking"
+        type="button"
+        class="field-clear"
+        aria-label="Clear name"
+        @click="clearDomain"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
       </button>
     </div>
 
@@ -65,11 +51,36 @@
         </template>
       </template>
       <template v-else-if="normalizationNote">{{ normalizationNote }}</template>
-      <template v-else-if="displayCount === 0">Pick at least one ending below.</template>
+      <template v-else-if="displayCount === 0">Choose at least one ending below.</template>
     </p>
 
+    <div class="actions-row">
+      <button
+        v-if="!checking"
+        type="submit"
+        class="tt-btn tt-btn-ink go"
+        :disabled="!parsed.label || displayCount === 0"
+      >
+        check {{ displayCount }} {{ displayCount === 1 ? 'domain' : 'domains' }}
+      </button>
+      <button v-else type="button" class="tt-btn go" @click="emit('cancel')">
+        <span class="stop-icon" aria-hidden="true"></span>
+        stop
+      </button>
+      <button
+        type="button"
+        class="tt-btn picker-toggle"
+        :aria-expanded="pickerOpen"
+        aria-controls="tld-picker"
+        @click="pickerOpen = !pickerOpen"
+      >
+        {{ pickerOpen ? 'done' : 'choose endings' }}
+        <svg viewBox="0 0 16 16" aria-hidden="true" :class="{ flipped: pickerOpen }"><path d="M4 6l4 4 4-4" /></svg>
+      </button>
+    </div>
+
     <div class="scope">
-      <span id="scope-label" class="scope-label">endings</span>
+      <span id="scope-label" class="scope-label tt-caps">Groups of endings</span>
       <div class="presets" role="group" aria-labelledby="scope-label">
         <button
           v-for="group in TLD_GROUPS"
@@ -81,21 +92,11 @@
           :title="group.blurb"
           @click="toggleGroup(group)"
         >
-          <span class="preset-dot" aria-hidden="true"></span>
-          {{ group.label.toLowerCase() }}
+          <span class="preset-letter" aria-hidden="true">{{ GROUP_LETTERS[group.key] }}</span>
+          {{ group.label }}
           <span class="preset-count">
             {{ groupState(group) === 'some' ? `${groupSelectedCount(group)}/${group.tlds.length}` : group.tlds.length }}
           </span>
-        </button>
-        <button
-          type="button"
-          class="tt-quiet picker-toggle"
-          :aria-expanded="pickerOpen"
-          aria-controls="tld-picker"
-          @click="pickerOpen = !pickerOpen"
-        >
-          {{ pickerOpen ? 'done' : 'choose endings' }}
-          <svg viewBox="0 0 16 16" aria-hidden="true" :class="{ flipped: pickerOpen }"><path d="M4 6l4 4 4-4" /></svg>
         </button>
       </div>
     </div>
@@ -108,12 +109,12 @@
           v-model="tldQuery"
           type="search"
           class="picker-filter mono"
-          placeholder="Filter, e.g. de"
+          placeholder="Filter, for example .de"
           autocomplete="off"
           spellcheck="false"
         />
         <span class="picker-summary">{{ selectedCount }} selected</span>
-        <button type="button" class="tt-quiet" :disabled="selectedCount === 0" @click="selected = []">
+        <button type="button" class="tt-link" :disabled="selectedCount === 0" @click="selected = []">
           clear all
         </button>
       </div>
@@ -121,12 +122,13 @@
       <div class="picker-groups">
         <section v-for="group in pickerGroups" :key="group.key" class="picker-group" :aria-label="group.label">
           <header class="picker-group-head">
-            <strong class="tt-say">{{ group.label.toLowerCase() }}</strong>
-            <span>{{ group.blurb }}</span>
+            <span class="preset-letter" aria-hidden="true">{{ GROUP_LETTERS[group.key] }}</span>
+            <strong class="tt-caps">{{ group.label }}</strong>
             <span class="picker-group-actions">
-              <button type="button" class="tt-quiet" @click="setGroup(group, true)">all</button>
-              <button type="button" class="tt-quiet" @click="setGroup(group, false)">none</button>
+              <button type="button" class="tt-link" @click="setGroup(group, true)">all</button>
+              <button type="button" class="tt-link" @click="setGroup(group, false)">none</button>
             </span>
+            <span class="picker-group-blurb">{{ group.blurb }}</span>
           </header>
           <div class="chips">
             <button
@@ -146,11 +148,11 @@
     </div>
 
     <p v-if="displayCount > LARGE_SCAN" class="scope-note">
-      {{ displayCount }} endings take a while to check. Results appear as they come in, and you can stop at any time.
+      A check of {{ displayCount }} endings takes some time. Results show as they arrive. You can stop the check at any time.
     </p>
 
     <div v-if="recent.length" class="recent">
-      <span class="recent-label">recent</span>
+      <span class="recent-label tt-caps">Recent</span>
       <button
         v-for="label in recent"
         :key="label"
@@ -161,14 +163,14 @@
       >
         {{ label }}
       </button>
-      <button type="button" class="tt-quiet recent-clear" @click="emit('clearRecent')">clear</button>
+      <button type="button" class="tt-link recent-clear" @click="emit('clearRecent')">clear</button>
     </div>
   </form>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ALL_TLDS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
+import { ALL_TLDS, GROUP_LETTERS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
 
 const props = defineProps<{
   checking: boolean
@@ -179,6 +181,8 @@ const emit = defineEmits<{
   submit: [payload: { domain: string, tlds: string[] }]
   cancel: []
   clearRecent: []
+  // The label and endings as typed, so the page can print the catalog before a check.
+  draft: [payload: { label: string, tlds: string[] }]
 }>()
 
 const ENDINGS_KEY = 'tiptil:endings'
@@ -244,26 +248,26 @@ const validation = computed<Validation | null>(() => {
     const joined = label.replace(/\s+/g, '')
     const hyphenated = label.replace(/\s+/g, '-')
     return {
-      message: "Domain names can't contain spaces.",
+      message: 'A name cannot contain spaces.',
       suggestions: [joined, hyphenated].filter(candidate => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(candidate)),
     }
   }
 
   if (/[^\x00-\x7f]/.test(label)) {
-    return { message: "Accented and non-Latin letters aren't supported yet.", suggestions: [] }
+    return { message: 'tiptil cannot check accented or non-Latin letters yet.', suggestions: [] }
   }
 
   if (/[^a-z0-9-]/.test(label)) {
-    return { message: 'Use only letters, numbers and hyphens.', suggestions: [] }
+    return { message: 'Use only the letters a to z, numbers, and hyphens.', suggestions: [] }
   }
 
   if (label.startsWith('-') || label.endsWith('-')) {
     const trimmed = label.replace(/^-+|-+$/g, '')
-    return { message: "A name can't start or end with a hyphen.", suggestions: trimmed.length >= 2 ? [trimmed] : [] }
+    return { message: 'A name cannot start or end with a hyphen.', suggestions: trimmed.length >= 2 ? [trimmed] : [] }
   }
 
   if (label.length > 63) {
-    return { message: 'Keep it to 63 characters or fewer.', suggestions: [] }
+    return { message: 'Use 63 characters or fewer.', suggestions: [] }
   }
 
   if (label.length < 2) {
@@ -285,16 +289,22 @@ const normalizationNote = computed(() => {
 
   if (knownSuffix.value) {
     return addsSuffix.value
-      ? `We'll check ${label} and add ${knownSuffix.value} to your endings.`
-      : `We'll check ${label}. ${knownSuffix.value} is already in your endings.`
+      ? `tiptil will check ${label} and add ${knownSuffix.value} to your endings.`
+      : `tiptil will check ${label}. Your endings already include ${knownSuffix.value}.`
   }
 
   return parsed.value.suffix
-    ? `We'll check just ${label}. Choose endings below.`
-    : `We'll check ${label}.`
+    ? `tiptil does not know that ending. It will check ${label} with the endings that you choose below.`
+    : `tiptil will check ${label}.`
 })
 
 const suffixOffset = computed(() => (domain.value ? domain.value.length : PLACEHOLDER.length))
+
+watch(
+  [() => (validation.value ? '' : parsed.value.label), orderedSelection],
+  ([label, tlds]) => emit('draft', { label, tlds }),
+  { immediate: true },
+)
 
 const showSuffix = computed(() =>
   selectedCount.value > 0 &&
@@ -421,80 +431,91 @@ defineExpose({ runLabel })
   display: grid;
 }
 
-.search-row {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-}
-
 .field {
   position: relative;
-  flex: 1;
-  min-width: 0;
-  --field-pad: 20px;
-  --field-size: 1.375rem;
+  --field-pad: 46px;
+  --field-size: 1.3rem;
+}
+
+.field-icon {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--tt-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .field-input {
   width: 100%;
-  height: 62px;
-  padding: 0 54px 0 var(--field-pad);
-  border: 0;
+  height: 58px;
+  padding: 0 52px 0 var(--field-pad);
+  border: 2px solid var(--tt-ink);
   border-radius: var(--tt-radius);
   color: var(--tt-ink);
-  background: var(--tt-wall);
+  background: var(--tt-paper-hi);
   font-size: var(--field-size);
-  font-weight: 400;
-  box-shadow: inset 0 0 0 1px var(--tt-line);
-  transition: box-shadow 160ms ease;
-}
-
-.field-input::placeholder {
-  color: var(--tt-faint);
-  font-weight: 300;
+  font-weight: 450;
 }
 
 .field-input:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper-hi), inset 0 0 0 3px var(--tt-ink);
+}
+
+.field-input:focus-visible {
+  outline: 2px solid var(--tt-biro);
+  outline-offset: 3px;
 }
 
 .field.invalid .field-input {
-  box-shadow: inset 0 0 0 1px var(--tt-danger);
+  border-color: var(--tt-red-ink);
 }
 
 /* Monospace input, so the preview can sit right after the typed text. */
 .field-suffix {
   position: absolute;
   top: 50%;
-  left: calc(var(--field-pad) + var(--chars) * 1ch);
+  left: calc(var(--field-pad) + 2px + var(--chars) * 1ch);
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  color: var(--tt-faint);
+  gap: 8px;
+  color: var(--tt-ink-3);
   font-family: var(--tt-mono);
   font-size: var(--field-size);
-  font-weight: 300;
+  font-weight: 400;
   transform: translateY(-50%);
   pointer-events: none;
 }
 
 .suffix-more {
-  color: var(--tt-faint);
-  font-family: var(--tt-text);
-  font-size: 0.75rem;
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 700;
 }
 
 .field-kbd,
 .field-clear {
   position: absolute;
   top: 50%;
-  right: 16px;
+  right: 14px;
   transform: translateY(-50%);
 }
 
 .field-kbd {
-  color: var(--tt-faint);
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--tt-ink-3);
+  border-radius: 4px;
+  color: var(--tt-ink-2);
   font-family: var(--tt-mono);
   font-size: 0.8rem;
   pointer-events: none;
@@ -507,8 +528,8 @@ defineExpose({ runLabel })
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  color: var(--tt-faint);
+  border-radius: 4px;
+  color: var(--tt-ink-2);
   background: none;
   cursor: pointer;
 }
@@ -522,34 +543,19 @@ defineExpose({ runLabel })
   height: 13px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.8;
   stroke-linecap: round;
-}
-
-.go {
-  min-width: 176px;
-  height: 62px;
-  padding: 0 24px;
-  border-radius: var(--tt-radius);
-  font-size: 0.95rem;
-}
-
-.stop-icon {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  background: currentColor;
 }
 
 .field-note {
   min-height: 1.5em;
-  margin: 8px 2px 0;
-  color: var(--tt-mute);
+  margin: 8px 1px 0;
+  color: var(--tt-ink-2);
   font-size: 0.84rem;
 }
 
 .field-note.error {
-  color: var(--tt-danger);
+  color: var(--tt-red-ink);
 }
 
 .inline-suggestion {
@@ -559,9 +565,43 @@ defineExpose({ runLabel })
   background: none;
   font-size: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--tt-faint);
+  text-decoration-color: var(--tt-biro);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.go {
+  flex: 1 1 180px;
+  min-height: 52px;
+  font-size: 1.05rem;
+}
+
+.picker-toggle {
+  flex: 0 1 auto;
+  min-height: 52px;
+}
+
+.picker-toggle svg {
+  transition: transform 160ms ease;
+}
+
+.picker-toggle svg.flipped {
+  transform: rotate(180deg);
+}
+
+.stop-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: currentColor;
 }
 
 .scope,
@@ -573,171 +613,162 @@ defineExpose({ runLabel })
 }
 
 .scope {
-  margin-top: 6px;
+  margin-top: 22px;
 }
 
 .recent {
-  margin-top: 14px;
+  margin-top: 22px;
 }
 
 .scope-label,
 .recent-label {
-  width: 76px;
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
+  width: 100%;
+  font-size: 0.8rem;
 }
 
 .presets {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
 }
 
+/* Group keys: a red letter block, then the group's name and size. */
 .preset {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 14px 0 11px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--tt-mute);
-  background: none;
-  font: inherit;
-  font-size: 0.875rem;
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+  align-items: center;
+  height: 36px;
+  padding: 0 11px 0 6px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: var(--tt-radius);
+  color: var(--tt-ink);
+  background: transparent;
+  font-family: var(--tt-display);
+  font-size: 0.86rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: color 160ms ease, box-shadow 160ms ease;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
-.preset:hover {
-  color: var(--tt-ink);
-}
-
-.preset-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--tt-faint);
-}
-
-.preset.all {
-  color: var(--tt-ink);
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
-}
-
-.preset.all .preset-dot {
-  background: var(--tt-ink);
-  box-shadow: none;
-}
-
-/* Half-lit: some endings in this group are picked. */
-.preset.some {
-  color: var(--tt-ink);
-  box-shadow: inset 0 0 0 1px var(--tt-line);
-}
-
-.preset.some .preset-dot {
-  background: linear-gradient(90deg, var(--tt-ink) 50%, transparent 50%);
-  box-shadow: inset 0 0 0 1px var(--tt-ink);
+.preset-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--tt-red);
+  border-radius: 3px;
+  color: var(--tt-red-ink);
+  font-family: var(--tt-display);
+  font-size: 0.85rem;
+  font-stretch: 70%;
+  font-weight: 850;
 }
 
 .preset-count {
-  color: var(--tt-faint);
-  font-size: 0.78rem;
+  color: var(--tt-ink-3);
   font-variant-numeric: tabular-nums;
 }
 
-.picker-toggle {
-  margin-left: 4px;
+.preset:hover {
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
 }
 
-.picker-toggle svg {
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 160ms ease;
+.preset.all {
+  color: var(--tt-paper);
+  background: var(--tt-ink);
 }
 
-.picker-toggle svg.flipped {
-  transform: rotate(180deg);
+.preset.all .preset-letter,
+.preset.some .preset-letter {
+  border-color: var(--tt-red);
+  color: var(--tt-on-red);
+  background: var(--tt-red);
+}
+
+.preset.all .preset-count {
+  color: var(--tt-paper);
+  opacity: 0.7;
+}
+
+.preset.all:hover {
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper);
+}
+
+/* Half picked: a second line inside, like a pressed box. */
+.preset.some {
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
 }
 
 .picker {
   margin-top: 14px;
-  border-radius: var(--tt-radius);
-  background: var(--tt-wall);
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius-panel);
+  background: var(--tt-paper-hi);
 }
 
 .picker-top {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   align-items: center;
   padding: 12px 14px;
-  border-bottom: 1px solid var(--tt-line-soft);
+  border-bottom: 1.5px solid var(--tt-ink);
 }
 
 .picker-filter {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   height: 36px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--tt-radius-sm);
+  padding: 0 10px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: var(--tt-radius);
   color: var(--tt-ink);
-  background: var(--tt-recess);
+  background: var(--tt-paper);
   font-size: 0.875rem;
 }
 
-.picker-filter::placeholder {
-  color: var(--tt-faint);
-}
-
 .picker-filter:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
+  outline: 2px solid var(--tt-biro);
+  outline-offset: 2px;
 }
 
 .picker-summary {
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
+  color: var(--tt-ink-2);
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .picker-groups {
-  max-height: 340px;
+  max-height: 360px;
   overflow-y: auto;
-  padding: 4px 14px 14px;
+  padding: 2px 14px 14px;
   overscroll-behavior: contain;
 }
 
 .picker-group + .picker-group {
-  border-top: 1px solid var(--tt-line-soft);
+  border-top: 1px solid var(--tt-hair);
 }
 
 .picker-group-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
+  gap: 2px 10px;
+  align-items: center;
   padding: 14px 0 10px;
 }
 
 .picker-group-head strong {
-  color: var(--tt-ink);
-  font-size: 1.1rem;
+  font-size: 0.95rem;
 }
 
-.picker-group-head > span:not(.picker-group-actions) {
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
+.picker-group-blurb {
+  width: 100%;
+  color: var(--tt-ink-2);
+  font-size: 0.8rem;
 }
 
 .picker-group-actions {
@@ -753,88 +784,80 @@ defineExpose({ runLabel })
 }
 
 .tld-chip {
-  min-width: 54px;
-  height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  color: var(--tt-faint);
-  background: var(--tt-recess);
-  font-size: 0.8125rem;
+  min-width: 52px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1.2px solid var(--tt-ink-3);
+  border-radius: 4px;
+  color: var(--tt-ink-2);
+  background: transparent;
+  font-size: 0.8rem;
   cursor: pointer;
-  transition: color 160ms ease, background-color 160ms ease;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
 
 .tld-chip:hover {
-  color: var(--tt-mute);
+  border-color: var(--tt-ink);
+  color: var(--tt-ink);
 }
 
 .tld-chip[aria-pressed="true"] {
-  color: var(--tt-ink);
-  background: var(--tt-raised);
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
+  border-color: var(--tt-ink);
+  color: var(--tt-paper);
+  background: var(--tt-ink);
 }
 
 .picker-empty {
   margin: 12px 0 0;
-  color: var(--tt-faint);
+  color: var(--tt-ink-2);
   font-size: 0.875rem;
 }
 
 .scope-note {
   margin: 12px 0 0;
-  color: var(--tt-mute);
-  font-size: 0.8125rem;
+  color: var(--tt-ink-2);
+  font-size: 0.82rem;
 }
 
 .recent-chip {
-  height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--tt-mute);
-  background: var(--tt-wall);
-  font-size: 0.8125rem;
+  height: 30px;
+  padding: 0 10px;
+  border: 1.2px solid var(--tt-ink);
+  border-radius: 4px;
+  color: var(--tt-ink);
+  background: transparent;
+  font-size: 0.82rem;
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: box-shadow 140ms ease;
 }
 
 .recent-chip:hover:not(:disabled) {
-  color: var(--tt-ink);
+  box-shadow: inset 0 0 0 1.2px var(--tt-paper), inset 0 0 0 2.2px var(--tt-ink);
 }
 
 .recent-chip:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
 }
 
 .recent-clear {
-  margin-left: 6px;
-  font-size: 0.8rem;
+  margin-left: 4px;
 }
 
 @media (max-width: 640px) {
-  .search-row {
-    flex-direction: column;
-  }
-
   .field {
-    --field-pad: 16px;
-    --field-size: 1.2rem;
+    --field-pad: 42px;
+    --field-size: 1.15rem;
   }
 
   .field-input {
-    height: 56px;
+    height: 54px;
   }
 
-  .go {
+  .go,
+  .picker-toggle {
     width: 100%;
-    height: 50px;
-  }
-
-  .scope-label,
-  .recent-label {
-    width: 100%;
+    flex-basis: 100%;
   }
 }
 </style>

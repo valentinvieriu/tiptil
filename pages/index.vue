@@ -1,116 +1,110 @@
 <template>
   <div class="page">
-    <header class="topbar">
+    <header class="masthead">
       <a href="/" class="brand" aria-label="tiptil, home">
         <TiptilMark class="brand-mark" />
       </a>
+      <p class="masthead-title tt-display">Domain checker</p>
+      <p class="masthead-tag tt-caps">Free, with no account<br />and no tracking.</p>
       <nav class="topnav" aria-label="Page">
-        <a href="#how-it-works" class="topnav-link">how it works</a>
+        <a href="#how-it-works" class="topnav-link">How it works</a>
         <button
           type="button"
           class="topnav-link theme-toggle"
-          :aria-pressed="isLight"
-          :title="isLight ? 'Switch to night' : 'Switch to first light'"
+          :title="isNight ? 'Use the light theme' : 'Use the dark theme'"
           @click="toggleTheme"
         >
-          <span class="theme-dot" aria-hidden="true"></span>
-          {{ isLight ? 'night' : 'first light' }}
+          <span class="theme-glyph" aria-hidden="true"></span>
+          {{ isNight ? 'Light theme' : 'Dark theme' }}
         </button>
         <a href="#saved" class="topnav-link">
-          saved<span v-if="saved.length" class="topnav-count">{{ saved.length }}</span>
+          Saved<span v-if="saved.length" class="topnav-count">{{ saved.length }}</span>
         </a>
       </nav>
     </header>
 
-    <div class="layout">
-      <main class="main-col">
-        <section class="intro" aria-labelledby="page-title">
-          <h1 id="page-title" class="tt-say">is your name still free?</h1>
-          <p class="lede">
-            Type a name and tiptil checks every ending from your browser,
-            without tipping off a single registrar.
+    <main class="spread">
+      <section class="index-col" aria-labelledby="page-title">
+        <h1 id="page-title" class="tt-display">Is your name still free?</h1>
+        <p class="lede">
+          Type a name, and tiptil checks it with each ending that you choose, such as .com or .io.
+          The checks run in your browser, so registrars (the companies that sell domains) do not see your search.
+        </p>
+        <DomainForm
+          ref="formRef"
+          :checking="isChecking"
+          :recent="recent"
+          @submit="handleSubmit"
+          @cancel="handleCancel"
+          @clear-recent="clearRecent"
+          @draft="draft = $event"
+        />
+      </section>
+
+      <section class="catalog-col" aria-labelledby="catalog-title">
+        <header class="catalog-head">
+          <h2 id="catalog-title" class="catalog-title">
+            <span class="tt-display">Endings</span>
+            <span class="catalog-for">for <span class="mono catalog-label">{{ shownLabel }}</span></span>
+          </h2>
+          <p class="summary" aria-live="polite">
+            <template v-if="!requested">
+              {{ previewEntries.length }} {{ previewEntries.length === 1 ? 'ending' : 'endings' }} selected
+            </template>
+            <template v-else-if="isChecking">Checking…</template>
+            <template v-else>
+              <span class="sum free"><b>{{ counts.free }}</b> free</span>
+              <span v-if="counts.unclear" class="sum"><b>{{ counts.unclear }}</b> unsure</span>
+              <span v-if="counts.premium" class="sum"><b>{{ counts.premium }}</b> premium</span>
+              <span class="sum taken"><b>{{ counts.taken }}</b> taken</span>
+            </template>
           </p>
-          <DomainForm
-            ref="formRef"
-            :checking="isChecking"
-            :recent="recent"
-            @submit="handleSubmit"
-            @cancel="handleCancel"
-            @clear-recent="clearRecent"
-          />
-        </section>
+        </header>
 
-        <section v-if="requested" class="results" aria-labelledby="results-title">
-          <header class="results-head">
-            <h2 id="results-title">
-              results for <span class="mono results-label">{{ requested.label }}</span>
-            </h2>
-            <p class="summary" aria-live="polite">
-              <template v-if="isChecking">
-                <span class="tt-say">checking…</span>
-              </template>
-              <template v-else>
-                <!-- Numbers stay in the text face; Fanwood's old-style figures read as "1 5". -->
-                <span class="sum free"><b>{{ counts.free }}</b> <span class="tt-say">free</span></span>
-                <span v-if="counts.unclear" class="sum unsure"><b>{{ counts.unclear }}</b> <span class="tt-say">unsure</span></span>
-                <span v-if="counts.premium" class="sum premium"><b>{{ counts.premium }}</b> <span class="tt-say">premium</span></span>
-                <span class="sum taken"><b>{{ counts.taken }}</b> <span class="tt-say">taken</span></span>
-              </template>
-            </p>
-          </header>
+        <!-- Below desktop width the progress map scrolls away, so a strip of
+             footsteps stays pinned while a check runs. The map carries the
+             progressbar semantics; this is a visual echo. -->
+        <div v-if="requested && isChecking" class="progress-strip" aria-hidden="true">
+          <span class="strip-steps">
+            <i v-for="step in stripSteps" :key="step.index" :class="{ on: step.on, latest: step.latest }"></i>
+          </span>
+          Checking {{ progressDone }} of {{ progressTotal }}
+        </div>
 
-          <!-- Footsteps: one step per answer (or per few, on long scans). -->
-          <div
-            class="trail"
-            role="progressbar"
-            aria-label="Endings checked"
-            :aria-valuenow="progressDone"
-            aria-valuemin="0"
-            :aria-valuemax="progressTotal"
-          >
-            <span class="steps" aria-hidden="true">
-              <i
-                v-for="step in trailSteps"
-                :key="step.index"
-                :class="{ on: step.on, latest: step.latest }"
-              ></i>
-            </span>
-            <span class="trail-text">
-              {{ isChecking ? `checking ${progressDone} of ${progressTotal}` : `${progressDone} of ${progressTotal} checked` }}
-            </span>
-          </div>
-
+        <template v-if="requested">
           <div v-if="checkError" class="notice danger" role="alert">
-            <p><strong>The check stopped unexpectedly.</strong> {{ checkError }}</p>
-            <button type="button" class="tt-quiet" @click="rerunRequested">try again</button>
+            <p><strong>The check stopped with an error.</strong> {{ checkError }}</p>
+            <button type="button" class="tt-link" @click="rerunRequested">try again</button>
           </div>
 
           <div v-else-if="wasCancelled && skippedCount > 0" class="notice">
-            <p><span class="tt-say">stopped.</span> {{ skippedCount }} {{ skippedCount === 1 ? 'ending wasn’t' : 'endings weren’t' }} checked.</p>
-            <button type="button" class="tt-quiet" @click="rerunRequested">check the rest</button>
+            <p><strong>You stopped the check.</strong> tiptil did not check {{ skippedCount }} {{ skippedCount === 1 ? 'domain' : 'domains' }}.</p>
+            <button type="button" class="tt-link" @click="rerunRequested">check the rest</button>
           </div>
 
           <div v-if="failedProviders.length" class="notice warn">
             <p>
-              <strong>{{ joinNames(failedProviders) }} {{ failedProviders.length === 1 ? 'isn’t' : 'aren’t' }} responding.</strong>
-              Results rely on fewer resolvers, so more names may end up unsure.
+              <strong>{{ joinNames(failedProviders) }} did not answer for many domains.</strong>
+              tiptil has fewer answers to compare, so more domains can show as unsure.
             </p>
           </div>
 
           <details v-if="progress.errors && progress.errors.length" class="notice warn">
-            <summary>{{ progress.errors.length }} {{ progress.errors.length === 1 ? 'lookup' : 'lookups' }} hit an error</summary>
+            <summary>{{ progress.errors.length }} {{ progress.errors.length === 1 ? 'error' : 'errors' }} during the check</summary>
             <ul>
               <li v-for="(error, index) in progress.errors" :key="index">{{ error }}</li>
             </ul>
           </details>
+        </template>
 
-          <TldBoard :entries="boardEntries" class="results-board" @select="focusDomain" />
+        <TldBoard :entries="catalogEntries" :idle="!requested" class="catalog-board" @select="focusDomain" />
 
+        <div v-if="requested" class="results">
           <div v-if="showToolbar" class="toolbar">
             <label class="toolbar-filter">
               <span class="visually-hidden">Filter results by ending</span>
               <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
-              <input v-model="resultSearch" type="search" class="mono" placeholder="filter, e.g. .de" autocomplete="off" spellcheck="false" />
+              <input v-model="resultSearch" type="search" class="mono" placeholder="Filter, for example .de" autocomplete="off" spellcheck="false" />
             </label>
             <div v-if="tldFilterOptions.length > 2" class="segmented" role="group" aria-label="Filter by group">
               <button
@@ -123,32 +117,34 @@
                 {{ option.label }} <span>{{ option.count }}</span>
               </button>
             </div>
-            <button v-if="filtersActive" type="button" class="tt-quiet" @click="clearResultFilters">
+            <button v-if="filtersActive" type="button" class="tt-link" @click="clearResultFilters">
               clear filter
             </button>
           </div>
 
           <p v-if="filtersActive && filteredResultsCount === 0" class="empty-filter">
             No results match this filter.
-            <button type="button" class="tt-quiet" @click="clearResultFilters">show everything</button>
+            <button type="button" class="tt-link" @click="clearResultFilters">show all results</button>
           </p>
 
           <!-- Free -->
           <section v-if="lists.free.length" class="group free" aria-labelledby="group-free">
             <header class="group-head">
-              <h3 id="group-free" class="group-title tt-say">free</h3>
+              <h3 id="group-free" class="group-title tt-display">
+                <span class="circled">free<CatalogMark tone="free" :variant="2" still class="title-loop" /></span>
+              </h3>
               <span class="count">{{ lists.free.length }}</span>
               <span class="group-note">
-                {{ providerNamesText }} found no record, and a second check agreed.
-                <template v-if="rdapSupportLoading">Checking which registries allow lookups…</template>
+                {{ providerNamesText }} have no record of these domains. A second check gave the same answer.
+                <template v-if="rdapSupportLoading">Finding out which registries offer a lookup…</template>
                 <template v-else-if="rdapUnsupportedCandidateCount > 0">
-                  {{ rdapUnsupportedCandidateCount }} can’t be confirmed with a registry.
+                  For {{ rdapUnsupportedCandidateCount }} of these domains, the registry offers no lookup.
                 </template>
               </span>
               <button
                 v-if="rdapCandidateResults.length > 1"
                 type="button"
-                class="tt-quiet group-action"
+                class="tt-link group-action"
                 :disabled="isChecking || isRdapBatchChecking"
                 @click="handleVerifyAllRdap"
               >
@@ -165,16 +161,17 @@
               aria-describedby="consent-batch-body"
             >
               <div>
-                <p id="consent-batch-title" class="consent-title tt-say">ask the registries directly?</p>
+                <p id="consent-batch-title" class="consent-title tt-display">ask the registries?</p>
                 <p id="consent-batch-body" class="consent-body">
-                  This sends {{ pendingRdapDomainCount }} exact {{ pendingRdapDomainCount === 1 ? 'name' : 'names' }}
-                  to the registry behind each ending (RDAP). Registries can log the name, your IP address and the time.
-                  tiptil will remember your answer on this device.
+                  Your browser sends {{ pendingRdapDomainCount }} {{ pendingRdapDomainCount === 1 ? 'domain' : 'domains' }}
+                  to the registry of each ending (RDAP). A registry is the company that runs an ending, such as .com.
+                  Each registry can record the domain, your IP address, and the time.
+                  If you agree, tiptil will not ask again on this device.
                 </p>
               </div>
               <div class="consent-actions">
-                <button type="button" class="tt-btn tt-btn-moon tt-btn-sm" @click="confirmRdapPrivacy">ask the registries</button>
-                <button type="button" class="tt-quiet" @click="cancelRdapPrivacy">not now</button>
+                <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" @click="confirmRdapPrivacy">ask the registries</button>
+                <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
               </div>
             </div>
 
@@ -182,6 +179,7 @@
               <template v-for="result in lists.free" :key="result.domain">
                 <DomainResult
                   :result="result"
+                  :code="endingCodes.get(result.domain)"
                   :rdap-support-state="getRdapSupportState(result)"
                   :show-rdap-action="canVerifyRdap(result)"
                   :rdap-checking="isRdapPending(result.domain)"
@@ -195,18 +193,19 @@
                   v-if="isRdapPrivacyPromptFor(result.domain)"
                   class="consent consent-row"
                   role="alertdialog"
-                  :aria-label="`Confirm ${result.domain} with the registry`"
+                  :aria-label="`Ask the registry about ${result.domain}`"
                 >
                   <div>
-                    <p class="consent-title tt-say">ask the {{ splitDomain(result.domain).tld }} registry directly?</p>
+                    <p class="consent-title tt-display">ask the {{ splitDomain(result.domain).tld }} registry?</p>
                     <p class="consent-body">
-                      This sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP). It can log the name,
-                      your IP address and the time. tiptil will remember your answer on this device.
+                      Your browser sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP), the company that runs
+                      {{ splitDomain(result.domain).tld }}. The registry can record the domain, your IP address, and the time.
+                      If you agree, tiptil will not ask again on this device.
                     </p>
                   </div>
                   <div class="consent-actions">
-                    <button type="button" class="tt-btn tt-btn-moon tt-btn-sm" @click="confirmRdapPrivacy">ask the registry</button>
-                    <button type="button" class="tt-quiet" @click="cancelRdapPrivacy">not now</button>
+                    <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" @click="confirmRdapPrivacy">ask the registry</button>
+                    <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
                   </div>
                 </div>
               </template>
@@ -214,8 +213,8 @@
           </section>
 
           <section v-else-if="!isChecking && !filtersActive && totalResults > 0" class="none-free">
-            <p class="none-free-title tt-say">nothing looks free for “{{ requested.label }}” in these endings.</p>
-            <p class="none-free-body">Try a variation, or add more endings above.</p>
+            <p class="none-free-title tt-display">Nothing looks free for “{{ requested.label }}” with these endings.</p>
+            <p class="none-free-body">Try one of these names, or choose more endings.</p>
             <div class="variations">
               <button
                 v-for="variation in variations"
@@ -232,9 +231,9 @@
           <!-- Unsure -->
           <section v-if="lists.unclear.length" class="group unsure" aria-labelledby="group-unclear">
             <header class="group-head">
-              <h3 id="group-unclear" class="group-title tt-say">unsure</h3>
+              <h3 id="group-unclear" class="group-title tt-display">unsure</h3>
               <span class="count">{{ lists.unclear.length }}</span>
-              <span class="group-note">DNS alone can’t tell. Ask a registrar before counting on these.</span>
+              <span class="group-note">DNS alone cannot tell if these domains are free. Ask a registrar to find out. The registrar will see the domain.</span>
             </header>
             <!-- Rows land here after a transient RDAP failure, so they can retry.
                  The privacy prompt was already acknowledged by the first attempt. -->
@@ -243,6 +242,7 @@
                 v-for="result in lists.unclear"
                 :key="result.domain"
                 :result="result"
+                :code="endingCodes.get(result.domain)"
                 :rdap-support-state="getRdapSupportState(result)"
                 :show-rdap-action="canVerifyRdap(result)"
                 :rdap-checking="isRdapPending(result.domain)"
@@ -258,15 +258,16 @@
           <!-- Premium -->
           <section v-if="lists.premium.length" class="group premium" aria-labelledby="group-premium">
             <header class="group-head">
-              <h3 id="group-premium" class="group-title tt-say">premium</h3>
+              <h3 id="group-premium" class="group-title tt-display">premium</h3>
               <span class="count">{{ lists.premium.length }}</span>
-              <span class="group-note">Probably available, but priced above a normal registration.</span>
+              <span class="group-note">These domains are probably free, but they cost more than normal.</span>
             </header>
             <div class="rows">
               <DomainResult
                 v-for="result in lists.premium"
                 :key="result.domain"
                 :result="result"
+                :code="endingCodes.get(result.domain)"
                 :rdap-support-state="getRdapSupportState(result)"
                 :can-save="true"
                 :saved="isSaved(result.domain)"
@@ -279,12 +280,12 @@
           <!-- Taken -->
           <section v-if="lists.taken.length" class="group taken" aria-labelledby="group-taken">
             <header class="group-head">
-              <h3 id="group-taken" class="group-title tt-say">taken</h3>
+              <h3 id="group-taken" class="group-title tt-display">taken</h3>
               <span class="count">{{ lists.taken.length }}</span>
-              <span v-if="parkedCount" class="group-note">{{ parkedCount }} parked, maybe for sale</span>
+              <span v-if="parkedCount" class="group-note">{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked. Parked domains are often for sale.</span>
               <button
                 type="button"
-                class="tt-quiet group-action"
+                class="tt-link group-action"
                 :aria-expanded="showTaken"
                 aria-controls="taken-rows"
                 @click="showTaken = !showTaken"
@@ -315,6 +316,7 @@
                 :key="result.domain"
                 compact
                 :result="result"
+                :code="endingCodes.get(result.domain)"
                 :rdap-support-state="getRdapSupportState(result)"
                 :can-save="getResultTone(result) === 'parked'"
                 :saved="isSaved(result.domain)"
@@ -323,48 +325,66 @@
               />
             </div>
           </section>
-        </section>
+        </div>
+      </section>
 
-        <section v-else class="guide" aria-labelledby="guide-title">
-          <h2 id="guide-title" class="tt-say">how to read the results</h2>
-          <p class="guide-intro">
-            Every ending waits in the dark, and the ones you can have light up as answers arrive.
-            Click a tile to jump to that name.
-          </p>
-          <ul class="guide-list" role="list">
-            <li v-for="item in guideItems" :key="item.tone" class="guide-item">
-              <span class="guide-tile mono" :class="item.tone">{{ item.tld }}</span>
-              <span class="guide-copy">
-                <span class="tt-say guide-word">{{ TONE_LABELS[item.tone] }}</span>
-                <span>{{ TONE_HINTS[item.tone] }}</span>
-              </span>
-            </li>
-          </ul>
-        </section>
-      </main>
+      <!-- The right rail: progress, then the names you starred, kept in view
+           together so a new star lands where you can see it. -->
+      <div class="map-col">
+        <div class="rail">
+          <ProgressMap
+            class="rail-progress"
+            :entries="catalogEntries"
+            :done="progressDone"
+            :total="progressTotal"
+            :checking="isChecking"
+            :idle="!requested"
+          />
+          <SavedList class="rail-saved" :items="saved" @remove="removeSaved" @clear="clearSaved" />
+        </div>
+      </div>
 
       <aside class="side-col">
-        <SavedList :items="saved" @remove="removeSaved" @clear="clearSaved" />
-
-        <section id="how-it-works" class="how" aria-labelledby="how-title">
-          <h2 id="how-title" class="tt-say">how it works</h2>
+        <section id="how-it-works" class="how tt-panel" aria-labelledby="how-title">
+          <h2 id="how-title" class="how-title tt-caps">How it works</h2>
           <ol>
             <li>
-              <strong>Your browser asks, quietly.</strong>
-              {{ providerNamesText }} are asked whether each name exists. Nothing passes through us.
+              <span class="how-n" aria-hidden="true">1</span>
+              <div>
+                <strong>Your browser asks DNS directly.</strong>
+                DNS is the address book of the internet. Your browser asks {{ providerNamesText }} if each domain is in it.
+                Your search does not go through tiptil.
+              </div>
             </li>
             <li>
-              <strong>No record usually means free.</strong>
-              A name nobody registered has no DNS records. DNS can’t prove it, so tiptil says “likely free” and checks twice.
+              <span class="how-n" aria-hidden="true">2</span>
+              <div>
+                <strong>No record usually means free.</strong>
+                If nobody registered a domain, it has no DNS records. But DNS cannot prove that a domain is free.
+                For this reason, tiptil says “likely free” and checks these domains a second time.
+              </div>
             </li>
             <li>
-              <strong>Confirming is your call.</strong>
-              A registry lookup (RDAP) is more certain, but it tells the registry the exact name, so tiptil asks first.
+              <span class="how-n" aria-hidden="true">3</span>
+              <div>
+                <strong>You decide when to ask the registry.</strong>
+                A registry is the company that runs an ending, such as .com. Its lookup (RDAP) gives a more certain answer.
+                But the lookup sends the domain to the registry, so tiptil asks you first.
+              </div>
             </li>
           </ol>
         </section>
       </aside>
-    </div>
+    </main>
+
+    <footer class="imprint">
+      <TiptilMark class="imprint-mark" />
+      <p>
+        The checks go from your browser to {{ providerNamesText }} DNS, not through tiptil.
+        A registry sees a domain only when you ask it.
+        A registrar sees a domain only when you open its link.
+      </p>
+    </footer>
   </div>
 </template>
 
@@ -375,17 +395,15 @@ import { useShortlist } from '~/composables/useShortlist'
 import { canRequestRdapVerification, getRdapRootTld, getRdapSupportForRootTlds, type DomainResult, type RdapSupport } from '~/composables/domain'
 import { ACTIVE_DOH_PROVIDER_KEYS, PROVIDERS } from '~/config/appConfig'
 import {
-  TONE_HINTS,
-  TONE_LABELS,
   compareTlds,
   getDomainTld,
+  getEndingCodes,
   getResultAction,
   getResultTone,
   getTldGroupKey,
   splitDomain,
   type BoardEntry,
   type BoardTone,
-  type ResultTone,
   type TldGroupKey,
 } from '~/utils/resultPresentation'
 import type DomainForm from '~/components/DomainForm.vue'
@@ -421,33 +439,28 @@ const joinNames = (names: string[]) =>
 
 const providerNamesText = joinNames(ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].name))
 
-const guideItems: Array<{ tone: ResultTone, tld: string }> = [
-  { tone: 'free', tld: '.store' },
-  { tone: 'confirmed', tld: '.studio' },
-  { tone: 'unclear', tld: '.dev' },
-  { tone: 'premium', tld: '.shop' },
-  { tone: 'parked', tld: '.app' },
-  { tone: 'taken', tld: '.com' },
-]
-
 const THEME_KEY = 'tiptil:theme'
-const MAX_TRAIL_STEPS = 36
-const isLight = ref(false)
+const PLACEHOLDER_LABEL = 'yourname'
+const isNight = ref(false)
 
-// Night is the default; "first light" is remembered per device. The head
-// script in nuxt.config applies it before paint, this keeps the toggle in sync.
+// The day edition follows the system unless a choice is remembered per
+// device. The head script in nuxt.config applies it before paint; this keeps
+// the toggle in sync.
 const toggleTheme = () => {
-  isLight.value = !isLight.value
-  document.documentElement.classList.toggle('light', isLight.value)
+  isNight.value = !isNight.value
+  document.documentElement.classList.toggle('night', isNight.value)
   try {
-    localStorage.setItem(THEME_KEY, isLight.value ? 'light' : 'night')
+    localStorage.setItem(THEME_KEY, isNight.value ? 'night' : 'light')
   } catch {
     // The choice just won't persist.
   }
 }
 
+// What the form holds right now, so the catalog is printed before a check.
+const draft = ref<{ label: string, tlds: string[] }>({ label: '', tlds: [] })
+
 onMounted(() => {
-  isLight.value = document.documentElement.classList.contains('light')
+  isNight.value = document.documentElement.classList.contains('night')
   try {
     rdapPrivacyAcknowledged.value = localStorage.getItem(RDAP_PRIVACY_ACK_KEY) === '1'
   } catch {
@@ -543,15 +556,29 @@ const boardEntries = computed<BoardEntry[]>(() => {
   })
 })
 
+const previewEntries = computed<BoardEntry[]>(() => {
+  const label = draft.value.label || PLACEHOLDER_LABEL
+  return [...draft.value.tlds].sort(compareTlds).map(tld => ({
+    domain: `${label}${tld}`,
+    tld,
+    tone: 'pending' as const,
+    group: getTldGroupKey(tld),
+  }))
+})
+
+const catalogEntries = computed(() => (requested.value ? boardEntries.value : previewEntries.value))
+const shownLabel = computed(() => requested.value?.label ?? (draft.value.label || PLACEHOLDER_LABEL))
+const endingCodes = computed(() => getEndingCodes(boardEntries.value))
+
 const progressTotal = computed(() => boardEntries.value.length)
 const progressDone = computed(() => boardEntries.value.filter(entry => entry.tone !== 'pending' && entry.tone !== 'skipped').length)
-const skippedCount = computed(() => boardEntries.value.filter(entry => entry.tone === 'skipped').length)
 
-// Footsteps for the progress trail; long scans share one step between
-// several endings so the trail stays a walk, not a wall.
-const trailSteps = computed(() => {
+// Footsteps for the pinned strip; long scans share one step between several
+// endings so the strip stays a walk, not a wall.
+const STRIP_STEPS = 24
+const stripSteps = computed(() => {
   const total = progressTotal.value
-  const count = Math.min(total, MAX_TRAIL_STEPS)
+  const count = Math.min(total, STRIP_STEPS)
   const walked = total ? Math.floor((progressDone.value / total) * count) : 0
 
   return Array.from({ length: count }, (_, index) => ({
@@ -560,6 +587,7 @@ const trailSteps = computed(() => {
     latest: isChecking.value && index === walked - 1,
   }))
 })
+const skippedCount = computed(() => boardEntries.value.filter(entry => entry.tone === 'skipped').length)
 
 // The worker's provider-health flag stays down for the rest of a run after a
 // single failure, so one slow name would label a resolver as down. Warn only
@@ -671,8 +699,8 @@ const rdapUnsupportedCandidateCount = computed(() =>
 const pendingRdapDomainCount = computed(() => pendingRdapIntent.value?.domains.length ?? 0)
 
 const rdapGroupActionLabel = computed(() => {
-  if (isRdapBatchChecking.value) return 'asking registries…'
-  return `confirm all ${rdapCandidateResults.value.length} with registries`
+  if (isRdapBatchChecking.value) return 'asking the registries…'
+  return `ask the registries about all ${rdapCandidateResults.value.length}`
 })
 
 const countTldGroup = (filter: TldFilter) =>
@@ -873,18 +901,18 @@ const handleCancel = () => {
 
 <style scoped>
 .page {
-  width: min(100% - 48px, 1180px);
+  width: min(100% - 48px, 1400px);
   margin: 0 auto;
-  padding-bottom: 80px;
 }
 
-/* Top bar */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 26px 0 18px;
+/* Masthead: the catalog's cover strip, closed by the printer's red rule. */
+.masthead {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 0 22px;
+  align-items: end;
+  padding: 26px 0 14px;
+  border-bottom: 2px solid var(--tt-red);
 }
 
 .brand {
@@ -894,117 +922,216 @@ const handleCancel = () => {
 }
 
 .brand-mark {
-  width: 86px;
+  font-size: 3.6rem;
+}
+
+.masthead-title {
+  margin: 0;
+  padding: 4px 0 1px 22px;
+  border-left: 2px solid var(--tt-ink);
+  font-size: 2.6rem;
+  line-height: 0.82;
+}
+
+.masthead-tag {
+  margin: 0;
+  padding-bottom: 2px;
+  color: var(--tt-ink-2);
+  font-size: 0.8rem;
+  line-height: 1.25;
 }
 
 .topnav {
   display: flex;
   gap: 22px;
   align-items: center;
+  align-self: start;
+  padding-top: 6px;
 }
 
 .topnav-link {
   display: inline-flex;
-  align-items: center;
   gap: 7px;
+  align-items: center;
   padding: 4px 0;
   border: 0;
-  color: var(--tt-mute);
+  color: var(--tt-ink);
   background: none;
-  font: inherit;
-  font-size: 0.875rem;
+  font-family: var(--tt-display);
+  font-size: 0.86rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   text-decoration: none;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: color 160ms ease;
 }
 
 .topnav-link:hover {
-  color: var(--tt-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
 }
 
 .topnav-count {
-  margin-left: 5px;
-  color: var(--tt-lamp-text);
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--tt-paper);
+  background: var(--tt-biro);
+  font-size: 0.74rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* A small moon or sun: the toggle shows where it will take you. */
-.theme-dot {
-  width: 9px;
-  height: 9px;
+/* Half-inked circle: day and night editions of the same sheet. */
+.theme-glyph {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--tt-ink);
   border-radius: 50%;
-  background: var(--tt-lamp);
-  box-shadow: 0 0 6px var(--tt-lamp-halo);
+  background: linear-gradient(90deg, var(--tt-ink) 50%, transparent 50%);
 }
 
-:global(.light) .theme-dot {
-  background: transparent;
-  box-shadow: inset -3px -1px 0 0 var(--tt-ink);
-}
-
-/* Layout */
-.layout {
+/*
+ * The spread: index, catalog and the right rail sit side by side, separated by
+ * ink rules like columns on a printed page. How it works runs under the form;
+ * the rail (progress, then saved names) stays in view while the catalog
+ * scrolls. Saved lives away from Recent so the two name lists never touch.
+ */
+.spread {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 72px;
-  align-items: start;
-  padding-top: 44px;
+  grid-template-columns: minmax(290px, 1fr) minmax(0, 1.9fr) minmax(280px, 0.95fr);
+  grid-template-areas:
+    "index catalog map"
+    "side catalog map";
+  grid-template-rows: auto 1fr;
+  column-gap: 30px;
+  padding: 34px 0 64px;
 }
 
-.main-col {
+.index-col {
+  grid-area: index;
   min-width: 0;
 }
 
-.side-col {
-  position: sticky;
-  top: 28px;
-  display: grid;
-  gap: 44px;
-  padding-top: 8px;
+.catalog-col {
+  grid-area: catalog;
+  min-width: 0;
+  padding-left: 30px;
+  border-left: 1.5px solid var(--tt-ink);
 }
 
-/* Intro: the one whisper at full size. */
-.intro h1 {
+.map-col {
+  grid-area: map;
+  min-width: 0;
+  padding-left: 30px;
+  border-left: 1.5px solid var(--tt-ink);
+}
+
+.rail {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  display: grid;
+  gap: 22px;
+  max-height: calc(100vh - 28px);
+  /* A long saved list scrolls inside the rail; the padding keeps focus
+     rings clear of the scroll edge. */
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.side-col {
+  grid-area: side;
+  display: grid;
+  gap: 22px;
+  align-content: start;
+  min-width: 0;
+  padding-top: 40px;
+}
+
+.progress-strip {
+  display: none;
+}
+
+.strip-steps {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.strip-steps i {
+  width: 4px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tt-hair);
+  transition: background-color 300ms ease;
+}
+
+.strip-steps i:nth-child(odd) { transform: translateY(-2px) rotate(-12deg); }
+.strip-steps i:nth-child(even) { transform: translateY(2px) rotate(12deg); }
+
+.strip-steps i.on {
+  background: var(--tt-ink-2);
+}
+
+.strip-steps i.latest {
+  background: var(--tt-red);
+}
+
+.index-col h1 {
   margin: 0;
-  font-size: clamp(2.6rem, 5.4vw, 3.9rem);
-  line-height: 1.02;
-  letter-spacing: -0.01em;
+  font-size: clamp(3.1rem, 5vw, 5.3rem);
+  line-height: 0.86;
+  letter-spacing: -0.005em;
   text-wrap: balance;
 }
 
 .lede {
-  max-width: 48ch;
-  margin: 16px 0 34px;
-  color: var(--tt-mute);
-  font-size: 1.05rem;
-  line-height: 1.6;
+  max-width: 40ch;
+  margin: 18px 0 26px;
+  color: var(--tt-ink-2);
+  font-size: 1.02rem;
+  line-height: 1.55;
 }
 
-/* Results */
-.results {
-  margin-top: 60px;
-}
-
-.results-head {
+/* Catalog header */
+.catalog-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 24px;
+  gap: 6px 20px;
   align-items: baseline;
   justify-content: space-between;
+  margin-bottom: 22px;
 }
 
-.results-head h2 {
+.catalog-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
   margin: 0;
-  color: var(--tt-mute);
-  font-size: 0.95rem;
-  font-weight: 300;
+  font-weight: 400;
 }
 
-.results-label {
-  margin-left: 4px;
+.catalog-title .tt-display {
+  font-size: 2.1rem;
+}
+
+.catalog-for {
+  color: var(--tt-ink-2);
+  font-size: 1rem;
+}
+
+.catalog-label {
   color: var(--tt-ink);
   font-size: 1.15rem;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .summary {
@@ -1012,73 +1139,39 @@ const handleCancel = () => {
   flex-wrap: wrap;
   gap: 4px 16px;
   margin: 0;
-  color: var(--tt-mute);
-  font-size: 1.1rem;
+  color: var(--tt-ink-2);
+  font-family: var(--tt-display);
+  font-size: 0.86rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .sum b {
-  font-size: 0.85rem;
-  font-weight: 400;
+  color: var(--tt-ink);
+  font-size: 1.05rem;
+  font-weight: 850;
   font-variant-numeric: tabular-nums;
 }
 
-.sum.free { color: var(--tt-lamp-text); }
-.sum.unsure { color: var(--tt-unsure); }
-.sum.premium { color: var(--tt-premium); }
-
-/* Footsteps, alternating left and right. */
-.trail {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  min-height: 26px;
-  margin-top: 14px;
-  color: var(--tt-faint);
-  font-size: 0.8rem;
-}
-
-.steps {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-
-.steps i {
-  width: 4px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--tt-line);
-  transition: background-color 300ms ease, box-shadow 300ms ease;
-}
-
-.steps i:nth-child(odd) { transform: translateY(-3px) rotate(-14deg); }
-.steps i:nth-child(even) { transform: translateY(3px) rotate(14deg); }
-
-.steps i.on {
-  background: var(--tt-mute);
-}
-
-.steps i.latest {
-  background: var(--tt-lamp);
-  box-shadow: 0 0 6px var(--tt-lamp-halo);
-}
-
-.trail-text {
-  font-variant-numeric: tabular-nums;
+.sum.free,
+.sum.free b {
+  color: var(--tt-biro);
 }
 
 .notice {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 6px 18px;
   align-items: center;
   justify-content: space-between;
-  margin-top: 16px;
-  padding: 12px 16px;
-  border-radius: var(--tt-radius-sm);
-  color: var(--tt-mute);
-  background: var(--tt-wall);
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 8px;
+  color: var(--tt-ink-2);
+  background: var(--tt-paper-hi);
   font-size: 0.875rem;
 }
 
@@ -1090,18 +1183,16 @@ const handleCancel = () => {
   color: var(--tt-ink);
 }
 
-.notice .tt-say {
-  color: var(--tt-ink);
-  font-size: 1.05rem;
-}
-
 .notice.warn {
-  background: var(--tt-unsure-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-unsure) 35%, transparent);
+  border-style: dashed;
 }
 
 .notice.danger {
-  box-shadow: inset 0 0 0 1px var(--tt-danger);
+  border-color: var(--tt-red-ink);
+}
+
+.notice.danger strong {
+  color: var(--tt-red-ink);
 }
 
 details.notice {
@@ -1118,8 +1209,8 @@ details.notice ul {
   padding-left: 18px;
 }
 
-.results-board {
-  margin-top: 18px;
+.results {
+  margin-top: 12px;
 }
 
 .toolbar {
@@ -1127,7 +1218,7 @@ details.notice ul {
   flex-wrap: wrap;
   gap: 12px 16px;
   align-items: center;
-  margin-top: 28px;
+  margin-top: 30px;
 }
 
 .toolbar-filter {
@@ -1142,8 +1233,8 @@ details.notice ul {
   width: 14px;
   height: 14px;
   fill: none;
-  stroke: var(--tt-faint);
-  stroke-width: 1.5;
+  stroke: var(--tt-ink);
+  stroke-width: 1.6;
   stroke-linecap: round;
   transform: translateY(-50%);
 }
@@ -1152,54 +1243,66 @@ details.notice ul {
   width: 100%;
   height: 38px;
   padding: 0 12px 0 34px;
-  border: 0;
-  border-radius: var(--tt-radius-sm);
+  border: 1.5px solid var(--tt-ink);
+  border-radius: var(--tt-radius);
   color: var(--tt-ink);
-  background: var(--tt-wall);
+  background: var(--tt-paper-hi);
   font-size: 0.875rem;
-  box-shadow: inset 0 0 0 1px var(--tt-line);
-}
-
-.toolbar-filter input::placeholder {
-  color: var(--tt-faint);
 }
 
 .toolbar-filter input:focus {
-  outline: none;
-  box-shadow: inset 0 0 0 1px var(--tt-mute);
+  outline: 2px solid var(--tt-biro);
+  outline-offset: 2px;
 }
 
+/* Joined boxes, like tabs cut into the edge of a catalog. */
 .segmented {
   display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--tt-line);
 }
 
 .segmented button {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  height: 30px;
+  height: 38px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--tt-mute);
-  background: none;
-  font: inherit;
-  font-size: 0.8125rem;
+  border: 1.5px solid var(--tt-ink);
+  color: var(--tt-ink);
+  background: transparent;
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
+.segmented button + button {
+  margin-left: -1.5px;
+}
+
+.segmented button:first-child {
+  border-radius: var(--tt-radius) 0 0 var(--tt-radius);
+}
+
+.segmented button:last-child {
+  border-radius: 0 var(--tt-radius) var(--tt-radius) 0;
+}
+
 .segmented button span {
-  color: var(--tt-faint);
+  color: var(--tt-ink-3);
   font-variant-numeric: tabular-nums;
 }
 
 .segmented button[aria-pressed="true"] {
-  color: var(--tt-ink);
-  background: var(--tt-raised);
+  color: var(--tt-paper);
+  background: var(--tt-ink);
+}
+
+.segmented button[aria-pressed="true"] span {
+  color: var(--tt-paper);
+  opacity: 0.7;
 }
 
 .empty-filter {
@@ -1208,45 +1311,66 @@ details.notice ul {
   gap: 4px 12px;
   align-items: baseline;
   margin: 24px 0 0;
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
 }
 
-/* Groups */
+/* Groups: each answer gets its own listing, ruled off in ink. */
 .group {
-  margin-top: 48px;
+  margin-top: 46px;
 }
 
 .group-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  align-items: baseline;
+  gap: 6px 14px;
+  align-items: center;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--tt-line);
+  border-bottom: 2px solid var(--tt-ink);
 }
 
 .group-title {
   margin: 0;
-  color: var(--tt-ink);
-  font-size: 1.7rem;
-  line-height: 1;
+  font-size: 1.9rem;
 }
 
-.group.free .group-title { color: var(--tt-lamp-text); }
-.group.unsure .group-title { color: var(--tt-unsure); }
-.group.premium .group-title { color: var(--tt-premium); }
-.group.taken .group-title { color: var(--tt-mute); }
+.group.taken .group-title {
+  color: var(--tt-ink-2);
+}
+
+/* The free listing's heading is circled by the same pen as the cells. */
+.circled {
+  position: relative;
+  display: inline-block;
+  padding: 0 6px;
+}
+
+.title-loop {
+  --pen-width: 1.8;
+  top: -26%;
+  left: -12%;
+  width: 124%;
+  height: 152%;
+}
 
 .count {
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 3px;
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
 .group-note {
   flex: 1 1 260px;
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
+  color: var(--tt-ink-2);
+  font-size: 0.84rem;
 }
 
 .group-action {
@@ -1260,12 +1384,12 @@ details.notice ul {
 .taken-peek {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   width: 100%;
   margin-top: 14px;
   padding: 0;
   border: 0;
-  color: var(--tt-faint);
+  color: var(--tt-ink-3);
   background: none;
   font-size: 0.85rem;
   line-height: 2;
@@ -1273,15 +1397,21 @@ details.notice ul {
   cursor: pointer;
 }
 
+.taken-peek span {
+  text-decoration: line-through;
+  text-decoration-color: var(--tt-graphite);
+  text-decoration-thickness: 1.5px;
+}
+
 .taken-peek:hover {
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
 }
 
 .taken-peek span.parked {
-  color: var(--tt-parked);
+  color: var(--tt-biro);
 }
 
-/* RDAP consent */
+/* RDAP consent: a boxed note that says what asking will reveal. */
 .consent {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1289,53 +1419,51 @@ details.notice ul {
   align-items: center;
   margin: 14px 0;
   padding: 16px 18px;
-  border-radius: var(--tt-radius);
-  background: var(--tt-wall);
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius-panel);
+  background: var(--tt-paper-hi);
 }
 
 .consent-row {
-  margin: 0 0 14px 44px;
+  margin: 0 0 14px 104px;
 }
 
 .consent-title {
   margin: 0;
-  color: var(--tt-ink);
-  font-size: 1.2rem;
+  font-size: 1.45rem;
 }
 
 .consent-body {
   max-width: 62ch;
-  margin: 4px 0 0;
-  color: var(--tt-mute);
-  font-size: 0.84rem;
+  margin: 6px 0 0;
+  color: var(--tt-ink-2);
+  font-size: 0.86rem;
   line-height: 1.55;
 }
 
 .consent-actions {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   align-items: center;
 }
 
 /* No free names */
 .none-free {
-  margin-top: 44px;
-  padding: 22px 24px;
-  border-radius: var(--tt-radius);
-  background: var(--tt-wall);
-  box-shadow: inset 0 0 0 1px var(--tt-line);
+  margin-top: 42px;
+  padding: 20px 22px;
+  border: 2px dashed var(--tt-ink);
+  border-radius: var(--tt-radius-panel);
 }
 
 .none-free-title {
   margin: 0;
-  color: var(--tt-ink);
-  font-size: 1.35rem;
+  font-size: 1.6rem;
+  line-height: 0.95;
 }
 
 .none-free-body {
-  margin: 6px 0 0;
-  color: var(--tt-mute);
+  margin: 8px 0 0;
+  color: var(--tt-ink-2);
   font-size: 0.9rem;
 }
 
@@ -1348,161 +1476,215 @@ details.notice ul {
 
 .variation {
   height: 32px;
-  padding: 0 13px;
-  border: 0;
-  border-radius: 999px;
-  color: var(--tt-mute);
-  background: var(--tt-recess);
+  padding: 0 12px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 4px;
+  color: var(--tt-ink);
+  background: var(--tt-paper-hi);
   font-size: 0.85rem;
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: box-shadow 140ms ease;
 }
 
 .variation:hover {
-  color: var(--tt-ink);
+  box-shadow: inset 0 0 0 1.5px var(--tt-paper-hi), inset 0 0 0 2.5px var(--tt-ink);
 }
 
-/* First-run guide */
-.guide {
-  margin-top: 60px;
+/* How it works: numbered boxes, as in a catalog's visitor notes. */
+.how {
+  padding: 14px 16px 16px;
 }
 
-.guide h2 {
+.how-title {
   margin: 0;
-  color: var(--tt-ink);
-  font-size: 1.7rem;
-}
-
-.guide-intro {
-  max-width: 58ch;
-  margin: 8px 0 0;
-  color: var(--tt-mute);
-  font-size: 0.9rem;
-}
-
-.guide-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 18px 28px;
-  margin: 26px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.guide-item {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-}
-
-.guide-tile {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  width: 92px;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 12px;
-  color: var(--tt-faint);
-  background: var(--tt-recess);
-  font-size: 0.85rem;
-  font-weight: 300;
-}
-
-.guide-tile.free,
-.guide-tile.confirmed {
-  color: var(--tt-lit-ink);
-  background: linear-gradient(180deg, var(--tt-lit-top), var(--tt-lit-bottom));
-  font-weight: 450;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tt-lamp) 60%, transparent), 0 0 22px var(--tt-lamp-halo);
-}
-
-.guide-tile.unclear {
-  color: var(--tt-unsure);
-  background: var(--tt-unsure-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-unsure) 35%, transparent);
-}
-
-.guide-tile.premium {
-  color: var(--tt-premium);
-  background: var(--tt-premium-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-premium) 35%, transparent);
-}
-
-.guide-tile.parked {
-  justify-content: space-between;
-}
-
-.guide-tile.parked::after {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tt-parked);
-}
-
-.guide-copy {
-  display: grid;
-  gap: 1px;
-  color: var(--tt-mute);
-  font-size: 0.84rem;
-  line-height: 1.45;
-}
-
-.guide-word {
-  color: var(--tt-ink);
-  font-size: 1.1rem;
-}
-
-/* How it works */
-.how h2 {
-  margin: 0;
-  font-size: 1.45rem;
-  line-height: 1.2;
+  font-size: 1.05rem;
+  font-weight: 800;
 }
 
 .how ol {
   display: grid;
-  gap: 16px;
-  margin: 14px 0 0;
+  gap: 14px;
+  margin: 12px 0 0;
   padding: 0;
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
   font-size: 0.84rem;
-  line-height: 1.55;
+  line-height: 1.5;
   list-style: none;
+}
+
+.how li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.how-n {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 3px;
+  color: var(--tt-ink);
+  font-family: var(--tt-display);
+  font-size: 0.85rem;
+  font-stretch: 70%;
+  font-weight: 850;
 }
 
 .how strong {
   display: block;
   color: var(--tt-ink);
-  font-weight: 450;
+  font-weight: 650;
 }
 
-@media (max-width: 1020px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 56px;
-    padding-top: 32px;
+/* Imprint: the back page of the catalog. */
+.imprint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  align-items: center;
+  padding: 16px 0 40px;
+  border-top: 2px solid var(--tt-ink);
+  color: var(--tt-ink-2);
+  font-size: 0.84rem;
+}
+
+.imprint p {
+  max-width: 70ch;
+  margin: 0;
+}
+
+.imprint-mark {
+  font-size: 1.9rem;
+}
+
+/*
+ * Narrower: the progress map joins the index column and scrolls with it, so a
+ * pinned strip of footsteps takes over during a check.
+ */
+@media (max-width: 1180px) {
+  .spread {
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 1.8fr);
+    grid-template-areas:
+      "index catalog"
+      "progress catalog"
+      "saved catalog"
+      "side catalog";
+    grid-template-rows: auto auto auto 1fr;
+  }
+
+  /* The rail dissolves: its panels become cells of the spread. */
+  .map-col,
+  .rail {
+    display: contents;
+  }
+
+  .rail-progress {
+    grid-area: progress;
+    margin-top: 30px;
+  }
+
+  .rail-saved {
+    grid-area: saved;
+    margin-top: 22px;
   }
 
   .side-col {
-    position: static;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 40px;
+    padding-top: 22px;
+  }
+
+  .progress-strip {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 2;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin: -8px 0 18px;
+    padding: 10px 0;
+    border-bottom: 1.5px solid var(--tt-ink);
+    color: var(--tt-ink);
+    background-color: var(--tt-paper);
+    background-image: var(--tt-grain);
+    font-family: var(--tt-display);
+    font-size: 0.8rem;
+    font-stretch: 75%;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .masthead-tag {
+    display: none;
+  }
+
+  .masthead {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 820px) {
+  .spread {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "index"
+      "progress"
+      "catalog"
+      "saved"
+      "side";
+    grid-template-rows: none;
+    padding-top: 24px;
+  }
+
+  .catalog-col {
+    margin-top: 34px;
+    padding: 26px 0 0;
+    border-top: 2px solid var(--tt-ink);
+    border-left: 0;
+  }
+
+  .rail-saved {
+    margin-top: 40px;
+  }
+
+  .side-col {
+    padding-top: 22px;
+  }
+
+  .masthead {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 10px 16px;
+    padding-top: 18px;
+  }
+
+  .masthead-title {
+    font-size: 1.9rem;
+  }
+
+  .topnav {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+
+  .consent-row {
+    margin-left: 0;
   }
 }
 
 @media (max-width: 640px) {
   .page {
-    width: min(100% - 32px, 1180px);
-  }
-
-  .topbar {
-    padding: 20px 0 8px;
+    width: min(100% - 32px, 1400px);
   }
 
   .brand-mark {
-    width: 74px;
+    font-size: 2.9rem;
+  }
+
+  .masthead-title {
+    padding-left: 14px;
+    font-size: 1.55rem;
   }
 
   .topnav {
@@ -1513,23 +1695,17 @@ details.notice ul {
     display: none;
   }
 
-  .layout {
-    padding-top: 22px;
+  .index-col h1 {
+    font-size: 3.2rem;
   }
 
   .lede {
-    margin-bottom: 24px;
+    margin-bottom: 22px;
     font-size: 0.98rem;
   }
 
-  .results {
-    margin-top: 44px;
-  }
-
-  .consent,
-  .consent-row {
+  .consent {
     grid-template-columns: 1fr;
-    margin-left: 0;
   }
 
   .group-action {

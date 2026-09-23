@@ -13,9 +13,8 @@
     "cf-typegen": "wrangler types"
   },
   "dependencies": {
-    "@fontsource-variable/commissioner": "^5.3.0",
+    "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/red-hat-mono": "^5.3.0",
-    "@fontsource/fanwood-text": "^5.3.0",
     "@nuxtjs/tailwindcss": "^6.13.2",
     "nuxt": "^3.16.2",
     "vue": "^3.5.13",

@@ -25,8 +25,8 @@ export interface TldGroup {
 
 export const TLD_GROUPS: TldGroup[] = [
   { key: 'popular', label: 'Popular', blurb: 'The endings most people try first.', tlds: popularTLDs },
-  { key: 'country', label: 'Country', blurb: 'Country codes such as .de, .uk and .jp.', tlds: countryTLDs },
-  { key: 'modern', label: 'Modern', blurb: 'Newer niche and brandable endings.', tlds: customTLDs },
+  { key: 'country', label: 'Country', blurb: 'Country endings, such as .de, .uk, and .jp.', tlds: countryTLDs },
+  { key: 'modern', label: 'Modern', blurb: 'Newer endings for a topic or a brand, such as .fun and .pizza.', tlds: customTLDs },
 ]
 
 const tldOrder = new Map<string, number>()
@@ -44,6 +44,27 @@ export const compareTlds = (a: string, b: string) =>
   (tldOrder.get(a) ?? Number.MAX_SAFE_INTEGER) - (tldOrder.get(b) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b)
 
 export const getTldGroupKey = (tld: string): TldGroupKey | undefined => tldGroupByTld.get(tld)
+
+// The catalog letters each ending group: A popular, B country, C modern.
+export const GROUP_LETTERS: Record<TldGroupKey, string> = { popular: 'A', country: 'B', modern: 'C' }
+const OTHER_GROUP_LETTER = 'D'
+
+export const getGroupLetter = (group?: TldGroupKey) => (group ? GROUP_LETTERS[group] : OTHER_GROUP_LETTER)
+
+// Codes like "A-01" number each ending within its group, in board order.
+export const getEndingCodes = (entries: BoardEntry[]) => {
+  const counters = new Map<string, number>()
+  const codes = new Map<string, string>()
+
+  entries.forEach(entry => {
+    const letter = getGroupLetter(entry.group)
+    const next = (counters.get(letter) ?? 0) + 1
+    counters.set(letter, next)
+    codes.set(entry.domain, `${letter}-${String(next).padStart(2, '0')}`)
+  })
+
+  return codes
+}
 
 export const splitDomain = (domain: string): { label: string, tld: string } => {
   const resolved = resolveTld(domain)
@@ -72,7 +93,7 @@ export const getResultTone = (result: DomainResult): ResultTone => {
   }
 }
 
-// Lowercase on purpose: status words are set as quiet italic asides.
+// Plain lowercase words; the catalog sets them as condensed caps in CSS.
 export const TONE_LABELS: Record<BoardTone, string> = {
   free: 'likely free',
   confirmed: 'confirmed free',
@@ -80,31 +101,31 @@ export const TONE_LABELS: Record<BoardTone, string> = {
   premium: 'premium',
   parked: 'parked',
   taken: 'taken',
-  error: 'lookup failed',
+  error: 'check failed',
   pending: 'checking',
   skipped: 'not checked',
 }
 
 // One-line explanations for the legend and first-run guide.
 export const TONE_HINTS: Record<ResultTone, string> = {
-  free: 'Neither resolver has a record of it.',
+  free: 'Public DNS has no record of it.',
   confirmed: 'The registry has no record of it either.',
-  unclear: 'DNS gave no trustworthy answer. Ask a registrar.',
-  premium: 'Probably available, at a higher price.',
-  parked: 'Owned but unused. Often for sale.',
-  taken: 'Owned and in use.',
+  unclear: 'DNS gave no reliable answer. Ask a registrar.',
+  premium: 'It is probably free, but it costs more.',
+  parked: 'Someone registered it but does not use it. It is often for sale.',
+  taken: 'Someone registered it and uses it.',
   error: 'The check failed. Try again.',
 }
 
 // What the tone means in practice, shown when the evidence panel opens.
 export const TONE_MEANING: Record<ResultTone, string> = {
-  free: "DNS strongly suggests nobody has registered this name. DNS can't prove it, so the registrar has the final word at checkout.",
-  confirmed: "The registry itself has no record of this name, so you can very likely register it. Reserved or premium names can still surface at checkout.",
-  unclear: "DNS couldn't give a trustworthy answer for this name. Check with a registrar before counting on it.",
-  premium: 'The name may be available, but at a premium price set by the registry or a reseller.',
-  parked: 'Someone owns this name and is parking it. Parked names are often for sale, usually for more than a new registration.',
-  taken: 'Someone owns this name and has it set up in DNS.',
-  error: 'The check failed before it reached a decision. Running the search again usually fixes this.',
+  free: 'DNS shows that this domain is very likely not registered. But DNS cannot prove it. The registrar gives the final answer when you buy the domain.',
+  confirmed: 'The registry has no record of this domain, so you can very likely register it. But at checkout, the registrar can still show that the domain is reserved or premium.',
+  unclear: 'DNS did not give a reliable answer for this domain. Ask a registrar if the domain is free. The registrar will see the domain when you ask.',
+  premium: 'The domain is probably free, but it costs more than a normal domain. The registry or a reseller sets this price.',
+  parked: 'Someone registered this domain but uses it only for a parking page, a placeholder page that often shows ads. Parked domains are often for sale, usually for more than the price of a new domain.',
+  taken: 'Someone registered this domain and set it up in DNS.',
+  error: 'The check failed before it got an answer. If you run the check again, it usually works.',
 }
 
 const joinNames = (names: string[]) => {
@@ -146,56 +167,56 @@ export const describeResult = (result: DomainResult, rdapSupport: RdapSupportSta
 
   switch (tone) {
     case 'confirmed':
-      return `The ${tld} registry has no record of this name.`
+      return `The ${tld} registry has no record of this domain.`
     case 'free': {
       const names = providerNames(result)
-      const who = names.length > 1 ? `${joinNames(names)} both report` : 'Public DNS reports'
+      const who = names.length > 1 ? `${joinNames(names)} have` : 'Public DNS has'
       if (rdapSupport === 'unsupported') {
-        return `${who} no such name. The ${tld} registry offers no lookup, so confirm at checkout.`
+        return `${who} no record of this domain. The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
       }
-      return `${who} no such name, and a second check agreed.`
+      return `${who} no record of this domain. A second check gave the same answer.`
     }
     case 'taken':
-      if (rdap === 'found') return 'The registry confirms it is registered.'
-      return 'Registered and set up in DNS.'
+      if (rdap === 'found') return 'The registry confirms that it is registered.'
+      return 'Someone registered it and set it up in DNS.'
     case 'parked':
       return result.isParkedByNs
-        ? 'Sits on a parking service. The owner may sell it.'
-        : 'Has a parking or for-sale notice. The owner may sell it.'
+        ? 'It uses a parking service. It can be for sale.'
+        : 'It has a parking or for-sale notice in DNS. It can be for sale.'
     case 'premium':
-      return 'Flagged as premium or for sale. Expect a higher price.'
+      return 'Its DNS records mark it as premium or for sale. The price is higher than normal.'
     case 'error':
-      return result.errorMessage ? `The lookup failed: ${result.errorMessage}` : 'The lookup failed before it reached a decision.'
+      return result.errorMessage ? `The check failed: ${result.errorMessage}` : 'The check failed before it got an answer.'
     case 'unclear':
     default:
       break
   }
 
-  if (rdap === 'rate_limited') return 'The registry is rate-limiting lookups. Try again in a minute.'
-  if (rdap === 'error') return 'The registry lookup failed. You can retry it.'
-  if (rdap === 'unsupported') return `DNS looked free, but the ${tld} registry offers no lookup to confirm it.`
+  if (rdap === 'rate_limited') return 'The registry got too many requests and refused the lookup. Ask again in a minute.'
+  if (rdap === 'error') return 'The registry lookup failed. Ask again.'
+  if (rdap === 'unsupported') return `DNS showed the domain as free, but the ${tld} registry offers no lookup to confirm it.`
 
   const zone = getThirdLevelOnlyZone(result.domain)
   if (zone || hasReason(result, 'only sells third-level names')) {
     return zone
-      ? `The ${tld} registry sells names like ${label}.${zone}, not ${result.domain}.`
-      : `The ${tld} registry doesn't sell names at this level.`
+      ? `The ${tld} registry sells domains like ${label}.${zone}, not ${result.domain}.`
+      : `The ${tld} registry does not sell domains directly under ${tld}.`
   }
 
   if (result.wildcardDetected) {
-    return `Every name under ${tld} answers in DNS (a wildcard), so DNS can't tell whether it's free.`
+    return `Every domain under ${tld} gets a DNS answer (a wildcard), so DNS cannot tell if this domain is free.`
   }
 
   const failed = failedProviderNames(result)
   if (failed.length > 0) {
-    return `${joinNames(failed)} didn't answer, so there wasn't enough agreement to decide.`
+    return `${joinNames(failed)} did not answer, so tiptil did not get enough answers to decide.`
   }
 
   if (isKnownWildcardTld(tld.slice(1))) {
-    return `DNS answers for ${tld} are often misleading.`
+    return `DNS answers for ${tld} are often not reliable.`
   }
 
-  return 'The resolvers gave mixed or incomplete answers.'
+  return 'The DNS services gave different or incomplete answers.'
 }
 
 export interface ResultAction {
@@ -246,8 +267,8 @@ const RDAP_FACT: Record<string, EvidenceFact> = {
   found: { term: 'Registry (RDAP)', detail: 'Record found: registered', emphasis: 'bad' },
   not_found: { term: 'Registry (RDAP)', detail: 'No record: not registered', emphasis: 'good' },
   unsupported: { term: 'Registry (RDAP)', detail: 'No lookup offered for this ending', emphasis: 'warn' },
-  rate_limited: { term: 'Registry (RDAP)', detail: 'Rate-limited. Retry later', emphasis: 'warn' },
-  error: { term: 'Registry (RDAP)', detail: 'Lookup failed. Retry', emphasis: 'warn' },
+  rate_limited: { term: 'Registry (RDAP)', detail: 'Too many requests. Ask again later', emphasis: 'warn' },
+  error: { term: 'Registry (RDAP)', detail: 'Lookup failed. Ask again', emphasis: 'warn' },
 }
 
 export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): EvidenceFact[] => {
@@ -255,9 +276,9 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
 
   if (result.providerStatuses?.length) {
     facts.push({
-      term: 'Resolvers',
+      term: 'DNS services',
       detail: result.providerStatuses
-        .map(provider => `${provider.name} ${provider.ok ? 'answered' : 'failed'}`)
+        .map(provider => `${provider.name} ${provider.ok ? 'answered' : 'did not answer'}`)
         .sort()
         .join(' · '),
       emphasis: result.providerStatuses.some(provider => !provider.ok) ? 'warn' : undefined,
@@ -267,8 +288,8 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
   facts.push({
     term: 'Wildcard DNS',
     detail: result.wildcardDetected === undefined
-      ? 'Not tested (only free-looking names are)'
-      : result.wildcardDetected ? 'Detected' : 'None',
+      ? 'Not tested (tiptil tests only domains that look free)'
+      : result.wildcardDetected ? 'Found' : 'None',
     emphasis: result.wildcardDetected ? 'warn' : undefined,
   })
 
@@ -276,7 +297,7 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     term: 'Parking',
     detail: result.isParkedByNs && result.isParkedByTxt
       ? 'Parking nameservers and TXT notice'
-      : result.isParkedByNs ? 'Parking nameservers' : result.isParkedByTxt ? 'Parking TXT notice' : 'Not detected',
+      : result.isParkedByNs ? 'Parking nameservers' : result.isParkedByTxt ? 'Parking TXT notice' : 'Not found',
     emphasis: isParked(result) ? 'warn' : undefined,
   })
 
@@ -287,7 +308,7 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     facts.push(RDAP_FACT[rdapStatus])
   } else {
     const detail = {
-      checking: 'Checking whether a lookup exists…',
+      checking: 'Finding out if the registry offers a lookup…',
       supported: 'Not asked yet',
       unsupported: 'No lookup offered for this ending',
       unknown: 'Not asked',

@@ -4,6 +4,7 @@
 .nuxt
 .nitro
 .cache
+.impeccable
 dist
 
 # Node dependencies

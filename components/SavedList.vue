@@ -1,14 +1,14 @@
 <template>
-  <section id="saved" class="saved" aria-labelledby="saved-title">
+  <section id="saved" class="saved tt-panel" aria-labelledby="saved-title">
     <header class="saved-head">
-      <h2 id="saved-title" class="tt-say">
-        saved
+      <h2 id="saved-title" class="saved-title tt-caps">
+        Saved
         <span v-if="items.length" class="saved-count">{{ items.length }}</span>
       </h2>
       <button
         v-if="items.length"
         type="button"
-        class="tt-quiet"
+        class="tt-link"
         @click="copyList"
       >
         {{ copied ? 'copied' : 'copy list' }}
@@ -16,7 +16,7 @@
     </header>
 
     <p v-if="!items.length" class="saved-empty">
-      Star names you like. They stay here while you try other ideas, on this device only.
+      Click the star next to a domain to save it here. The list stays on this device.
     </p>
 
     <ul v-else class="saved-list" role="list">
@@ -26,16 +26,16 @@
           <span class="saved-name mono">
             <span class="saved-label">{{ splitDomain(item.domain).label }}</span><strong>{{ splitDomain(item.domain).tld }}</strong>
           </span>
-          <span class="saved-tone tt-say">{{ TONE_LABELS[item.tone] }}</span>
+          <span class="saved-tone">{{ TONE_LABELS[item.tone] }}</span>
         </span>
         <a
           v-if="item.tone === 'free' || item.tone === 'confirmed' || item.tone === 'premium'"
           :href="item.href"
           target="_blank"
           rel="noopener noreferrer"
-          class="saved-link"
+          class="tt-link saved-link"
         >
-          {{ item.tone === 'premium' ? 'price' : 'register' }}
+          {{ item.tone === 'premium' ? 'see price' : 'register' }}
           <span class="visually-hidden">{{ item.domain }} (opens in a new tab)</span>
         </a>
         <button
@@ -52,7 +52,7 @@
     <button
       v-if="items.length > 1"
       type="button"
-      class="saved-clear"
+      class="tt-link saved-clear"
       :class="{ confirming: confirmingClear }"
       @click="handleClear"
     >
@@ -106,72 +106,96 @@ const handleClear = () => {
 </script>
 
 <style scoped>
+.saved {
+  padding: 14px 16px 16px;
+}
+
 .saved-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.saved-head h2 {
+.saved-title {
   display: flex;
-  align-items: baseline;
   gap: 8px;
+  align-items: center;
   margin: 0;
-  font-size: 1.45rem;
-  line-height: 1.2;
+  font-size: 1.05rem;
+  font-weight: 800;
 }
 
 .saved-count {
-  color: var(--tt-lamp-text);
-  font-family: var(--tt-text);
-  font-size: 0.8rem;
-  font-style: normal;
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 3px;
+  color: var(--tt-paper);
+  background: var(--tt-biro);
+  font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
 }
 
 .saved-empty {
-  margin: 10px 0 0;
-  color: var(--tt-faint);
-  font-size: 0.8125rem;
-  line-height: 1.55;
+  margin: 8px 0 0;
+  color: var(--tt-ink-2);
+  font-size: 0.84rem;
+  line-height: 1.5;
 }
 
 .saved-list {
   display: grid;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .saved-item {
-  --tone: var(--tt-faint);
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto auto;
-  gap: 12px;
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+  gap: 10px;
   align-items: center;
-  padding: 11px 0;
-  border-top: 1px solid var(--tt-line-soft);
+  padding: 9px 0;
+  border-top: 1px solid var(--tt-hair);
 }
 
-.saved-item.free,
-.saved-item.confirmed { --tone: var(--tt-lamp-text); }
-.saved-item.unclear,
-.saved-item.error { --tone: var(--tt-unsure); }
-.saved-item.premium { --tone: var(--tt-premium); }
-.saved-item.parked { --tone: var(--tt-parked); }
-
+/* The row's mark in miniature: ring for free, strike for taken. */
 .saved-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--tone);
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--tt-ink-3);
+  border-radius: 2px;
 }
 
 .saved-item.free .saved-dot,
 .saved-item.confirmed .saved-dot {
-  background: var(--tt-lamp);
-  box-shadow: 0 0 8px var(--tt-lamp-halo);
+  border-color: var(--tt-biro);
+  border-radius: 50%;
+}
+
+.saved-item.confirmed .saved-dot {
+  box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-biro);
+}
+
+.saved-item.premium .saved-dot {
+  border-color: var(--tt-biro);
+  background: var(--tt-biro);
+  transform: rotate(45deg) scale(0.8);
+}
+
+.saved-item.unclear .saved-dot,
+.saved-item.error .saved-dot {
+  border-style: dashed;
+  border-color: var(--tt-biro);
+}
+
+.saved-item.parked .saved-dot,
+.saved-item.taken .saved-dot {
+  background: linear-gradient(135deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%);
 }
 
 .saved-main {
@@ -187,30 +211,33 @@ const handleClear = () => {
 }
 
 .saved-label {
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
 }
 
 .saved-name strong {
-  color: var(--tone);
-  font-weight: 400;
+  color: var(--tt-ink);
+  font-weight: 600;
+}
+
+.saved-item.free .saved-name strong,
+.saved-item.confirmed .saved-name strong {
+  color: var(--tt-biro);
 }
 
 .saved-tone {
-  color: var(--tt-faint);
-  font-size: 0.9rem;
+  color: var(--tt-ink-3);
+  font-family: var(--tt-display);
+  font-size: 0.72rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   line-height: 1.3;
+  text-transform: uppercase;
 }
 
 .saved-link {
-  color: var(--tt-mute);
-  font-size: 0.8125rem;
-  text-decoration: underline;
-  text-decoration-color: var(--tt-faint);
-  text-underline-offset: 4px;
-}
-
-.saved-link:hover {
-  color: var(--tt-ink);
+  min-height: 28px;
+  font-size: 0.74rem;
 }
 
 .saved-remove {
@@ -220,8 +247,8 @@ const handleClear = () => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  color: var(--tt-faint);
+  border-radius: 4px;
+  color: var(--tt-ink-3);
   background: none;
   cursor: pointer;
 }
@@ -235,28 +262,17 @@ const handleClear = () => {
   height: 11px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.8;
   stroke-linecap: round;
 }
 
 .saved-clear {
-  margin-top: 8px;
-  padding: 2px 0;
-  border: 0;
-  color: var(--tt-faint);
-  background: none;
-  font: inherit;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.saved-clear:hover {
-  color: var(--tt-ink);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  margin-top: 6px;
+  font-size: 0.74rem;
 }
 
 .saved-clear.confirming {
-  color: var(--tt-danger);
+  color: var(--tt-red-ink);
+  text-decoration-color: var(--tt-red-ink);
 }
 </style>

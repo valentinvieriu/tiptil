@@ -12,23 +12,26 @@
         class="save"
         :aria-pressed="saved"
         :aria-label="saved ? `Remove ${result.domain} from saved` : `Save ${result.domain}`"
-        :title="saved ? 'Saved on this device' : 'Save to your shortlist'"
+        :title="saved ? 'Saved on this device' : 'Save this domain on this device'"
         @click="emit('toggleSave', result.domain)"
       >
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M10 2.6l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.9l5-.7z" />
         </svg>
       </button>
-      <!-- Every row keeps the star column so names line up down the list. -->
+      <!-- Every row keeps the save column so names line up down the list. -->
       <span v-else class="save-slot" aria-hidden="true"></span>
+
+      <span class="code">{{ code }}</span>
 
       <div class="ident">
         <p class="name mono">
           <span class="name-label">{{ parts.label }}</span><span class="name-tld">{{ parts.tld }}</span>
         </p>
         <p v-if="!(compact && routine)" class="state">
-          <span class="tone-word tt-say">{{ TONE_LABELS[tone] }}</span>
-          <span v-if="!routine" class="reason">{{ reason }}</span>
+          <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
+          <span v-if="noRegistryLookup" class="tag">no registry lookup</span>
+          <span v-else-if="!routine" class="reason">{{ reason }}</span>
         </p>
       </div>
 
@@ -36,10 +39,10 @@
         <button
           v-if="showRdapAction"
           type="button"
-          class="tt-quiet rdap"
+          class="tt-link rdap"
           :disabled="rdapChecking"
           :aria-label="`${rdapLabel}: ${result.domain}`"
-          title="Asks the registry directly (RDAP). This sends the exact name to the registry."
+          title="Ask the registry (RDAP). Your browser sends this domain to the registry."
           @click="emit('verifyRdap', result.domain)"
         >
           <span v-if="rdapChecking" class="tt-spinner" aria-hidden="true"></span>
@@ -48,7 +51,7 @@
 
         <button
           type="button"
-          class="tt-quiet"
+          class="tt-link"
           :aria-expanded="open"
           :aria-controls="panelId"
           @click="open = !open"
@@ -73,6 +76,7 @@
 
     <div v-if="open" :id="panelId" class="evidence">
       <p class="meaning">{{ TONE_MEANING[tone] }}</p>
+      <p v-if="noRegistryLookup" class="meaning">{{ reason }}</p>
 
       <dl class="facts">
         <div v-for="fact in facts" :key="fact.term" class="fact">
@@ -119,6 +123,8 @@ const props = defineProps<{
   canSave?: boolean
   saved?: boolean
   highlighted?: boolean
+  // Catalog code, such as "A-02": group letter and number.
+  code?: string
 }>()
 
 const emit = defineEmits<{
@@ -133,28 +139,32 @@ const parts = computed(() => splitDomain(props.result.domain))
 const tone = computed(() => getResultTone(props.result))
 const reason = computed(() => describeResult(props.result, props.rdapSupportState))
 const routine = computed(() => isRoutineResult(props.result, props.rdapSupportState))
+// The same "no lookup" sentence would repeat on every such row; show a short
+// tag instead and keep the full sentence behind "why?".
+const noRegistryLookup = computed(() => tone.value === 'free' && props.rdapSupportState === 'unsupported')
 const action = computed(() => getResultAction(props.result))
 const facts = computed(() => getEvidenceFacts(props.result, props.rdapSupportState))
 const log = computed(() => formatReasonLog(props.result))
 
-// Only a name you can have gets the lit button; everything else stays quiet.
+// Rows stay quiet: the circled stamp and the blue ending carry a free name,
+// so Register is a boxed outline and the check button keeps the only ink fill.
 const actionClass = computed(() => ({
-  primary: 'tt-btn tt-btn-lit',
-  secondary: 'tt-btn tt-btn-outline',
-  quiet: 'tt-quiet',
+  primary: 'tt-btn tt-btn-sm register',
+  secondary: 'tt-btn tt-btn-sm',
+  quiet: 'tt-link',
 }[action.value.emphasis]))
 
 const rdapLabel = computed(() => {
-  if (props.rdapChecking) return 'asking registry…'
-  return props.result.rdapVerification ? 'retry registry' : 'confirm'
+  if (props.rdapChecking) return 'asking the registry…'
+  return props.result.rdapVerification ? 'ask again' : 'ask the registry'
 })
 </script>
 
 <style scoped>
 .result {
-  --tone: var(--tt-mute);
+  --tone: var(--tt-ink-2);
   position: relative;
-  border-bottom: 1px solid var(--tt-line-soft);
+  border-bottom: 1px solid var(--tt-hair);
   scroll-margin: 120px;
   transition: background-color 400ms ease, box-shadow 400ms ease;
 }
@@ -164,25 +174,26 @@ const rdapLabel = computed(() => {
 }
 
 .result.free,
-.result.confirmed { --tone: var(--tt-lamp-text); }
+.result.confirmed,
+.result.premium { --tone: var(--tt-biro); }
 .result.unclear,
-.result.error { --tone: var(--tt-unsure); }
-.result.premium { --tone: var(--tt-premium); }
-.result.parked { --tone: var(--tt-parked); }
-.result.taken { --tone: var(--tt-faint); }
+.result.error { --tone: var(--tt-ink); }
+.result.parked,
+.result.taken { --tone: var(--tt-ink-3); }
 
+/* Arriving from the catalog: the row is ringed in biro for a moment. */
 .result.highlighted {
-  border-radius: var(--tt-radius-sm);
-  background: color-mix(in srgb, var(--tt-lamp) 7%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tt-lamp) 45%, transparent);
+  border-radius: 4px;
+  background: var(--tt-biro-wash);
+  box-shadow: 0 0 0 2px var(--tt-biro);
 }
 
 .result-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: 28px 48px minmax(0, 1fr) auto;
+  gap: 14px;
   align-items: center;
-  padding: 18px 4px 18px 0;
+  padding: 16px 4px 16px 0;
 }
 
 .save,
@@ -196,15 +207,15 @@ const rdapLabel = computed(() => {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  color: var(--tt-faint);
+  border-radius: 4px;
+  color: var(--tt-ink-3);
   background: none;
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: color 140ms ease;
 }
 
 .save:hover {
-  color: var(--tt-lamp-text);
+  color: var(--tt-ink);
 }
 
 .save svg {
@@ -212,17 +223,27 @@ const rdapLabel = computed(() => {
   height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.3;
+  stroke-width: 1.6;
   stroke-linejoin: round;
 }
 
+/* Saved is a mark by your own hand, so it takes the biro. */
 .save[aria-pressed="true"] {
-  color: var(--tt-lamp);
+  color: var(--tt-biro);
 }
 
 .save[aria-pressed="true"] svg {
   fill: currentColor;
-  filter: drop-shadow(0 0 4px var(--tt-lamp-halo));
+}
+
+.code {
+  color: var(--tt-ink-3);
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
 .ident {
@@ -231,25 +252,25 @@ const rdapLabel = computed(() => {
 
 .name {
   margin: 0;
-  font-size: 1.375rem;
-  font-weight: 300;
+  font-size: 1.3rem;
+  font-weight: 400;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
 /* Every row shares the label; the ending is what differs, so it leads. */
 .name-label {
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
 }
 
 .name-tld {
   color: var(--tt-ink);
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .free .name-tld,
 .confirmed .name-tld {
-  color: var(--tt-lamp-text);
+  color: var(--tt-biro);
 }
 
 .state {
@@ -257,41 +278,64 @@ const rdapLabel = computed(() => {
   flex-wrap: wrap;
   gap: 2px 10px;
   align-items: baseline;
-  margin: 5px 0 0;
-  color: var(--tt-mute);
-  font-size: 0.84rem;
+  margin: 4px 0 0;
+  color: var(--tt-ink-2);
+  font-size: 0.86rem;
   line-height: 1.45;
 }
 
 .tone-word {
   flex: 0 0 auto;
   color: var(--tone);
-  font-size: 1.07rem;
+  font-family: var(--tt-display);
+  font-size: 0.8rem;
+  font-stretch: 75%;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 8px 14px;
   align-items: center;
   justify-content: flex-end;
 }
 
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--tt-ink-3);
+  border-radius: 3px;
+  color: var(--tt-ink-2);
+  font-family: var(--tt-display);
+  font-size: 0.72rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* Register: the one boxed control in a row, drawn with the full 2px rule. */
+.register {
+  border-width: 2px;
+}
+
 .action svg {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 /* Compact rows: taken names, scanned rather than read. */
 .result.compact .result-row {
-  grid-template-columns: 28px minmax(150px, 0.8fr) minmax(0, 1.6fr) auto;
+  grid-template-columns: 28px 48px minmax(140px, 0.8fr) minmax(0, 1.6fr) auto;
   gap: 12px;
-  padding: 9px 4px 9px 0;
+  padding: 8px 4px 8px 0;
 }
 
 .result.compact .ident {
@@ -303,7 +347,10 @@ const rdapLabel = computed(() => {
 }
 
 .result.compact .name-tld {
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--tt-graphite);
+  text-decoration-thickness: 1.5px;
 }
 
 .result.compact .state {
@@ -311,29 +358,25 @@ const rdapLabel = computed(() => {
   font-size: 0.8rem;
 }
 
-.result.compact .tone-word {
-  font-size: 0.98rem;
-}
-
 .result.compact .actions {
-  gap: 6px 16px;
+  gap: 6px 14px;
 }
 
-/* Evidence panel */
+/* Evidence: a boxed note set under the name. */
 .evidence {
-  margin: -4px 0 18px 44px;
+  margin: -2px 0 18px 104px;
   padding: 16px 18px;
-  border-radius: var(--tt-radius);
-  background: var(--tt-wall);
-  box-shadow: inset 0 0 0 1px var(--tt-line-soft);
+  border: 1.5px solid var(--tt-ink);
+  border-radius: 8px;
+  background: var(--tt-paper-hi);
 }
 
 .meaning {
   max-width: 68ch;
-  margin: 0;
+  margin: 0 0 6px;
   color: var(--tt-ink);
-  font-size: 0.875rem;
-  line-height: 1.6;
+  font-size: 0.88rem;
+  line-height: 1.55;
 }
 
 .facts {
@@ -348,24 +391,29 @@ const rdapLabel = computed(() => {
 }
 
 .fact dt {
-  color: var(--tt-faint);
-  font-size: 0.75rem;
+  color: var(--tt-ink-3);
+  font-family: var(--tt-display);
+  font-size: 0.72rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 .fact dd {
   margin: 2px 0 0;
   color: var(--tt-ink);
-  font-size: 0.8125rem;
+  font-size: 0.82rem;
   overflow-wrap: anywhere;
 }
 
-.fact dd.good { color: var(--tt-lamp-text); }
-.fact dd.bad { color: var(--tt-danger); }
-.fact dd.warn { color: var(--tt-unsure); }
+.fact dd.good { color: var(--tt-biro); font-weight: 600; }
+.fact dd.bad { color: var(--tt-red-ink); font-weight: 600; }
+.fact dd.warn { font-weight: 600; }
 
 .log {
   margin-top: 16px;
-  border-top: 1px solid var(--tt-line-soft);
+  border-top: 1px solid var(--tt-hair);
 }
 
 .log summary {
@@ -373,13 +421,18 @@ const rdapLabel = computed(() => {
   gap: 8px;
   align-items: baseline;
   padding-top: 12px;
-  color: var(--tt-mute);
-  font-size: 0.8125rem;
+  color: var(--tt-ink);
+  font-family: var(--tt-display);
+  font-size: 0.78rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   cursor: pointer;
 }
 
 .log summary span {
-  color: var(--tt-faint);
+  color: var(--tt-ink-3);
 }
 
 .log ol {
@@ -387,7 +440,7 @@ const rdapLabel = computed(() => {
   gap: 4px;
   margin: 10px 0 0;
   padding: 0;
-  color: var(--tt-mute);
+  color: var(--tt-ink-2);
   font-family: var(--tt-mono);
   font-size: 0.75rem;
   line-height: 1.55;
@@ -397,22 +450,22 @@ const rdapLabel = computed(() => {
 
 .log li.sub {
   padding-left: 14px;
-  color: var(--tt-faint);
+  color: var(--tt-ink-3);
 }
 
 .log li.sub::before {
   content: "↳ ";
 }
 
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .result-row {
-    grid-template-columns: 28px minmax(0, 1fr);
-    gap: 4px 12px;
-    padding: 16px 0;
+    grid-template-columns: 28px 44px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 14px 0;
   }
 
   .actions {
-    grid-column: 2;
+    grid-column: 3;
     justify-content: flex-start;
     margin-top: 10px;
   }
@@ -422,11 +475,11 @@ const rdapLabel = computed(() => {
   }
 
   .name {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
   }
 
   .result.compact .result-row {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-columns: 28px 44px minmax(0, 1fr) auto;
     gap: 2px 10px;
     padding: 10px 0;
   }
