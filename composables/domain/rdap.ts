@@ -16,9 +16,13 @@ export interface RdapSupport {
   supported: boolean
   baseUrl?: string
   errorMessage?: string
+  // True when support is unknown because the bootstrap fetch failed, so
+  // callers should ask again later instead of remembering "unsupported".
+  retryable?: boolean
 }
 
 interface RdapDomainResponse {
+  errorCode?: number
   objectClassName?: string
   ldhName?: string
   unicodeName?: string
@@ -116,6 +120,7 @@ export const getRdapSupportForRootTlds = async (
         rootTld,
         supported: false,
         errorMessage: `RDAP bootstrap unavailable: ${errorMessage}`,
+        retryable: true,
       }
     ]))
   }
@@ -183,6 +188,28 @@ export const checkRdapDomain = async (
     }
 
     const data = await response.json() as RdapDomainResponse
+    const ldhName = data.ldhName?.toLowerCase().replace(/\.$/, '')
+
+    // Some servers wrap errors in a 200 response body.
+    if (data.errorCode === 404) {
+      return {
+        status: 'not_found',
+        checkedAt,
+        baseUrl,
+        httpStatus: response.status,
+      }
+    }
+
+    const isOtherObject = data.objectClassName !== undefined && data.objectClassName !== 'domain'
+    if (data.errorCode !== undefined || isOtherObject || (ldhName && ldhName !== domain.toLowerCase())) {
+      return {
+        status: 'error',
+        checkedAt,
+        baseUrl,
+        httpStatus: response.status,
+        errorMessage: 'RDAP response was not a domain object for the requested name.',
+      }
+    }
 
     return {
       status: 'found',
@@ -203,6 +230,19 @@ export const checkRdapDomain = async (
     }
   }
 }
+
+export const isTransientRdapFailure = (verification?: RdapVerification): boolean =>
+  verification?.status === 'error' || verification?.status === 'rate_limited'
+
+/**
+ * RDAP can be requested for a DNS-available result that has not been
+ * verified yet, or retried after a transient failure (network, CORS, 429).
+ * Registry support for the TLD is checked separately by the caller.
+ */
+export const canRequestRdapVerification = (result: DomainResult): boolean =>
+  result.rdapVerification
+    ? isTransientRdapFailure(result.rdapVerification)
+    : result.status === DomainAvailabilityStatus.AVAILABLE
 
 export const applyRdapVerification = (
   result: DomainResult,
@@ -226,12 +266,12 @@ export const applyRdapVerification = (
       break
     case 'rate_limited':
       status = DomainAvailabilityStatus.INDETERMINATE
-      confidenceReasons.push('RDAP verification was rate-limited. Marking as indeterminate.')
+      confidenceReasons.push('RDAP verification was rate-limited. Marking as indeterminate until it is retried.')
       break
     case 'error':
     default:
       status = DomainAvailabilityStatus.INDETERMINATE
-      confidenceReasons.push(`RDAP verification failed${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate.`)
+      confidenceReasons.push(`RDAP verification failed${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate until it is retried.`)
       break
   }
 

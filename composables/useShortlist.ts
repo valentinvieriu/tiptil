@@ -1,0 +1,99 @@
+import { ref, watch, onMounted } from 'vue'
+import type { ResultTone } from '~/utils/resultPresentation'
+
+export interface SavedDomain {
+  domain: string
+  tone: ResultTone
+  href: string
+  savedAt: number
+}
+
+const SAVED_KEY = 'tiptil:saved'
+const RECENT_KEY = 'tiptil:recent'
+const MAX_RECENT = 6
+
+// Storage can be missing or throw (private windows, blocked site data), so
+// every access degrades to in-memory state.
+const readJson = <T>(key: string, fallback: T): T => {
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) as T : fallback
+  } catch {
+    return fallback
+  }
+}
+
+const writeJson = (key: string, value: unknown) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Non-persistent is fine; the list still works for this visit.
+  }
+}
+
+/**
+ * Names the user starred and labels they searched, kept on this device only,
+ * so comparing several name ideas doesn't depend on the current result set.
+ */
+export const useShortlist = () => {
+  const saved = ref<SavedDomain[]>([])
+  const recent = ref<string[]>([])
+
+  onMounted(() => {
+    const storedSaved = readJson<SavedDomain[]>(SAVED_KEY, [])
+    saved.value = Array.isArray(storedSaved) ? storedSaved.filter(item => item && typeof item.domain === 'string') : []
+    const storedRecent = readJson<string[]>(RECENT_KEY, [])
+    recent.value = Array.isArray(storedRecent) ? storedRecent.filter(item => typeof item === 'string') : []
+
+    watch(saved, value => writeJson(SAVED_KEY, value), { deep: true })
+    watch(recent, value => writeJson(RECENT_KEY, value), { deep: true })
+  })
+
+  const isSaved = (domain: string) => saved.value.some(item => item.domain === domain)
+
+  const toggleSaved = (entry: Omit<SavedDomain, 'savedAt'>) => {
+    if (isSaved(entry.domain)) {
+      saved.value = saved.value.filter(item => item.domain !== entry.domain)
+      return
+    }
+
+    saved.value = [{ ...entry, savedAt: Date.now() }, ...saved.value]
+  }
+
+  const removeSaved = (domain: string) => {
+    saved.value = saved.value.filter(item => item.domain !== domain)
+  }
+
+  const clearSaved = () => {
+    saved.value = []
+  }
+
+  // Keep a saved row's status in step with the freshest check of that name.
+  const syncSaved = (domain: string, tone: ResultTone, href: string) => {
+    const index = saved.value.findIndex(item => item.domain === domain)
+    if (index === -1) return
+    const current = saved.value[index]
+    if (current.tone === tone && current.href === href) return
+    saved.value.splice(index, 1, { ...current, tone, href })
+  }
+
+  const addRecent = (label: string) => {
+    recent.value = [label, ...recent.value.filter(item => item !== label)].slice(0, MAX_RECENT)
+  }
+
+  const clearRecent = () => {
+    recent.value = []
+  }
+
+  return {
+    saved,
+    recent,
+    isSaved,
+    toggleSaved,
+    removeSaved,
+    clearSaved,
+    syncSaved,
+    addRecent,
+    clearRecent,
+  }
+}

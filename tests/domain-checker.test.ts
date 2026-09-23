@@ -118,7 +118,10 @@ test('returns available when both active providers confirm NXDOMAIN', async () =
   assert.equal(result.status, DomainAvailabilityStatus.AVAILABLE)
   assert.equal(result.error, false)
   assert.equal(requestedTypes.includes(DNS_RECORD_TYPE_TXT), false)
-  assert.ok(result.confidenceReasons.some(reason => reason.includes('2/2 NXDOMAIN confirmations')))
+  assert.ok(result.confidenceReasons.some(reason => reason.includes('2/2 providers answered SOA with NXDOMAIN')))
+  // Per-provider evidence from the interpretation layer must reach the result.
+  assert.ok(result.confidenceReasons.some(reason => reason.startsWith('Provider Cloudflare')))
+  assert.ok(result.confidenceReasons.some(reason => reason.startsWith('Provider Google')))
 })
 
 test('returns indeterminate promptly when one provider times out and one returns NXDOMAIN', async () => {
@@ -177,54 +180,31 @@ test('treats NOERROR authority-only SOA/NODATA as indeterminate', async () => {
   assert.equal(result.error, false)
 })
 
-test('classifies provider health failures without suggesting domain existence', () => {
-  const timeout = handleError('timeout', timeoutError(), 'example.test')
-  const timeoutAlt = handleError('timeout', new Error('DNS query timeout'), 'example.test')
-  const network = handleError('network', new TypeError('fetch failed'), 'example.test')
-  const http = handleError('http', new Error('HTTP Error: 503 Service Unavailable'), 'example.test')
+test('classifies fetch failures by provider health category', () => {
+  assert.equal(handleError(timeoutError()).category, ErrorCategory.TIMEOUT)
+  assert.equal(handleError(new Error('DNS query timeout')).category, ErrorCategory.TIMEOUT)
+  assert.equal(handleError(new TypeError('fetch failed')).category, ErrorCategory.NETWORK)
 
-  assert.equal(timeout.category, ErrorCategory.TIMEOUT)
-  assert.equal(timeout.suggestsDomainExists, false)
-  assert.equal(timeoutAlt.category, ErrorCategory.TIMEOUT)
-  assert.equal(timeoutAlt.suggestsDomainExists, false)
-  assert.equal(network.category, ErrorCategory.NETWORK)
-  assert.equal(network.suggestsDomainExists, false)
-  assert.equal(http.suggestsDomainExists, false)
+  const http = handleError(new Error('HTTP Error: 503 Service Unavailable'))
+  assert.equal(http.category, ErrorCategory.DNS_ERROR)
+  assert.match(http.message, /503/)
 })
 
-test('SERVFAIL error in handleError does not flag suggestsDomainExists', () => {
-  const servfail = handleError('servfail', new Error('Resolver returned SERVFAIL'), 'example.test')
-  const refused = handleError('refused', new Error('Server REFUSED to answer'), 'example.test')
-  const altServfail = handleError('servfail-alt', new Error('Server Failure (rcode=2)'), 'example.test')
-
-  assert.equal(servfail.category, ErrorCategory.DNS_ERROR)
-  assert.equal(servfail.suggestsDomainExists, false)
-  assert.equal(refused.suggestsDomainExists, false)
-  assert.equal(altServfail.suggestsDomainExists, false)
-})
-
-test('queries SOA from every active provider in the primary phase', async () => {
+test('queries SOA exactly once per provider when every primary answer is NXDOMAIN', async () => {
   const soaRequestsByProvider = new Map<string, number>()
 
-  await withMockedFetch(({ provider, type }) => {
+  const result = await withMockedFetch(({ provider, type }) => {
     if (type === DNS_RECORD_TYPE_SOA) {
       soaRequestsByProvider.set(provider, (soaRequestsByProvider.get(provider) ?? 0) + 1)
     }
     return baseResponse(DNS_STATUS_NXDOMAIN)
   }, () => checkDomainAvailability('soa-coverage.test', activeProviders))
 
-  // Both active providers must receive *at least two* SOA queries: one in the
-  // primary phase and one in the confirmation phase. Before the C2 fix the
-  // non-primary provider only received SOA during confirmation (one call), so
-  // asserting ≥2 here is what actually distinguishes the new behavior.
-  assert.ok(
-    (soaRequestsByProvider.get('Cloudflare') ?? 0) >= 2,
-    `Cloudflare should receive >=2 SOA queries (primary + confirmation), got ${soaRequestsByProvider.get('Cloudflare')}`
-  )
-  assert.ok(
-    (soaRequestsByProvider.get('Google') ?? 0) >= 2,
-    `Google should receive >=2 SOA queries (primary + confirmation), got ${soaRequestsByProvider.get('Google')}`
-  )
+  // SOA goes to every provider in the primary phase; confirmation reuses those
+  // answers instead of asking the same resolver caches again.
+  assert.equal(result.status, DomainAvailabilityStatus.AVAILABLE)
+  assert.equal(soaRequestsByProvider.get('Cloudflare'), 1)
+  assert.equal(soaRequestsByProvider.get('Google'), 1)
 })
 
 test('wildcard signal survives sibling probe failure', async () => {
@@ -341,4 +321,81 @@ test('confirmation timeout resolves to indeterminate', async () => {
   assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
   assert.equal(result.error, false)
   assert.ok(result.confidenceReasons.some(reason => reason.includes('Marking as indeterminate')))
+})
+
+test('second-level names under third-level-only ccTLDs are never reported available', async () => {
+  // registro.br only sells com.br/net.br/...: google.br is NXDOMAIN in DNS
+  // *and* 404 in RDAP, yet cannot be registered.
+  const result = await withMockedFetch(
+    () => baseResponse(DNS_STATUS_NXDOMAIN),
+    () => checkDomainAvailability('tiptil.br', activeProviders)
+  )
+
+  assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
+  assert.ok(result.confidenceReasons.some(reason => reason.includes('com.br')))
+})
+
+test('registered names under third-level-only ccTLDs are still registered', async () => {
+  const domain = 'google.br'
+
+  const result = await withMockedFetch(({ domain: requestedDomain, type }) => {
+    if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
+      return exactNsResponse(domain)
+    }
+    return baseResponse(DNS_STATUS_NXDOMAIN)
+  }, () => checkDomainAvailability(domain, activeProviders))
+
+  assert.equal(result.status, DomainAvailabilityStatus.REGISTERED)
+})
+
+test('registered domains skip the wildcard probe entirely', async () => {
+  const domain = 'registered-no-probe.test'
+  const requestedNames: string[] = []
+
+  await withMockedFetch(({ domain: requestedDomain, type }) => {
+    requestedNames.push(requestedDomain)
+    if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
+      return exactNsResponse(domain)
+    }
+    return baseResponse(DNS_STATUS_NXDOMAIN)
+  }, () => checkDomainAvailability(domain, activeProviders))
+
+  assert.deepEqual(requestedNames.filter(name => name !== domain), [])
+})
+
+test('confirmation re-queries only providers whose primary SOA answer is missing', async () => {
+  const domain = 'gap-fill.test'
+  const soaCallsByProvider = new Map<string, number>()
+
+  const result = await withMockedFetch(({ provider, domain: requestedDomain, type }) => {
+    if (requestedDomain === domain && type === DNS_RECORD_TYPE_SOA) {
+      const count = (soaCallsByProvider.get(provider) ?? 0) + 1
+      soaCallsByProvider.set(provider, count)
+
+      // Google's primary SOA query fails on both attempts (initial + retry),
+      // then answers during confirmation.
+      if (provider === 'Google' && count <= 2) {
+        return timeoutError()
+      }
+    }
+
+    return baseResponse(DNS_STATUS_NXDOMAIN)
+  }, () => checkDomainAvailability(domain, activeProviders))
+
+  assert.equal(result.status, DomainAvailabilityStatus.AVAILABLE)
+  assert.equal(soaCallsByProvider.get('Cloudflare'), 1, 'Cloudflare already answered SOA NXDOMAIN; do not ask again')
+  assert.equal(soaCallsByProvider.get('Google'), 3)
+})
+
+test('a resolver that also returned NOERROR for the apex cannot vote available', async () => {
+  const domain = 'mixed-nodata.test'
+
+  const result = await withMockedFetch(({ provider, domain: requestedDomain, type }) => {
+    if (requestedDomain === domain && provider === 'Cloudflare' && type === DNS_RECORD_TYPE_SOA) {
+      return authorityOnlySoaResponse()
+    }
+    return baseResponse(DNS_STATUS_NXDOMAIN)
+  }, () => checkDomainAvailability(domain, activeProviders))
+
+  assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
 })

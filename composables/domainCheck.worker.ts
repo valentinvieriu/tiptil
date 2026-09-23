@@ -12,7 +12,6 @@ import {
   type DomainResult,
   type ProgressState,
   CheckStage,
-  ErrorCategory,
   type DohProvider
 } from './domain';
 
@@ -149,19 +148,21 @@ const getOrderedProviders = (domain: string): DohProvider[] => {
 };
 
 // --- Main Worker Logic ---
+let currentRunController: AbortController | null = null;
+
 self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort' }>) => {
-  // Handle abort message
   if (typeof event.data === 'object' && event.data !== null && 'type' in event.data && event.data.type === 'abort') {
-    console.log('Worker: Received abort signal.');
-    // The abortController is now managed per task - no global abort needed here
+    currentRunController?.abort();
     return;
   }
 
   // Initialize state
   const { domainName, tlds, concurrencyLimit = 5 } = event.data as DomainCheckRequest;
   let domainsProcessed = 0;
-  const totalDomains = tlds.length;
+  const totalDomains = tlds?.length ?? 0;
+  currentRunController?.abort();
   const abortController = new AbortController();
+  currentRunController = abortController;
   const signal = abortController.signal;
   resetProviderProgress();
 
@@ -260,26 +261,14 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
         
         console.error(`Worker: Error checking ${fullDomain}:`, error);
         
-        // Use helper to standardize error handling
-        const { category, message, suggestsDomainExists } = handleError(
-          `Worker check for ${fullDomain}`,
-          error,
-          fullDomain
-        );
-        
-        // Determine appropriate status based on error
-        const statusOnError = suggestsDomainExists 
-          ? DomainAvailabilityStatus.INDETERMINATE 
-          : DomainAvailabilityStatus.ERROR;
-        
-        // Create error result
+        const { category, message } = handleError(error instanceof Error ? error : new Error(String(error)));
         const errorResult: DomainResult = {
           domain: fullDomain,
-          status: statusOnError,
+          status: DomainAvailabilityStatus.ERROR,
           error: true,
           errorCategory: category,
           errorMessage: message,
-          link: generateLink(fullDomain, statusOnError),
+          link: generateLink(fullDomain, DomainAvailabilityStatus.ERROR),
           confidenceReasons: [`Error during check: ${message}`],
           isParkedByNs: false,
           isParkedByTxt: false
@@ -327,7 +316,7 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
 
   } catch (error: any) {
     // Handle worker-level errors
-    if (error.name === 'AbortError' || error.message?.includes('Aborted')) {
+    if (error.name === 'AbortError' || signal.aborted) {
       // Operation was cancelled
       postProgress({
         percentage: 0,

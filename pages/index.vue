@@ -1,335 +1,410 @@
 <template>
-  <div class="scan-page">
-    <section class="hero-band">
-      <div class="hero-copy">
-        <div class="hero-meta">
-          <div class="brand-line">
-            <span class="brand-mark"></span>
-            Ninja Hoarder
-          </div>
-          <div
-            class="hero-tagline term-help"
-            tabindex="0"
-            title="DNS checks query public resolver records before any optional registry lookup."
-            aria-label="DNS checks query public resolver records before any optional registry lookup."
-            data-tip="DNS checks query public resolver records before any optional registry lookup."
-          >
-            Private name hunt
-          </div>
-        </div>
-        <h1>
-          <span>Find promising</span>
-          <span>domain names</span>
-          <span class="hero-quiet-wrap" aria-live="polite">
-            <span :key="heroPromiseWord" class="hero-quiet-word">{{ heroPromiseWord }}</span>
-          </span>
-        </h1>
-        <p>
-          Hunt for valuable names from your own browser. Ninja Hoarder keeps ideas off our servers
-          and asks before any outside check can reveal an exact domain.
-        </p>
-      </div>
-      <div class="hero-console" aria-hidden="true">
-        <div class="stealth-vault">
-          <span class="vault-glow"></span>
-          <span class="vault-mask">
-            <span></span>
-          </span>
-          <span class="domain-token token-one">
-            <span :key="heroTokens[0]">{{ heroTokens[0] }}</span>
-          </span>
-          <span class="domain-token token-two">
-            <span :key="heroTokens[1]">{{ heroTokens[1] }}</span>
-          </span>
-          <span class="domain-token token-three">
-            <span :key="heroTokens[2]">{{ heroTokens[2] }}</span>
-          </span>
-          <span class="vault-line line-one"></span>
-          <span class="vault-line line-two"></span>
-          <span class="vault-line line-three"></span>
-        </div>
-        <div class="hero-metrics">
-          <div>
-            <span>Search</span>
-            <strong>Browser</strong>
-          </div>
-          <div>
-            <span>Registrars</span>
-            <strong>Silent</strong>
-          </div>
-          <div>
-            <span>Verify</span>
-            <strong
-              class="term-help"
-              tabindex="0"
-              title="Registry checks are optional because they send the exact domain to the registry service."
-              aria-label="Registry checks are optional because they send the exact domain to the registry service."
-              data-tip="Registry checks are optional because they send the exact domain to the registry service."
-            >Ask first</strong>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <DomainForm :initialData="initialFormData" @submit="handleSubmit" />
-
-    <div v-if="wasCancelled" class="notice-panel">
-      Previous domain check was cancelled. Starting a new search will perform a fresh lookup.
-    </div>
-
-    <section v-if="isChecking" class="glass-panel scan-console">
-      <div class="console-header">
-        <div>
-          <p class="console-label">Scan status</p>
-          <h2>{{ getStageMessage(progress.stage) }}</h2>
-        </div>
-        <div class="domain-counter">
-          {{ progress.domainsProcessed }} / {{ progress.totalDomains }}
-        </div>
-      </div>
-
-      <div class="progress-track" aria-label="Domain check progress">
-        <div class="progress-fill" :style="{ width: `${progress.percentage}%` }"></div>
-      </div>
-
-      <div class="console-grid">
-        <div class="current-domain">
-          <span>Target</span>
-          <strong>{{ progress.currentDomain || 'Preparing resolver set' }}</strong>
-          <small>{{ progress.detailedMessage || `${Math.round(progress.percentage)}% complete` }}</small>
-        </div>
-
-        <div class="provider-rail">
-          <div
-            v-for="provider in activeProviders"
-            :key="provider.name"
-            class="provider-pill"
-            :class="providerStatusClass(provider)"
-          >
-            <span class="provider-dot"></span>
-            {{ provider.name }}
-          </div>
-        </div>
-      </div>
-
-      <div v-if="progress.errors && progress.errors.length > 0" class="error-panel">
-        <h3>Issues detected</h3>
-        <ul>
-          <li v-for="(error, index) in progress.errors" :key="index">
-            {{ error }}
-          </li>
-        </ul>
-      </div>
-
-      <div v-if="isChecking && !(progress.stage === CheckStage.COMPLETE || progress.stage === CheckStage.CANCELLED || progress.stage === CheckStage.ERROR)" class="console-actions">
+  <div class="page">
+    <header class="topbar">
+      <a href="/" class="brand" aria-label="tiptil, home">
+        <TiptilMark class="brand-mark" />
+      </a>
+      <nav class="topnav" aria-label="Page">
+        <a href="#how-it-works" class="topnav-link">how it works</a>
         <button
-          @click="handleCancel"
-          @keydown.enter="handleCancel"
-          class="cancel-button"
-          tabindex="0"
-          aria-label="Cancel domain check"
-        >
-          Cancel Scan
-        </button>
-      </div>
-    </section>
-
-    <section v-if="hasResults" class="results-shell">
-      <div class="results-header">
-        <div>
-          <p class="console-label">Evidence board</p>
-          <h2>Results</h2>
-        </div>
-        <div class="result-count">{{ filteredResultsCount }} / {{ totalResults }} domains</div>
-      </div>
-
-      <div class="result-filters" aria-label="Filter results">
-        <div class="filter-search">
-          <label for="result-search">Find</label>
-          <input
-            id="result-search"
-            v-model="resultSearch"
-            type="search"
-            class="glass-field"
-            placeholder="domain or .tld"
-          />
-        </div>
-
-        <div class="filter-set" aria-label="Status filter">
-          <span class="filter-label">Status</span>
-          <div class="filter-chips">
-            <button
-              v-for="option in statusFilterOptions"
-              :key="option.value"
-              type="button"
-              class="filter-chip"
-              :class="{ active: statusFilter === option.value }"
-              :disabled="option.count === 0 && statusFilter !== option.value"
-              @click="statusFilter = option.value"
-            >
-              <span>{{ option.label }}</span>
-              <strong>{{ option.count }}</strong>
-            </button>
-          </div>
-        </div>
-
-        <div class="filter-set" aria-label="TLD group filter">
-          <span class="filter-label">TLD</span>
-          <div class="filter-chips">
-            <button
-              v-for="option in tldFilterOptions"
-              :key="option.value"
-              type="button"
-              class="filter-chip"
-              :class="{ active: tldFilter === option.value }"
-              :disabled="option.count === 0 && tldFilter !== option.value"
-              @click="tldFilter = option.value"
-            >
-              <span>{{ option.label }}</span>
-              <strong>{{ option.count }}</strong>
-            </button>
-          </div>
-        </div>
-
-        <button
-          v-if="filtersActive"
           type="button"
-          class="clear-filters"
-          @click="clearResultFilters"
+          class="topnav-link theme-toggle"
+          :aria-pressed="isLight"
+          :title="isLight ? 'Switch to night' : 'Switch to first light'"
+          @click="toggleTheme"
         >
-          Clear
+          <span class="theme-dot" aria-hidden="true"></span>
+          {{ isLight ? 'night' : 'first light' }}
         </button>
-      </div>
+        <a href="#saved" class="topnav-link">
+          saved<span v-if="saved.length" class="topnav-count">{{ saved.length }}</span>
+        </a>
+      </nav>
+    </header>
 
-      <div v-if="filteredResultsCount === 0" class="empty-results">
-        <strong>No matches</strong>
-        <span>Change the filters or clear them to show all domains.</span>
-      </div>
+    <div class="layout">
+      <main class="main-col">
+        <section class="intro" aria-labelledby="page-title">
+          <h1 id="page-title" class="tt-say">is your name still free?</h1>
+          <p class="lede">
+            Type a name and tiptil checks every ending from your browser,
+            without tipping off a single registrar.
+          </p>
+          <DomainForm
+            ref="formRef"
+            :checking="isChecking"
+            :recent="recent"
+            @submit="handleSubmit"
+            @cancel="handleCancel"
+            @clear-recent="clearRecent"
+          />
+        </section>
 
-      <div v-if="filteredGroups.available.length > 0" class="result-group">
-        <div class="result-group-header">
-          <h3>Likely Available <span>{{ filteredGroups.available.length }}</span></h3>
-          <span v-if="rdapSupportLoading" class="rdap-support-note">Checking RDAP support</span>
-          <span v-else-if="rdapUnsupportedCandidateCount > 0" class="rdap-support-note">
-            {{ rdapUnsupportedCandidateCount }} without RDAP
-          </span>
-          <button
-            v-if="rdapCandidateResults.length > 0"
-            type="button"
-            class="rdap-group-action"
-            :disabled="isChecking || isRdapBatchChecking"
-            @click="handleVerifyAllRdap"
+        <section v-if="requested" class="results" aria-labelledby="results-title">
+          <header class="results-head">
+            <h2 id="results-title">
+              results for <span class="mono results-label">{{ requested.label }}</span>
+            </h2>
+            <p class="summary" aria-live="polite">
+              <template v-if="isChecking">
+                <span class="tt-say">checking…</span>
+              </template>
+              <template v-else>
+                <!-- Numbers stay in the text face; Fanwood's old-style figures read as "1 5". -->
+                <span class="sum free"><b>{{ counts.free }}</b> <span class="tt-say">free</span></span>
+                <span v-if="counts.unclear" class="sum unsure"><b>{{ counts.unclear }}</b> <span class="tt-say">unsure</span></span>
+                <span v-if="counts.premium" class="sum premium"><b>{{ counts.premium }}</b> <span class="tt-say">premium</span></span>
+                <span class="sum taken"><b>{{ counts.taken }}</b> <span class="tt-say">taken</span></span>
+              </template>
+            </p>
+          </header>
+
+          <!-- Footsteps: one step per answer (or per few, on long scans). -->
+          <div
+            class="trail"
+            role="progressbar"
+            aria-label="Endings checked"
+            :aria-valuenow="progressDone"
+            aria-valuemin="0"
+            :aria-valuemax="progressTotal"
           >
-            {{ rdapGroupActionLabel }}
-          </button>
-        </div>
-
-        <div
-          v-if="pendingRdapIntent?.type === 'batch'"
-          class="rdap-privacy-panel rdap-batch-privacy"
-          role="alertdialog"
-          aria-label="RDAP privacy check"
-        >
-          <div>
-            <p class="console-label">RDAP privacy check</p>
-            <strong>Registry lookup leaves DNS-only mode</strong>
-            <span>
-              RDAP sends {{ pendingRdapDomainCount }} exact domain{{ pendingRdapDomainCount === 1 ? '' : 's' }}
-              to the matching registry service. The operator may log the domain, your IP address, timestamp,
-              and request metadata.
+            <span class="steps" aria-hidden="true">
+              <i
+                v-for="step in trailSteps"
+                :key="step.index"
+                :class="{ on: step.on, latest: step.latest }"
+              ></i>
+            </span>
+            <span class="trail-text">
+              {{ isChecking ? `checking ${progressDone} of ${progressTotal}` : `${progressDone} of ${progressTotal} checked` }}
             </span>
           </div>
-          <div class="rdap-privacy-actions">
-            <button type="button" class="rdap-privacy-primary" @click="confirmRdapPrivacy">
-              Continue
-            </button>
-            <button type="button" class="rdap-privacy-secondary" @click="cancelRdapPrivacy">
-              Cancel
-            </button>
-          </div>
-        </div>
 
-        <template v-for="result in filteredGroups.available" :key="result.domain">
-          <DomainResult
-            :result="result"
-            :rdap-support-state="getRdapSupportState(result)"
-            :show-rdap-action="canVerifyRdap(result)"
-            :rdap-checking="isRdapPending(result.domain)"
-            @verify-rdap="handleVerifyRdap"
-          />
-          <div
-            v-if="isRdapPrivacyPromptFor(result.domain)"
-            class="rdap-privacy-panel rdap-row-privacy"
-            role="alertdialog"
-            aria-label="RDAP privacy check"
-          >
-            <div>
-              <p class="console-label">RDAP privacy check</p>
-              <strong>Registry lookup leaves DNS-only mode</strong>
-              <span>
-                RDAP sends {{ result.domain }} to the matching registry service. The operator may log
-                the domain, your IP address, timestamp, and request metadata.
-              </span>
-            </div>
-            <div class="rdap-privacy-actions">
-              <button type="button" class="rdap-privacy-primary" @click="confirmRdapPrivacy">
-                Continue
-              </button>
-              <button type="button" class="rdap-privacy-secondary" @click="cancelRdapPrivacy">
-                Cancel
-              </button>
-            </div>
+          <div v-if="checkError" class="notice danger" role="alert">
+            <p><strong>The check stopped unexpectedly.</strong> {{ checkError }}</p>
+            <button type="button" class="tt-quiet" @click="rerunRequested">try again</button>
           </div>
-        </template>
-      </div>
-      <div v-if="filteredGroups.premium.length > 0" class="result-group">
-        <h3>Premium Signals <span>{{ filteredGroups.premium.length }}</span></h3>
-        <DomainResult
-          v-for="result in filteredGroups.premium"
-          :key="result.domain"
-          :result="result"
-          :rdap-support-state="getRdapSupportState(result)"
-        />
-      </div>
-      <div v-if="filteredGroups.notAvailable.length > 0" class="result-group">
-        <h3>Registered <span>{{ filteredGroups.notAvailable.length }}</span></h3>
-        <DomainResult
-          v-for="result in filteredGroups.notAvailable"
-          :key="result.domain"
-          :result="result"
-          :rdap-support-state="getRdapSupportState(result)"
-        />
-      </div>
-      <div v-if="filteredGroups.other.length > 0" class="result-group">
-        <h3>Indeterminate / Error <span>{{ filteredGroups.other.length }}</span></h3>
-        <DomainResult
-          v-for="result in filteredGroups.other"
-          :key="result.domain"
-          :result="result"
-          :rdap-support-state="getRdapSupportState(result)"
-        />
-      </div>
-    </section>
+
+          <div v-else-if="wasCancelled && skippedCount > 0" class="notice">
+            <p><span class="tt-say">stopped.</span> {{ skippedCount }} {{ skippedCount === 1 ? 'ending wasn’t' : 'endings weren’t' }} checked.</p>
+            <button type="button" class="tt-quiet" @click="rerunRequested">check the rest</button>
+          </div>
+
+          <div v-if="failedProviders.length" class="notice warn">
+            <p>
+              <strong>{{ joinNames(failedProviders) }} {{ failedProviders.length === 1 ? 'isn’t' : 'aren’t' }} responding.</strong>
+              Results rely on fewer resolvers, so more names may end up unsure.
+            </p>
+          </div>
+
+          <details v-if="progress.errors && progress.errors.length" class="notice warn">
+            <summary>{{ progress.errors.length }} {{ progress.errors.length === 1 ? 'lookup' : 'lookups' }} hit an error</summary>
+            <ul>
+              <li v-for="(error, index) in progress.errors" :key="index">{{ error }}</li>
+            </ul>
+          </details>
+
+          <TldBoard :entries="boardEntries" class="results-board" @select="focusDomain" />
+
+          <div v-if="showToolbar" class="toolbar">
+            <label class="toolbar-filter">
+              <span class="visually-hidden">Filter results by ending</span>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
+              <input v-model="resultSearch" type="search" class="mono" placeholder="filter, e.g. .de" autocomplete="off" spellcheck="false" />
+            </label>
+            <div v-if="tldFilterOptions.length > 2" class="segmented" role="group" aria-label="Filter by group">
+              <button
+                v-for="option in tldFilterOptions"
+                :key="option.value"
+                type="button"
+                :aria-pressed="tldFilter === option.value"
+                @click="tldFilter = option.value"
+              >
+                {{ option.label }} <span>{{ option.count }}</span>
+              </button>
+            </div>
+            <button v-if="filtersActive" type="button" class="tt-quiet" @click="clearResultFilters">
+              clear filter
+            </button>
+          </div>
+
+          <p v-if="filtersActive && filteredResultsCount === 0" class="empty-filter">
+            No results match this filter.
+            <button type="button" class="tt-quiet" @click="clearResultFilters">show everything</button>
+          </p>
+
+          <!-- Free -->
+          <section v-if="lists.free.length" class="group free" aria-labelledby="group-free">
+            <header class="group-head">
+              <h3 id="group-free" class="group-title tt-say">free</h3>
+              <span class="count">{{ lists.free.length }}</span>
+              <span class="group-note">
+                {{ providerNamesText }} found no record, and a second check agreed.
+                <template v-if="rdapSupportLoading">Checking which registries allow lookups…</template>
+                <template v-else-if="rdapUnsupportedCandidateCount > 0">
+                  {{ rdapUnsupportedCandidateCount }} can’t be confirmed with a registry.
+                </template>
+              </span>
+              <button
+                v-if="rdapCandidateResults.length > 1"
+                type="button"
+                class="tt-quiet group-action"
+                :disabled="isChecking || isRdapBatchChecking"
+                @click="handleVerifyAllRdap"
+              >
+                <span v-if="isRdapBatchChecking" class="tt-spinner" aria-hidden="true"></span>
+                {{ rdapGroupActionLabel }}
+              </button>
+            </header>
+
+            <div
+              v-if="pendingRdapIntent?.type === 'batch'"
+              class="consent"
+              role="alertdialog"
+              aria-labelledby="consent-batch-title"
+              aria-describedby="consent-batch-body"
+            >
+              <div>
+                <p id="consent-batch-title" class="consent-title tt-say">ask the registries directly?</p>
+                <p id="consent-batch-body" class="consent-body">
+                  This sends {{ pendingRdapDomainCount }} exact {{ pendingRdapDomainCount === 1 ? 'name' : 'names' }}
+                  to the registry behind each ending (RDAP). Registries can log the name, your IP address and the time.
+                  tiptil will remember your answer on this device.
+                </p>
+              </div>
+              <div class="consent-actions">
+                <button type="button" class="tt-btn tt-btn-moon tt-btn-sm" @click="confirmRdapPrivacy">ask the registries</button>
+                <button type="button" class="tt-quiet" @click="cancelRdapPrivacy">not now</button>
+              </div>
+            </div>
+
+            <div class="rows">
+              <template v-for="result in lists.free" :key="result.domain">
+                <DomainResult
+                  :result="result"
+                  :rdap-support-state="getRdapSupportState(result)"
+                  :show-rdap-action="canVerifyRdap(result)"
+                  :rdap-checking="isRdapPending(result.domain)"
+                  :can-save="true"
+                  :saved="isSaved(result.domain)"
+                  :highlighted="highlightedDomain === result.domain"
+                  @verify-rdap="handleVerifyRdap"
+                  @toggle-save="handleToggleSave"
+                />
+                <div
+                  v-if="isRdapPrivacyPromptFor(result.domain)"
+                  class="consent consent-row"
+                  role="alertdialog"
+                  :aria-label="`Confirm ${result.domain} with the registry`"
+                >
+                  <div>
+                    <p class="consent-title tt-say">ask the {{ splitDomain(result.domain).tld }} registry directly?</p>
+                    <p class="consent-body">
+                      This sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP). It can log the name,
+                      your IP address and the time. tiptil will remember your answer on this device.
+                    </p>
+                  </div>
+                  <div class="consent-actions">
+                    <button type="button" class="tt-btn tt-btn-moon tt-btn-sm" @click="confirmRdapPrivacy">ask the registry</button>
+                    <button type="button" class="tt-quiet" @click="cancelRdapPrivacy">not now</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </section>
+
+          <section v-else-if="!isChecking && !filtersActive && totalResults > 0" class="none-free">
+            <p class="none-free-title tt-say">nothing looks free for “{{ requested.label }}” in these endings.</p>
+            <p class="none-free-body">Try a variation, or add more endings above.</p>
+            <div class="variations">
+              <button
+                v-for="variation in variations"
+                :key="variation"
+                type="button"
+                class="variation mono"
+                @click="formRef?.runLabel(variation)"
+              >
+                {{ variation }}
+              </button>
+            </div>
+          </section>
+
+          <!-- Unsure -->
+          <section v-if="lists.unclear.length" class="group unsure" aria-labelledby="group-unclear">
+            <header class="group-head">
+              <h3 id="group-unclear" class="group-title tt-say">unsure</h3>
+              <span class="count">{{ lists.unclear.length }}</span>
+              <span class="group-note">DNS alone can’t tell. Ask a registrar before counting on these.</span>
+            </header>
+            <!-- Rows land here after a transient RDAP failure, so they can retry.
+                 The privacy prompt was already acknowledged by the first attempt. -->
+            <div class="rows">
+              <DomainResult
+                v-for="result in lists.unclear"
+                :key="result.domain"
+                :result="result"
+                :rdap-support-state="getRdapSupportState(result)"
+                :show-rdap-action="canVerifyRdap(result)"
+                :rdap-checking="isRdapPending(result.domain)"
+                :can-save="true"
+                :saved="isSaved(result.domain)"
+                :highlighted="highlightedDomain === result.domain"
+                @verify-rdap="handleVerifyRdap"
+                @toggle-save="handleToggleSave"
+              />
+            </div>
+          </section>
+
+          <!-- Premium -->
+          <section v-if="lists.premium.length" class="group premium" aria-labelledby="group-premium">
+            <header class="group-head">
+              <h3 id="group-premium" class="group-title tt-say">premium</h3>
+              <span class="count">{{ lists.premium.length }}</span>
+              <span class="group-note">Probably available, but priced above a normal registration.</span>
+            </header>
+            <div class="rows">
+              <DomainResult
+                v-for="result in lists.premium"
+                :key="result.domain"
+                :result="result"
+                :rdap-support-state="getRdapSupportState(result)"
+                :can-save="true"
+                :saved="isSaved(result.domain)"
+                :highlighted="highlightedDomain === result.domain"
+                @toggle-save="handleToggleSave"
+              />
+            </div>
+          </section>
+
+          <!-- Taken -->
+          <section v-if="lists.taken.length" class="group taken" aria-labelledby="group-taken">
+            <header class="group-head">
+              <h3 id="group-taken" class="group-title tt-say">taken</h3>
+              <span class="count">{{ lists.taken.length }}</span>
+              <span v-if="parkedCount" class="group-note">{{ parkedCount }} parked, maybe for sale</span>
+              <button
+                type="button"
+                class="tt-quiet group-action"
+                :aria-expanded="showTaken"
+                aria-controls="taken-rows"
+                @click="showTaken = !showTaken"
+              >
+                {{ showTaken ? 'hide' : 'show all' }}
+              </button>
+            </header>
+
+            <button
+              v-if="!showTaken"
+              type="button"
+              class="taken-peek"
+              aria-controls="taken-rows"
+              :aria-expanded="false"
+              @click="showTaken = true"
+            >
+              <span
+                v-for="result in lists.taken"
+                :key="result.domain"
+                class="mono"
+                :class="getResultTone(result)"
+              >{{ splitDomain(result.domain).tld }}</span>
+            </button>
+
+            <div v-else id="taken-rows" class="rows compact-rows">
+              <DomainResult
+                v-for="result in lists.taken"
+                :key="result.domain"
+                compact
+                :result="result"
+                :rdap-support-state="getRdapSupportState(result)"
+                :can-save="getResultTone(result) === 'parked'"
+                :saved="isSaved(result.domain)"
+                :highlighted="highlightedDomain === result.domain"
+                @toggle-save="handleToggleSave"
+              />
+            </div>
+          </section>
+        </section>
+
+        <section v-else class="guide" aria-labelledby="guide-title">
+          <h2 id="guide-title" class="tt-say">how to read the results</h2>
+          <p class="guide-intro">
+            Every ending waits in the dark, and the ones you can have light up as answers arrive.
+            Click a tile to jump to that name.
+          </p>
+          <ul class="guide-list" role="list">
+            <li v-for="item in guideItems" :key="item.tone" class="guide-item">
+              <span class="guide-tile mono" :class="item.tone">{{ item.tld }}</span>
+              <span class="guide-copy">
+                <span class="tt-say guide-word">{{ TONE_LABELS[item.tone] }}</span>
+                <span>{{ TONE_HINTS[item.tone] }}</span>
+              </span>
+            </li>
+          </ul>
+        </section>
+      </main>
+
+      <aside class="side-col">
+        <SavedList :items="saved" @remove="removeSaved" @clear="clearSaved" />
+
+        <section id="how-it-works" class="how" aria-labelledby="how-title">
+          <h2 id="how-title" class="tt-say">how it works</h2>
+          <ol>
+            <li>
+              <strong>Your browser asks, quietly.</strong>
+              {{ providerNamesText }} are asked whether each name exists. Nothing passes through us.
+            </li>
+            <li>
+              <strong>No record usually means free.</strong>
+              A name nobody registered has no DNS records. DNS can’t prove it, so tiptil says “likely free” and checks twice.
+            </li>
+            <li>
+              <strong>Confirming is your call.</strong>
+              A registry lookup (RDAP) is more certain, but it tells the registry the exact name, so tiptil asks first.
+            </li>
+          </ol>
+        </section>
+      </aside>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useDomainCheck, stageMessages, CheckStage, DomainAvailabilityStatus } from '~/composables/useDomainCheck'
-import { getRdapRootTld, getRdapSupportForRootTlds, type DomainResult, type RdapSupport } from '~/composables/domain'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useDomainCheck, CheckStage, DomainAvailabilityStatus } from '~/composables/useDomainCheck'
+import { useShortlist } from '~/composables/useShortlist'
+import { canRequestRdapVerification, getRdapRootTld, getRdapSupportForRootTlds, type DomainResult, type RdapSupport } from '~/composables/domain'
 import { ACTIVE_DOH_PROVIDER_KEYS, PROVIDERS } from '~/config/appConfig'
-import { popularTLDs, countryTLDs, customTLDs } from '~/utils/tlds'
+import {
+  TONE_HINTS,
+  TONE_LABELS,
+  compareTlds,
+  getDomainTld,
+  getResultAction,
+  getResultTone,
+  getTldGroupKey,
+  splitDomain,
+  type BoardEntry,
+  type BoardTone,
+  type ResultTone,
+  type TldGroupKey,
+} from '~/utils/resultPresentation'
+import type DomainForm from '~/components/DomainForm.vue'
 
 const { checkDomains, verifyDomainWithRdap, groupedResults, progress, isChecking, cancelCheck } = useDomainCheck()
+const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } = useShortlist()
 const results = groupedResults
 const wasCancelled = ref(false)
-type StatusFilter = 'all' | 'needs_review' | DomainAvailabilityStatus.AVAILABLE | DomainAvailabilityStatus.REGISTERED | DomainAvailabilityStatus.PREMIUM
-type TldFilter = 'all' | 'popular' | 'country' | 'modern'
+type TldFilter = 'all' | TldGroupKey
 type RdapIntent = { type: 'single' | 'batch', domains: string[] }
 
+const formRef = ref<InstanceType<typeof DomainForm> | null>(null)
+const requested = ref<{ label: string, tlds: string[] } | null>(null)
+const checkError = ref('')
 const resultSearch = ref('')
-const statusFilter = ref<StatusFilter>('all')
 const tldFilter = ref<TldFilter>('all')
+const showTaken = ref(false)
+const highlightedDomain = ref('')
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
 const rdapPendingDomains = ref<Set<string>>(new Set())
 const rdapPrivacyAcknowledged = ref(false)
 const pendingRdapIntent = ref<RdapIntent | null>(null)
@@ -337,48 +412,51 @@ const isRdapBatchChecking = ref(false)
 const rdapSupportByRootTld = ref<Record<string, RdapSupport>>({})
 const rdapSupportLoading = ref(false)
 let rdapSupportRequestId = 0
-const popularTldSet = new Set(popularTLDs)
-const countryTldSet = new Set(countryTLDs)
-const customTldSet = new Set(customTLDs)
-const knownTlds = Array.from(new Set([...popularTLDs, ...countryTLDs, ...customTLDs]))
-  .sort((a, b) => b.length - a.length)
 const RDAP_BATCH_CONCURRENCY = 2
-const RDAP_PRIVACY_ACK_KEY = 'ninjahorder:rdap-privacy-acknowledged'
-const heroTokenSets = [
-  ['.com', '.ai', '.app'],
-  ['.io', '.dev', '.shop'],
-  ['.co', '.xyz', '.studio'],
+const RDAP_PRIVACY_ACK_KEY = 'tiptil:rdap-privacy-acknowledged'
+const TOOLBAR_THRESHOLD = 24
+
+const joinNames = (names: string[]) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+const providerNamesText = joinNames(ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].name))
+
+const guideItems: Array<{ tone: ResultTone, tld: string }> = [
+  { tone: 'free', tld: '.store' },
+  { tone: 'confirmed', tld: '.studio' },
+  { tone: 'unclear', tld: '.dev' },
+  { tone: 'premium', tld: '.shop' },
+  { tone: 'parked', tld: '.app' },
+  { tone: 'taken', tld: '.com' },
 ]
-const heroPromiseWords = ['quietly', 'privately', 'locally', 'carefully']
-const heroTokenFrame = ref(0)
-const heroPromiseFrame = ref(0)
-const heroTokens = computed(() => heroTokenSets[heroTokenFrame.value % heroTokenSets.length])
-const heroPromiseWord = computed(() => heroPromiseWords[heroPromiseFrame.value % heroPromiseWords.length])
-let heroTokenTimer: ReturnType<typeof setInterval> | undefined
-let heroPromiseTimer: ReturnType<typeof setInterval> | undefined
+
+const THEME_KEY = 'tiptil:theme'
+const MAX_TRAIL_STEPS = 36
+const isLight = ref(false)
+
+// Night is the default; "first light" is remembered per device. The head
+// script in nuxt.config applies it before paint, this keeps the toggle in sync.
+const toggleTheme = () => {
+  isLight.value = !isLight.value
+  document.documentElement.classList.toggle('light', isLight.value)
+  try {
+    localStorage.setItem(THEME_KEY, isLight.value ? 'light' : 'night')
+  } catch {
+    // The choice just won't persist.
+  }
+}
 
 onMounted(() => {
-  rdapPrivacyAcknowledged.value = localStorage.getItem(RDAP_PRIVACY_ACK_KEY) === '1'
-
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    heroTokenTimer = window.setInterval(() => {
-      heroTokenFrame.value = (heroTokenFrame.value + 1) % heroTokenSets.length
-    }, 2800)
-
-    heroPromiseTimer = window.setInterval(() => {
-      heroPromiseFrame.value = (heroPromiseFrame.value + 1) % heroPromiseWords.length
-    }, 3400)
+  isLight.value = document.documentElement.classList.contains('light')
+  try {
+    rdapPrivacyAcknowledged.value = localStorage.getItem(RDAP_PRIVACY_ACK_KEY) === '1'
+  } catch {
+    rdapPrivacyAcknowledged.value = false
   }
 })
 
 onUnmounted(() => {
-  if (heroTokenTimer) {
-    clearInterval(heroTokenTimer)
-  }
-
-  if (heroPromiseTimer) {
-    clearInterval(heroPromiseTimer)
-  }
+  clearTimeout(highlightTimer)
 })
 
 watch(() => progress.value.stage, (newStage) => {
@@ -393,26 +471,20 @@ watch(() => isChecking.value, (newValue) => {
   }
 })
 
-const getStageMessage = (stage: CheckStage): string => {
-  if (!stage || !(stage in stageMessages)) {
-    return 'Processing...'
-  }
-  return stageMessages[stage as keyof typeof stageMessages] || 'Processing...'
-}
-
-const initialFormData = ref({
-  domain: '',
-  popularTLDs: true,
-  countryTLDs: false,
-  customTLDs: false,
-})
-
 const allResults = computed<DomainResult[]>(() => [
   ...results.value.available,
   ...results.value.premium,
   ...results.value.notAvailable,
   ...results.value.other,
 ])
+
+const resultByDomain = computed(() => new Map(allResults.value.map(result => [result.domain, result])))
+
+// Keep saved rows in step with fresh checks (e.g. a saved name that RDAP
+// later finds registered).
+watch(allResults, list => {
+  list.forEach(result => syncSaved(result.domain, getResultTone(result), getResultAction(result).href))
+})
 
 const resultRootTlds = computed(() =>
   Array.from(new Set(
@@ -443,63 +515,87 @@ watch(resultRootTldKey, async (rootTldKey) => {
 
   if (requestId !== rdapSupportRequestId) return
 
+  // A failed bootstrap fetch says nothing about the TLD; leave it unknown so
+  // the next result change asks again instead of hiding RDAP for the session.
+  const definitiveSupport = Object.fromEntries(
+    Object.entries(supportByRootTld).filter(([, support]) => !support.retryable)
+  )
   rdapSupportByRootTld.value = {
     ...rdapSupportByRootTld.value,
-    ...supportByRootTld,
+    ...definitiveSupport,
   }
   rdapSupportLoading.value = false
 })
 
 const totalResults = computed(() => allResults.value.length)
 
-const hasResults = computed(() => totalResults.value > 0)
+// One tile per requested ending, in curated order, so the board doesn't
+// reshuffle as answers stream in.
+const boardEntries = computed<BoardEntry[]>(() => {
+  if (!requested.value) return []
+  const { label, tlds } = requested.value
 
-const getDomainTld = (domain: string): string => {
-  const normalized = domain.toLowerCase()
-  const knownMatch = knownTlds.find(tld => normalized.endsWith(tld))
+  return [...tlds].sort(compareTlds).map(tld => {
+    const domain = `${label}${tld}`
+    const result = resultByDomain.value.get(domain)
+    const tone: BoardTone = result ? getResultTone(result) : isChecking.value ? 'pending' : 'skipped'
+    return { domain, tld, tone, group: getTldGroupKey(tld) }
+  })
+})
 
-  if (knownMatch) return knownMatch
+const progressTotal = computed(() => boardEntries.value.length)
+const progressDone = computed(() => boardEntries.value.filter(entry => entry.tone !== 'pending' && entry.tone !== 'skipped').length)
+const skippedCount = computed(() => boardEntries.value.filter(entry => entry.tone === 'skipped').length)
 
-  const [, ...parts] = normalized.split('.')
-  return parts.length > 0 ? `.${parts.join('.')}` : ''
-}
+// Footsteps for the progress trail; long scans share one step between
+// several endings so the trail stays a walk, not a wall.
+const trailSteps = computed(() => {
+  const total = progressTotal.value
+  const count = Math.min(total, MAX_TRAIL_STEPS)
+  const walked = total ? Math.floor((progressDone.value / total) * count) : 0
 
-const getTldGroup = (domain: string): Exclude<TldFilter, 'all'> | 'unknown' => {
-  const tld = getDomainTld(domain)
+  return Array.from({ length: count }, (_, index) => ({
+    index,
+    on: index < walked,
+    latest: isChecking.value && index === walked - 1,
+  }))
+})
 
-  if (popularTldSet.has(tld)) return 'popular'
-  if (countryTldSet.has(tld)) return 'country'
-  if (customTldSet.has(tld)) return 'modern'
-  return 'unknown'
-}
+// The worker's provider-health flag stays down for the rest of a run after a
+// single failure, so one slow name would label a resolver as down. Warn only
+// when a resolver failed for a large share of the names actually checked.
+const failedProviders = computed(() => {
+  const checked = allResults.value.filter(result => result.providerStatuses?.length)
+  if (checked.length < 3) return []
 
-const matchesStatusFilter = (result: DomainResult, filter: StatusFilter) => {
-  if (filter === 'all') return true
-  if (filter === 'needs_review') {
-    return result.status === DomainAvailabilityStatus.INDETERMINATE ||
-      result.status === DomainAvailabilityStatus.ERROR
-  }
+  const failures = new Map<string, number>()
+  checked.forEach(result => result.providerStatuses?.forEach(provider => {
+    if (!provider.ok) failures.set(provider.name, (failures.get(provider.name) ?? 0) + 1)
+  }))
 
-  return result.status === filter
-}
+  return Array.from(failures)
+    .filter(([, count]) => count / checked.length >= 0.5)
+    .map(([name]) => name)
+})
 
 const matchesTldFilter = (result: DomainResult, filter: TldFilter) => {
   if (filter === 'all') return true
-  return getTldGroup(result.domain) === filter
+  return getTldGroupKey(getDomainTld(result.domain)) === filter
 }
 
 const filteredResults = computed(() => {
   const query = resultSearch.value.trim().toLowerCase()
+  const tldQuery = query.startsWith('.') ? query : `.${query}`
 
-  return allResults.value.filter(result => {
-    const matchesSearch = !query ||
-      result.domain.toLowerCase().includes(query) ||
-      getDomainTld(result.domain).includes(query.startsWith('.') ? query : `.${query}`)
+  return allResults.value
+    .filter(result => {
+      const matchesSearch = !query ||
+        result.domain.toLowerCase().includes(query) ||
+        getDomainTld(result.domain).startsWith(tldQuery)
 
-    return matchesSearch &&
-      matchesStatusFilter(result, statusFilter.value) &&
-      matchesTldFilter(result, tldFilter.value)
-  })
+      return matchesSearch && matchesTldFilter(result, tldFilter.value)
+    })
+    .sort((a, b) => compareTlds(getDomainTld(a.domain), getDomainTld(b.domain)))
 })
 
 const filteredResultsCount = computed(() => filteredResults.value.length)
@@ -513,6 +609,30 @@ const filteredGroups = computed(() => ({
     result.status === DomainAvailabilityStatus.ERROR
   ),
 }))
+
+const lists = computed(() => ({
+  free: filteredGroups.value.available,
+  unclear: filteredGroups.value.other,
+  premium: filteredGroups.value.premium,
+  taken: filteredGroups.value.notAvailable,
+}))
+
+const counts = computed(() => ({
+  free: results.value.available.length,
+  unclear: results.value.other.length,
+  premium: results.value.premium.length,
+  taken: results.value.notAvailable.length,
+}))
+
+const parkedCount = computed(() => lists.value.taken.filter(result => getResultTone(result) === 'parked').length)
+
+const variations = computed(() => {
+  const label = requested.value?.label ?? ''
+  return [`get${label}`, `${label}hq`, `${label}app`, `try${label}`, `${label}-co`]
+    .filter(candidate => candidate.length <= 63)
+})
+
+const showToolbar = computed(() => boardEntries.value.length > TOOLBAR_THRESHOLD)
 
 const getResultRootTld = (result: DomainResult) => getRdapRootTld(result.domain)
 
@@ -551,80 +671,69 @@ const rdapUnsupportedCandidateCount = computed(() =>
 const pendingRdapDomainCount = computed(() => pendingRdapIntent.value?.domains.length ?? 0)
 
 const rdapGroupActionLabel = computed(() => {
-  if (isRdapBatchChecking.value) return 'Checking RDAP'
-
-  const candidateCount = rdapCandidateResults.value.length
-  if (candidateCount === filteredGroups.value.available.length) {
-    return 'Verify all with RDAP'
-  }
-
-  return `Verify ${candidateCount} with RDAP`
+  if (isRdapBatchChecking.value) return 'asking registries…'
+  return `confirm all ${rdapCandidateResults.value.length} with registries`
 })
-
-const countStatus = (filter: StatusFilter) =>
-  allResults.value.filter(result => matchesStatusFilter(result, filter)).length
 
 const countTldGroup = (filter: TldFilter) =>
   allResults.value.filter(result => matchesTldFilter(result, filter)).length
 
-const statusFilterOptions = computed<Array<{ value: StatusFilter, label: string, count: number }>>(() => [
-  { value: 'all', label: 'All', count: totalResults.value },
-  { value: DomainAvailabilityStatus.AVAILABLE, label: 'Likely', count: countStatus(DomainAvailabilityStatus.AVAILABLE) },
-  { value: DomainAvailabilityStatus.PREMIUM, label: 'Premium', count: countStatus(DomainAvailabilityStatus.PREMIUM) },
-  { value: DomainAvailabilityStatus.REGISTERED, label: 'Registered', count: countStatus(DomainAvailabilityStatus.REGISTERED) },
-  { value: 'needs_review', label: 'Review', count: countStatus('needs_review') },
-])
-
-const tldFilterOptions = computed<Array<{ value: TldFilter, label: string, count: number }>>(() => [
-  { value: 'all', label: 'All', count: totalResults.value },
-  { value: 'popular', label: 'Popular', count: countTldGroup('popular') },
-  { value: 'country', label: 'Country', count: countTldGroup('country') },
-  { value: 'modern', label: 'Modern', count: countTldGroup('modern') },
-])
+const tldFilterOptions = computed<Array<{ value: TldFilter, label: string, count: number }>>(() => {
+  const options: Array<{ value: TldFilter, label: string, count: number }> = [
+    { value: 'all', label: 'all', count: totalResults.value },
+    { value: 'popular', label: 'popular', count: countTldGroup('popular') },
+    { value: 'country', label: 'country', count: countTldGroup('country') },
+    { value: 'modern', label: 'modern', count: countTldGroup('modern') },
+  ]
+  return options.filter(option => option.value === 'all' || option.count > 0 || tldFilter.value === option.value)
+})
 
 const filtersActive = computed(() =>
   resultSearch.value.trim().length > 0 ||
-  statusFilter.value !== 'all' ||
   tldFilter.value !== 'all'
 )
 
 const clearResultFilters = () => {
   resultSearch.value = ''
-  statusFilter.value = 'all'
   tldFilter.value = 'all'
 }
 
-const activeProviders = computed(() => {
-  if (progress.value.providers && progress.value.providers.length > 0) {
-    return progress.value.providers.map((providerStatus: { url: string, name?: string, active: boolean }) => ({
-      name: providerStatus.name || providerStatus.url,
-      baseUrl: providerStatus.url,
-      status: providerStatus.active ? 'active' : 'failed'
-    }))
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const focusDomain = async (domain: string) => {
+  const result = resultByDomain.value.get(domain)
+  if (!result) return
+
+  if (!filteredResults.value.some(candidate => candidate.domain === domain)) {
+    clearResultFilters()
   }
 
-  return ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key]).map(provider => ({
-    name: provider.name,
-    baseUrl: provider.baseUrl,
-    status: isChecking.value ? 'active' : 'inactive'
-  }))
-})
-
-const providerStatusClass = (provider: { status: string }) => {
-  switch (provider.status) {
-    case 'active':
-      return 'is-active'
-    case 'failed':
-      return 'is-failed'
-    default:
-      return 'is-idle'
+  const tone = getResultTone(result)
+  if (tone === 'taken' || tone === 'parked') {
+    showTaken.value = true
   }
+
+  await nextTick()
+  const element = document.getElementById(`result-${domain}`)
+  if (!element) return
+
+  element.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  element.focus({ preventScroll: true })
+  highlightedDomain.value = domain
+  clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => { highlightedDomain.value = '' }, 1800)
+}
+
+const handleToggleSave = (domain: string) => {
+  const result = resultByDomain.value.get(domain)
+  if (!result) return
+  toggleSaved({ domain, tone: getResultTone(result), href: getResultAction(result).href })
 }
 
 const canVerifyRdap = (result: DomainResult) =>
   !isChecking.value &&
-  result.status === DomainAvailabilityStatus.AVAILABLE &&
-  !result.rdapVerification &&
+  canRequestRdapVerification(result) &&
   isRdapSupported(result)
 
 const isRdapPending = (domain: string) => rdapPendingDomains.value.has(domain)
@@ -712,7 +821,11 @@ const handleVerifyAllRdap = () => {
 
 const confirmRdapPrivacy = () => {
   rdapPrivacyAcknowledged.value = true
-  localStorage.setItem(RDAP_PRIVACY_ACK_KEY, '1')
+  try {
+    localStorage.setItem(RDAP_PRIVACY_ACK_KEY, '1')
+  } catch {
+    // Acknowledgement holds for this visit only.
+  }
   const intent = pendingRdapIntent.value
   pendingRdapIntent.value = null
 
@@ -725,11 +838,32 @@ const cancelRdapPrivacy = () => {
   pendingRdapIntent.value = null
 }
 
-const handleSubmit = async (data: { domain: string, tlds: string[] }) => {
+const runCheck = async (label: string, tlds: string[]) => {
+  checkError.value = ''
   pendingRdapIntent.value = null
   rdapPendingDomains.value = new Set()
   isRdapBatchChecking.value = false
-  await checkDomains(data.domain, data.tlds)
+
+  try {
+    await checkDomains(label, tlds)
+  } catch (error) {
+    checkError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+const handleSubmit = async (data: { domain: string, tlds: string[] }) => {
+  const label = data.domain.trim().toLowerCase()
+  requested.value = { label, tlds: data.tlds.map(tld => tld.toLowerCase()) }
+  addRecent(label)
+  showTaken.value = false
+  clearResultFilters()
+  await runCheck(label, data.tlds)
+}
+
+// Re-running reuses cached definitive results, so this effectively resumes.
+const rerunRequested = async () => {
+  if (!requested.value) return
+  await runCheck(requested.value.label, requested.value.tlds)
 }
 
 const handleCancel = () => {
@@ -738,950 +872,668 @@ const handleCancel = () => {
 </script>
 
 <style scoped>
-.scan-page {
-  width: min(100% - 32px, 1040px);
+.page {
+  width: min(100% - 48px, 1180px);
   margin: 0 auto;
-  padding: 40px 0 56px;
+  padding-bottom: 80px;
 }
 
-.hero-band {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.42fr);
-  gap: 20px;
-  align-items: center;
-  margin-bottom: 20px;
-  padding: 18px 20px;
-  overflow: hidden;
-  border: 1px solid oklch(100% 0 0 / 0.12);
-  border-radius: calc(var(--nh-radius) + 2px);
-  background:
-    linear-gradient(135deg, oklch(9% 0.045 255 / 0.66), oklch(22% 0.075 270 / 0.34)),
-    linear-gradient(90deg, oklch(83% 0.145 205 / 0.10), transparent 55%);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.12);
-}
-
-.hero-band::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(115deg, transparent 0 22px, oklch(100% 0 0 / 0.05) 23px 24px),
-    linear-gradient(90deg, oklch(83% 0.145 205 / 0.09), transparent 42%, oklch(82% 0.16 78 / 0.06));
-  opacity: 0.5;
-}
-
-.hero-copy,
-.hero-console {
-  position: relative;
-  z-index: 1;
-}
-
-.hero-meta {
+/* Top bar */
+.topbar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
   align-items: center;
-  margin-bottom: 18px;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 26px 0 18px;
 }
 
-.brand-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--nh-cyan);
-  font-family: var(--nh-font-display);
-  font-size: 0.82rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0;
+.brand {
+  display: block;
+  color: var(--tt-ink);
+  text-decoration: none;
 }
 
 .brand-mark {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--nh-lime);
-  box-shadow: 0 0 18px var(--nh-lime);
+  width: 86px;
 }
 
-.hero-tagline {
-  display: inline-flex;
-  width: fit-content;
-  padding: 5px 9px;
-  border: 1px solid oklch(82% 0.16 78 / 0.34);
-  border-radius: 999px;
-  color: oklch(91% 0.11 78);
-  background: oklch(82% 0.16 78 / 0.10);
-  font-family: var(--nh-font-display);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.hero-copy h1 {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  max-width: 680px;
-  color: var(--nh-text);
-  font-family: var(--nh-font-display);
-  font-size: 4.12rem;
-  font-weight: 700;
-  line-height: 0.98;
-  letter-spacing: 0;
-}
-
-.hero-copy h1 > span {
-  display: block;
-}
-
-.hero-quiet-wrap {
-  min-height: 1.04em;
-  color: oklch(91% 0.045 225);
-}
-
-.hero-quiet-word {
-  display: inline-block;
-  font-family: var(--nh-font-quiet);
-  font-size: 0.96em;
-  font-style: italic;
-  font-weight: 400;
-  line-height: 1;
-  text-shadow: 0 12px 34px oklch(83% 0.145 205 / 0.18);
-  animation: quiet-word-in 360ms ease-out;
-}
-
-.hero-copy p {
-  max-width: 620px;
-  margin: 18px 0 0;
-  color: oklch(86% 0.035 245);
-  font-size: 1.02rem;
-  font-weight: 500;
-  line-height: 1.62;
-}
-
-.hero-console {
-  display: grid;
-  grid-template-columns: minmax(154px, 1fr) 120px;
-  gap: 12px;
-  align-items: stretch;
-  min-height: 170px;
-}
-
-.stealth-vault,
-.hero-metrics {
-  border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: var(--nh-radius);
-  background: oklch(6% 0.035 255 / 0.34);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.13);
-}
-
-.stealth-vault {
-  position: relative;
-  min-height: 170px;
-  overflow: hidden;
-  background:
-    linear-gradient(90deg, oklch(83% 0.145 205 / 0.10) 1px, transparent 1px),
-    linear-gradient(oklch(83% 0.145 205 / 0.08) 1px, transparent 1px),
-    oklch(6% 0.035 255 / 0.34);
-  background-size: 32px 32px;
-}
-
-.stealth-vault::before {
-  content: "";
-  position: absolute;
-  inset: 16px;
-  border: 1px solid oklch(82% 0.16 78 / 0.24);
-  border-radius: calc(var(--nh-radius) - 2px);
-  background: linear-gradient(135deg, oklch(100% 0 0 / 0.06), transparent);
-  box-shadow: inset 0 0 40px oklch(5% 0.035 260 / 0.38);
-}
-
-.vault-glow {
-  position: absolute;
-  left: 18%;
-  top: 16%;
-  width: 64%;
-  height: 68%;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, oklch(82% 0.16 78 / 0.16), transparent 62%),
-    radial-gradient(circle at 70% 62%, oklch(83% 0.145 205 / 0.16), transparent 42%);
-  filter: blur(2px);
-}
-
-.vault-mask {
-  position: absolute;
-  left: 50%;
-  top: 46%;
-  width: 84px;
-  height: 60px;
-  border: 1px solid oklch(83% 0.145 205 / 0.34);
-  border-radius: 42px 42px 24px 24px;
-  background:
-    linear-gradient(145deg, oklch(20% 0.06 260 / 0.95), oklch(8% 0.04 255 / 0.92));
-  box-shadow: 0 18px 44px oklch(5% 0.035 260 / 0.45), inset 0 1px 0 oklch(100% 0 0 / 0.12);
-  transform: translate(-50%, -50%);
-  animation: mask-float 5.8s ease-in-out infinite;
-}
-
-.vault-mask::before,
-.vault-mask::after {
-  content: "";
-  position: absolute;
-  top: 24px;
-  width: 20px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--nh-cyan);
-  box-shadow: 0 0 14px oklch(83% 0.145 205 / 0.54);
-  animation: ninja-blink 5.4s ease-in-out infinite;
-  transform-origin: center;
-}
-
-.vault-mask::before { left: 19px; }
-.vault-mask::after { right: 19px; }
-
-.vault-mask span {
-  position: absolute;
-  left: 50%;
-  bottom: 11px;
-  width: 34px;
-  height: 2px;
-  border-radius: 999px;
-  background: oklch(100% 0 0 / 0.18);
-  transform: translateX(-50%);
-}
-
-.domain-token {
-  position: absolute;
-  z-index: 1;
-  display: inline-grid;
+.topnav {
+  display: flex;
+  gap: 22px;
   align-items: center;
-  justify-content: center;
-  place-items: center;
-  min-width: 50px;
-  min-height: 28px;
-  padding: 0 9px;
-  border: 1px solid oklch(100% 0 0 / 0.16);
-  border-radius: 999px;
-  color: var(--nh-text);
-  background: oklch(13% 0.045 260 / 0.78);
-  box-shadow: 0 12px 30px oklch(5% 0.035 260 / 0.32);
-  font-size: 0.74rem;
-  font-weight: 700;
-  animation: token-gravitate 5.2s ease-in-out infinite;
 }
 
-.token-one {
-  left: 18px;
-  top: 26px;
-  color: oklch(91% 0.11 78);
-  border-color: oklch(82% 0.16 78 / 0.32);
-  animation-delay: -700ms;
-}
-
-.token-two {
-  right: 18px;
-  top: 48px;
-  color: oklch(90% 0.12 142);
-  border-color: oklch(82% 0.17 142 / 0.32);
-  animation-delay: -2s;
-}
-
-.token-three {
-  left: 28px;
-  bottom: 26px;
-  color: oklch(88% 0.11 205);
-  border-color: oklch(83% 0.145 205 / 0.32);
-  animation-delay: -3.2s;
-}
-
-.domain-token span {
-  grid-area: 1 / 1;
-  animation: token-pop 420ms ease-out;
-}
-
-.vault-line {
-  position: absolute;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, oklch(83% 0.145 205 / 0.42), transparent);
-  animation: vault-trace 3.4s ease-in-out infinite alternate;
-}
-
-.line-one { left: 24px; right: 34px; top: 74px; }
-.line-two { left: 42px; right: 28px; top: 100px; animation-delay: 500ms; }
-.line-three { left: 34px; right: 46px; top: 126px; animation-delay: 900ms; }
-
-.hero-metrics {
-  display: grid;
-  gap: 8px;
-  padding: 10px;
-}
-
-.hero-metrics div {
-  display: grid;
-  align-content: center;
-  gap: 3px;
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid oklch(100% 0 0 / 0.12);
-  border-radius: var(--nh-radius);
-  background: oklch(100% 0 0 / 0.07);
-}
-
-.hero-metrics span {
-  color: oklch(82% 0.04 245 / 0.78);
-  font-family: var(--nh-font-display);
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.hero-metrics strong {
-  color: var(--nh-text);
-  font-family: var(--nh-font-display);
-  font-size: 1.2rem;
-  line-height: 1;
-}
-
-.hero-metrics div:nth-child(2) strong {
-  color: oklch(91% 0.11 78);
-}
-
-.hero-metrics div:nth-child(3) strong {
-  color: oklch(90% 0.12 142);
-}
-
-.term-help {
-  position: relative;
-  z-index: 5;
-  cursor: help;
-}
-
-.term-help::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 9px);
-  z-index: 50;
-  width: min(260px, calc(100vw - 32px));
-  padding: 8px 9px;
-  border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: var(--nh-radius);
-  color: var(--nh-text);
-  background: oklch(11% 0.04 255 / 0.96);
-  box-shadow: 0 16px 36px oklch(4% 0.035 260 / 0.42);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.35;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(3px);
-  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
-  text-transform: none;
-}
-
-.term-help:hover::after,
-.term-help:focus::after,
-.term-help:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
-
-.notice-panel {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border: 1px solid oklch(82% 0.16 78 / 0.38);
-  border-radius: var(--nh-radius);
-  color: oklch(90% 0.10 78);
-  background: oklch(82% 0.16 78 / 0.10);
-  font-weight: 600;
-  backdrop-filter: blur(14px);
-}
-
-.scan-console {
-  margin-top: 18px;
-  padding: 16px;
-}
-
-.console-header,
-.results-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: start;
-}
-
-.console-label {
-  margin: 0 0 4px;
-  color: var(--nh-cyan);
-  font-family: var(--nh-font-display);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0;
-}
-
-.console-header h2,
-.results-header h2 {
-  margin: 0;
-  color: var(--nh-text);
-  font-family: var(--nh-font-display);
-  font-size: 1.12rem;
-  line-height: 1.2;
-}
-
-.domain-counter,
-.result-count {
-  flex: 0 0 auto;
-  padding: 7px 10px;
-  border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: 999px;
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.08);
-  font-size: 0.82rem;
-  font-weight: 700;
-}
-
-.progress-track {
-  position: relative;
-  height: 9px;
-  margin-top: 14px;
-  overflow: hidden;
-  border: 1px solid oklch(100% 0 0 / 0.13);
-  border-radius: 999px;
-  background: oklch(7% 0.035 260 / 0.46);
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background:
-    linear-gradient(90deg, var(--nh-cyan), var(--nh-violet), var(--nh-lime));
-  box-shadow: 0 0 18px oklch(83% 0.145 205 / 0.42);
-  transition: width 260ms ease;
-}
-
-.console-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.7fr);
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.current-domain,
-.provider-rail {
-  min-width: 0;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  border-radius: var(--nh-radius);
-  background: oklch(100% 0 0 / 0.07);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.14);
-}
-
-.current-domain {
-  display: grid;
-  gap: 3px;
-  padding: 12px;
-}
-
-.current-domain span,
-.current-domain small {
-  color: oklch(82% 0.04 245 / 0.78);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.current-domain strong {
-  color: var(--nh-text);
-  font-size: 1rem;
-  overflow-wrap: anywhere;
-}
-
-.provider-rail {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-content: center;
-  padding: 10px;
-}
-
-.provider-pill {
+.topnav-link {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 30px;
-  padding: 6px 9px;
-  border-radius: 999px;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  color: var(--nh-muted);
-  background: oklch(100% 0 0 / 0.07);
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.provider-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: oklch(70% 0.02 245);
-}
-
-.provider-pill.is-active {
-  color: oklch(93% 0.09 205);
-  border-color: oklch(83% 0.145 205 / 0.42);
-}
-
-.provider-pill.is-active .provider-dot {
-  background: var(--nh-cyan);
-  box-shadow: 0 0 14px var(--nh-cyan);
-  animation: dot-pulse 900ms ease-in-out infinite alternate;
-}
-
-.provider-pill.is-failed {
-  color: oklch(88% 0.10 25);
-  border-color: oklch(69% 0.19 25 / 0.40);
-}
-
-.provider-pill.is-failed .provider-dot {
-  background: var(--nh-rose);
-}
-
-.error-panel {
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid oklch(69% 0.19 25 / 0.36);
-  border-radius: var(--nh-radius);
-  color: oklch(90% 0.10 25);
-  background: oklch(69% 0.19 25 / 0.10);
-}
-
-.error-panel h3 {
-  margin: 0 0 6px;
-  font-size: 0.88rem;
-}
-
-.error-panel ul {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 0.84rem;
-}
-
-.console-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 14px;
-}
-
-.cancel-button {
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid oklch(100% 0 0 / 0.20);
-  border-radius: var(--nh-radius);
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.08);
-  font-weight: 700;
-}
-
-.cancel-button:hover {
-  background: oklch(100% 0 0 / 0.14);
-}
-
-.results-shell {
-  margin-top: 24px;
-}
-
-.result-filters {
-  display: grid;
-  grid-template-columns: minmax(210px, 0.7fr) minmax(0, 1fr) minmax(0, 0.9fr) auto;
-  gap: 12px;
-  align-items: end;
-  margin-top: 14px;
-  padding: 12px;
-  border: 1px solid oklch(100% 0 0 / 0.16);
-  border-radius: var(--nh-radius);
-  background:
-    linear-gradient(145deg, oklch(100% 0 0 / 0.10), oklch(100% 0 0 / 0.05)),
-    oklch(8% 0.035 260 / 0.24);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.14);
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-}
-
-.filter-search {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.filter-search label,
-.filter-label {
-  color: oklch(82% 0.04 245 / 0.84);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.filter-search input {
-  width: 100%;
-  height: 38px;
-  padding: 0 11px;
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
-.filter-set {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-
-.filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.filter-chip,
-.clear-filters {
-  min-height: 38px;
-  border: 1px solid oklch(100% 0 0 / 0.15);
-  border-radius: var(--nh-radius);
-  color: var(--nh-muted);
-  background: oklch(100% 0 0 / 0.07);
-  font-weight: 600;
+  padding: 4px 0;
+  border: 0;
+  color: var(--tt-mute);
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease, color 160ms ease, opacity 160ms ease;
+  transition: color 160ms ease;
 }
 
-.filter-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  font-size: 0.78rem;
+.topnav-link:hover {
+  color: var(--tt-ink);
 }
 
-.filter-chip strong {
-  min-width: 22px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.10);
-  font-size: 0.72rem;
-  text-align: center;
+.topnav-count {
+  margin-left: 5px;
+  color: var(--tt-lamp-text);
+  font-variant-numeric: tabular-nums;
 }
 
-.filter-chip.active {
-  color: oklch(94% 0.08 205);
-  border-color: oklch(83% 0.145 205 / 0.68);
-  background:
-    linear-gradient(135deg, oklch(83% 0.145 205 / 0.18), oklch(72% 0.18 300 / 0.11)),
-    oklch(100% 0 0 / 0.08);
-  box-shadow: inset 0 -2px 0 var(--nh-cyan);
+/* A small moon or sun: the toggle shows where it will take you. */
+.theme-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--tt-lamp);
+  box-shadow: 0 0 6px var(--tt-lamp-halo);
 }
 
-.filter-chip:hover:not(:disabled),
-.clear-filters:hover {
-  color: var(--nh-text);
-  border-color: oklch(100% 0 0 / 0.28);
-  background: oklch(100% 0 0 / 0.11);
+:global(.light) .theme-dot {
+  background: transparent;
+  box-shadow: inset -3px -1px 0 0 var(--tt-ink);
 }
 
-.filter-chip:disabled {
-  cursor: not-allowed;
-  opacity: 0.42;
-}
-
-.clear-filters {
-  align-self: end;
-  padding: 0 12px;
-  color: oklch(91% 0.10 78);
-  border-color: oklch(82% 0.16 78 / 0.34);
-  background: oklch(82% 0.16 78 / 0.09);
-  font-size: 0.78rem;
-}
-
-.empty-results {
+/* Layout */
+.layout {
   display: grid;
-  gap: 3px;
-  margin-top: 16px;
-  padding: 18px;
-  border: 1px solid oklch(100% 0 0 / 0.15);
-  border-radius: var(--nh-radius);
-  color: var(--nh-muted);
-  background: oklch(100% 0 0 / 0.06);
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 72px;
+  align-items: start;
+  padding-top: 44px;
 }
 
-.empty-results strong {
-  color: var(--nh-text);
+.main-col {
+  min-width: 0;
 }
 
-.result-group {
-  margin-top: 16px;
+.side-col {
+  position: sticky;
+  top: 28px;
+  display: grid;
+  gap: 44px;
+  padding-top: 8px;
 }
 
-.result-group-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.result-group h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Intro: the one whisper at full size. */
+.intro h1 {
   margin: 0;
-  color: var(--nh-muted);
-  font-size: 0.86rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0;
+  font-size: clamp(2.6rem, 5.4vw, 3.9rem);
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
-.result-group h3 span {
-  min-width: 24px;
-  padding: 2px 7px;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  border-radius: 999px;
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.08);
-  font-size: 0.72rem;
-  text-align: center;
+.lede {
+  max-width: 48ch;
+  margin: 16px 0 34px;
+  color: var(--tt-mute);
+  font-size: 1.05rem;
+  line-height: 1.6;
 }
 
-.rdap-group-action,
-.rdap-support-note,
-.rdap-privacy-primary,
-.rdap-privacy-secondary {
-  min-height: 34px;
-  border-radius: var(--nh-radius);
-  font-size: 0.76rem;
-  font-weight: 700;
+/* Results */
+.results {
+  margin-top: 60px;
 }
 
-.rdap-support-note {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  padding: 0 10px;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  color: oklch(82% 0.04 245 / 0.86);
-  background: oklch(100% 0 0 / 0.06);
+.results-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  align-items: baseline;
+  justify-content: space-between;
 }
 
-.rdap-group-action {
-  flex: 0 0 auto;
-  padding: 0 11px;
-  border: 1px solid oklch(82% 0.16 78 / 0.38);
-  color: oklch(91% 0.11 78);
-  background: oklch(82% 0.16 78 / 0.10);
+.results-head h2 {
+  margin: 0;
+  color: var(--tt-mute);
+  font-size: 0.95rem;
+  font-weight: 300;
 }
 
-.rdap-group-action:hover:not(:disabled),
-.rdap-privacy-primary:hover,
-.rdap-privacy-secondary:hover {
-  color: var(--nh-text);
-  border-color: oklch(82% 0.16 78 / 0.58);
-  background: oklch(82% 0.16 78 / 0.16);
+.results-label {
+  margin-left: 4px;
+  color: var(--tt-ink);
+  font-size: 1.15rem;
+  font-weight: 400;
 }
 
-.rdap-group-action:disabled {
-  cursor: wait;
-  opacity: 0.64;
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--tt-mute);
+  font-size: 1.1rem;
 }
 
-.rdap-privacy-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.sum b {
+  font-size: 0.85rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum.free { color: var(--tt-lamp-text); }
+.sum.unsure { color: var(--tt-unsure); }
+.sum.premium { color: var(--tt-premium); }
+
+/* Footsteps, alternating left and right. */
+.trail {
+  display: flex;
   gap: 14px;
   align-items: center;
-  margin-bottom: 10px;
-  padding: 13px;
-  border: 1px solid oklch(82% 0.16 78 / 0.34);
-  border-radius: var(--nh-radius);
-  color: var(--nh-muted);
-  background:
-    linear-gradient(90deg, oklch(82% 0.16 78 / 0.12), transparent 62%),
-    oklch(8% 0.035 260 / 0.34);
+  min-height: 26px;
+  margin-top: 14px;
+  color: var(--tt-faint);
+  font-size: 0.8rem;
 }
 
-.rdap-batch-privacy {
-  margin-top: -2px;
+.steps {
+  display: flex;
+  gap: 5px;
+  align-items: center;
 }
 
-.rdap-row-privacy {
-  margin-top: -2px;
-  margin-bottom: 9px;
-  border-color: oklch(83% 0.145 205 / 0.54);
-  background:
-    linear-gradient(90deg, oklch(83% 0.145 205 / 0.13), transparent 62%),
-    oklch(8% 0.035 260 / 0.38);
+.steps i {
+  width: 4px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tt-line);
+  transition: background-color 300ms ease, box-shadow 300ms ease;
 }
 
-.rdap-privacy-panel strong {
+.steps i:nth-child(odd) { transform: translateY(-3px) rotate(-14deg); }
+.steps i:nth-child(even) { transform: translateY(3px) rotate(14deg); }
+
+.steps i.on {
+  background: var(--tt-mute);
+}
+
+.steps i.latest {
+  background: var(--tt-lamp);
+  box-shadow: 0 0 6px var(--tt-lamp-halo);
+}
+
+.trail-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--tt-radius-sm);
+  color: var(--tt-mute);
+  background: var(--tt-wall);
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+  font-size: 0.875rem;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice strong {
+  color: var(--tt-ink);
+}
+
+.notice .tt-say {
+  color: var(--tt-ink);
+  font-size: 1.05rem;
+}
+
+.notice.warn {
+  background: var(--tt-unsure-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-unsure) 35%, transparent);
+}
+
+.notice.danger {
+  box-shadow: inset 0 0 0 1px var(--tt-danger);
+}
+
+details.notice {
   display: block;
-  margin-bottom: 4px;
-  color: var(--nh-text);
-  font-size: 0.95rem;
 }
 
-.rdap-privacy-panel span {
-  display: block;
-  max-width: 760px;
-  color: oklch(84% 0.04 245 / 0.84);
-  font-size: 0.82rem;
-  font-weight: 500;
+details.notice summary {
+  color: var(--tt-ink);
+  cursor: pointer;
+}
+
+details.notice ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.results-board {
+  margin-top: 18px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  margin-top: 28px;
+}
+
+.toolbar-filter {
+  position: relative;
+  flex: 0 1 260px;
+}
+
+.toolbar-filter svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--tt-faint);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transform: translateY(-50%);
+}
+
+.toolbar-filter input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 0;
+  border-radius: var(--tt-radius-sm);
+  color: var(--tt-ink);
+  background: var(--tt-wall);
+  font-size: 0.875rem;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.toolbar-filter input::placeholder {
+  color: var(--tt-faint);
+}
+
+.toolbar-filter input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--tt-mute);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.segmented button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tt-mute);
+  background: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.segmented button span {
+  color: var(--tt-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented button[aria-pressed="true"] {
+  color: var(--tt-ink);
+  background: var(--tt-raised);
+}
+
+.empty-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin: 24px 0 0;
+  color: var(--tt-mute);
+}
+
+/* Groups */
+.group {
+  margin-top: 48px;
+}
+
+.group-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tt-line);
+}
+
+.group-title {
+  margin: 0;
+  color: var(--tt-ink);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.group.free .group-title { color: var(--tt-lamp-text); }
+.group.unsure .group-title { color: var(--tt-unsure); }
+.group.premium .group-title { color: var(--tt-premium); }
+.group.taken .group-title { color: var(--tt-mute); }
+
+.count {
+  color: var(--tt-faint);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-note {
+  flex: 1 1 260px;
+  color: var(--tt-faint);
+  font-size: 0.8125rem;
+}
+
+.group-action {
+  margin-left: auto;
+}
+
+.rows {
+  display: grid;
+}
+
+.taken-peek {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  color: var(--tt-faint);
+  background: none;
+  font-size: 0.85rem;
+  line-height: 2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taken-peek:hover {
+  color: var(--tt-mute);
+}
+
+.taken-peek span.parked {
+  color: var(--tt-parked);
+}
+
+/* RDAP consent */
+.consent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px 24px;
+  align-items: center;
+  margin: 14px 0;
+  padding: 16px 18px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-wall);
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.consent-row {
+  margin: 0 0 14px 44px;
+}
+
+.consent-title {
+  margin: 0;
+  color: var(--tt-ink);
+  font-size: 1.2rem;
+}
+
+.consent-body {
+  max-width: 62ch;
+  margin: 4px 0 0;
+  color: var(--tt-mute);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.consent-actions {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+/* No free names */
+.none-free {
+  margin-top: 44px;
+  padding: 22px 24px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-wall);
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.none-free-title {
+  margin: 0;
+  color: var(--tt-ink);
+  font-size: 1.35rem;
+}
+
+.none-free-body {
+  margin: 6px 0 0;
+  color: var(--tt-mute);
+  font-size: 0.9rem;
+}
+
+.variations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.variation {
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tt-mute);
+  background: var(--tt-recess);
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.variation:hover {
+  color: var(--tt-ink);
+}
+
+/* First-run guide */
+.guide {
+  margin-top: 60px;
+}
+
+.guide h2 {
+  margin: 0;
+  color: var(--tt-ink);
+  font-size: 1.7rem;
+}
+
+.guide-intro {
+  max-width: 58ch;
+  margin: 8px 0 0;
+  color: var(--tt-mute);
+  font-size: 0.9rem;
+}
+
+.guide-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 18px 28px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-item {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.guide-tile {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  width: 92px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--tt-faint);
+  background: var(--tt-recess);
+  font-size: 0.85rem;
+  font-weight: 300;
+}
+
+.guide-tile.free,
+.guide-tile.confirmed {
+  color: var(--tt-lit-ink);
+  background: linear-gradient(180deg, var(--tt-lit-top), var(--tt-lit-bottom));
+  font-weight: 450;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tt-lamp) 60%, transparent), 0 0 22px var(--tt-lamp-halo);
+}
+
+.guide-tile.unclear {
+  color: var(--tt-unsure);
+  background: var(--tt-unsure-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-unsure) 35%, transparent);
+}
+
+.guide-tile.premium {
+  color: var(--tt-premium);
+  background: var(--tt-premium-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tt-premium) 35%, transparent);
+}
+
+.guide-tile.parked {
+  justify-content: space-between;
+}
+
+.guide-tile.parked::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tt-parked);
+}
+
+.guide-copy {
+  display: grid;
+  gap: 1px;
+  color: var(--tt-mute);
+  font-size: 0.84rem;
   line-height: 1.45;
 }
 
-.rdap-privacy-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
+.guide-word {
+  color: var(--tt-ink);
+  font-size: 1.1rem;
 }
 
-.rdap-privacy-primary {
-  padding: 0 12px;
-  border: 1px solid oklch(82% 0.16 78 / 0.44);
-  color: oklch(12% 0.04 260);
-  background: linear-gradient(135deg, var(--nh-amber), var(--nh-cyan));
+/* How it works */
+.how h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.2;
 }
 
-.rdap-privacy-secondary {
-  padding: 0 12px;
-  border: 1px solid oklch(100% 0 0 / 0.16);
-  color: var(--nh-muted);
-  background: oklch(100% 0 0 / 0.07);
+.how ol {
+  display: grid;
+  gap: 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  color: var(--tt-mute);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  list-style: none;
 }
 
-@keyframes meter-pulse {
-  0% { opacity: 0.55; transform: translateY(2px); }
-  100% { opacity: 1; transform: translateY(-2px); }
+.how strong {
+  display: block;
+  color: var(--tt-ink);
+  font-weight: 450;
 }
 
-@keyframes vault-trace {
-  0% { opacity: 0.28; transform: translateX(-6px); }
-  100% { opacity: 0.86; transform: translateX(6px); }
-}
+@media (max-width: 1020px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+    padding-top: 32px;
+  }
 
-@keyframes mask-float {
-  0%, 100% { transform: translate(-50%, -50%) translateY(0); }
-  50% { transform: translate(-50%, -50%) translateY(4px); }
-}
-
-@keyframes ninja-blink {
-  0%, 86%, 100% { transform: scaleY(1); opacity: 1; }
-  90%, 93% { transform: scaleY(0.2); opacity: 0.72; }
-}
-
-@keyframes token-gravitate {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  35% { transform: translate3d(5px, -7px, 0) rotate(2deg); }
-  70% { transform: translate3d(-4px, 5px, 0) rotate(-1deg); }
-}
-
-@keyframes token-pop {
-  0% { opacity: 0; transform: translateY(5px) scale(0.96); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes quiet-word-in {
-  0% { opacity: 0; transform: translateY(8px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes dot-pulse {
-  0% { opacity: 0.55; transform: scale(0.86); }
-  100% { opacity: 1; transform: scale(1.12); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .vault-mask,
-  .vault-mask::before,
-  .vault-mask::after,
-  .domain-token,
-  .domain-token span,
-  .vault-line,
-  .hero-quiet-word {
-    animation: none;
+  .side-col {
+    position: static;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 40px;
   }
 }
 
-@media (max-width: 760px) {
-  .scan-page {
-    width: min(100% - 24px, 1040px);
-    padding-top: 24px;
+@media (max-width: 640px) {
+  .page {
+    width: min(100% - 32px, 1180px);
   }
 
-  .hero-band,
-  .console-grid {
-    grid-template-columns: 1fr;
+  .topbar {
+    padding: 20px 0 8px;
   }
 
-  .hero-band {
-    padding: 16px;
+  .brand-mark {
+    width: 74px;
   }
 
-  .hero-console {
-    grid-template-columns: 1fr;
-    min-height: 0;
+  .topnav {
+    gap: 16px;
   }
 
-  .stealth-vault {
-    min-height: 164px;
+  .topnav-link:first-child {
+    display: none;
   }
 
-  .hero-meta {
-    margin-bottom: 14px;
+  .layout {
+    padding-top: 22px;
   }
 
-  .hero-copy h1 {
-    font-size: 2.9rem;
-  }
-
-  .hero-copy p {
+  .lede {
+    margin-bottom: 24px;
     font-size: 0.98rem;
   }
 
-  .console-header,
-  .results-header {
-    align-items: stretch;
-    flex-direction: column;
+  .results {
+    margin-top: 44px;
   }
 
-  .result-filters {
+  .consent,
+  .consent-row {
     grid-template-columns: 1fr;
+    margin-left: 0;
   }
 
-  .result-group-header,
-  .rdap-privacy-panel {
-    align-items: stretch;
-    grid-template-columns: 1fr;
-  }
-
-  .result-group-header,
-  .rdap-privacy-actions {
-    flex-direction: column;
-  }
-
-  .rdap-group-action,
-  .rdap-support-note,
-  .rdap-privacy-actions,
-  .rdap-privacy-primary,
-  .rdap-privacy-secondary {
-    width: 100%;
-  }
-
-  .domain-counter,
-  .result-count {
-    width: fit-content;
+  .group-action {
+    margin-left: 0;
   }
 }
 </style>

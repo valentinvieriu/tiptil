@@ -1,22 +1,25 @@
 {
-  "name": "nuxt-app",
+  "name": "tiptil",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
-    "test": "node --experimental-transform-types --import ./tests/register-loader.mjs --test tests/domain-interpretation.test.ts tests/domain-checker.test.ts tests/rdap.test.ts",
+    "test": "node --import ./tests/register-loader.mjs --test tests/domain-interpretation.test.ts tests/domain-checker.test.ts tests/rdap.test.ts tests/result-presentation.test.ts",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
-    "deploy": "npm run build && wrangler deploy", 
-    "cf-typegen": "wrangler types" 
+    "deploy": "npm run build && wrangler deploy",
+    "cf-typegen": "wrangler types"
   },
   "dependencies": {
+    "@fontsource-variable/commissioner": "^5.3.0",
+    "@fontsource-variable/red-hat-mono": "^5.3.0",
+    "@fontsource/fanwood-text": "^5.3.0",
+    "@nuxtjs/tailwindcss": "^6.13.2",
     "nuxt": "^3.16.2",
-    "vue": "^3.5.13", 
-    "vue-router": "^4.5.0", 
-    "@nuxtjs/tailwindcss": "^6.13.2"
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250404.0",

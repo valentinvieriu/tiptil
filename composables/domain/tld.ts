@@ -1,5 +1,5 @@
 import { popularTLDs, countryTLDs, customTLDs, namecheapTLDs } from '~/utils/tlds'
-import { KNOWN_WILDCARD_TLDS } from '~/config/appConfig'
+import { KNOWN_WILDCARD_TLDS, THIRD_LEVEL_ONLY_TLDS } from '~/config/appConfig'
 
 const normalize = (entry: string): string => entry.toLowerCase().replace(/^\.+/, '')
 
@@ -34,4 +34,17 @@ export const resolveTld = (domain: string): string | null => {
 
   const parts = lower.split('.')
   return parts[parts.length - 1] || null
+}
+
+export const isKnownWildcardTld = (tld: string | null): boolean =>
+  tld !== null && (KNOWN_WILDCARD_TLDS.has(tld) || KNOWN_WILDCARD_TLDS.has(`.${tld}`))
+
+/**
+ * For a second-level name under a registry that only sells third-level names
+ * (label.br rather than label.com.br), returns the zone where names are sold.
+ */
+export const getThirdLevelOnlyZone = (domain: string): string | null => {
+  const labels = domain.toLowerCase().replace(/\.$/, '').split('.')
+  if (labels.length !== 2) return null
+  return THIRD_LEVEL_ONLY_TLDS[labels[1]] ?? null
 }

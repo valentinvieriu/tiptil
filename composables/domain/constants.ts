@@ -30,14 +30,6 @@ export const DNS_RECORD_TYPE_AAAA = 28
 export const DNS_RECORD_TYPE_RRSIG = 46
 export const DNS_RECORD_TYPE_NSEC3 = 50
 
-// Error codes that suggest a domain might exist despite a failure
-export const DOMAIN_CHECK_ERRORS_SUGGESTING_DOMAIN_EXISTS = [
-  DNS_STATUS_SERVFAIL,
-  DNS_STATUS_REFUSED,
-  DNS_STATUS_FORMERR,
-  DNS_STATUS_NOTZONE
-]
-
 // DNS Status codes and their meanings
 export const DNS_STATUS_MESSAGES: Record<number, string> = {
   [DNS_STATUS_NOERROR]: 'No Error',

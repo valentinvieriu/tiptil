@@ -1,662 +1,840 @@
 <template>
-  <form @submit.prevent="handleSubmit" class="glass-panel command-panel">
-    <div class="panel-header">
-      <div>
-        <p class="eyebrow">Private DNS Scout</p>
-        <h2>Scan a domain stem</h2>
-      </div>
-      <div class="privacy-chip">
-        <span></span>
-        Browser-only checks
-      </div>
-    </div>
-
+  <form class="search-form" novalidate @submit.prevent="handleSubmit">
     <div class="search-row">
-      <div class="relative flex-1">
+      <div class="field" :class="{ invalid: Boolean(visibleError) }">
+        <label for="domain" class="visually-hidden">Name to check, without an ending</label>
         <input
+          id="domain"
+          ref="inputEl"
           v-model="domain"
           type="text"
-          id="domain"
           name="domain"
-          required
-          placeholder="example"
-          class="glass-field domain-input"
-          :class="{ 'field-error': domainError }"
-          aria-label="Domain name"
-          @input="validateDomain"
+          class="field-input mono"
+          placeholder="yourname"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          :aria-invalid="Boolean(visibleError)"
+          aria-describedby="domain-note"
         />
-        <button
-          v-if="domain"
-          type="button"
-          @click="handleReset"
-          title="Clear"
-          class="clear-button"
-          aria-label="Clear domain name"
+        <span
+          v-if="showSuffix"
+          class="field-suffix"
+          :style="{ '--chars': suffixOffset }"
+          aria-hidden="true"
         >
-          x
+          <span class="mono">{{ orderedSelection[0] }}</span>
+          <span v-if="displayCount > 1" class="suffix-more">+{{ displayCount - 1 }}</span>
+        </span>
+        <kbd v-if="!domain" class="field-kbd" aria-hidden="true">/</kbd>
+        <button
+          v-else-if="!checking"
+          type="button"
+          class="field-clear"
+          aria-label="Clear name"
+          @click="clearDomain"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
       </div>
+
       <button
+        v-if="!checking"
         type="submit"
-        class="neon-button scan-button"
-        :disabled="!isFormValid"
-        aria-label="Check domain availability"
+        class="tt-btn tt-btn-moon go"
+        :disabled="!parsed.label || displayCount === 0"
       >
-        Scan
+        check {{ displayCount }} {{ displayCount === 1 ? 'domain' : 'domains' }}
+      </button>
+      <button v-else type="button" class="tt-btn tt-btn-outline go" @click="emit('cancel')">
+        <span class="stop-icon" aria-hidden="true"></span>
+        stop
       </button>
     </div>
 
-    <div v-if="domainError" class="error-line">
-      {{ domainError }}
-    </div>
+    <p id="domain-note" class="field-note" :class="{ error: Boolean(visibleError) }" aria-live="polite">
+      <template v-if="visibleError">
+        {{ visibleError.message }}
+        <template v-if="visibleError.suggestions.length">
+          Try
+          <template v-for="(suggestion, index) in visibleError.suggestions" :key="suggestion">
+            <button type="button" class="inline-suggestion mono" @click="useSuggestion(suggestion)">{{ suggestion }}</button>{{ index < visibleError.suggestions.length - 1 ? ' or ' : '.' }}
+          </template>
+        </template>
+      </template>
+      <template v-else-if="normalizationNote">{{ normalizationNote }}</template>
+      <template v-else-if="displayCount === 0">Pick at least one ending below.</template>
+    </p>
 
-    <div class="selection-header">
-      <div>
-        <p class="section-kicker">Scope</p>
-        <h3>Choose TLD bundles</h3>
+    <div class="scope">
+      <span id="scope-label" class="scope-label">endings</span>
+      <div class="presets" role="group" aria-labelledby="scope-label">
+        <button
+          v-for="group in TLD_GROUPS"
+          :key="group.key"
+          type="button"
+          class="preset"
+          :class="groupState(group)"
+          :aria-pressed="groupState(group) === 'all' ? 'true' : groupState(group) === 'some' ? 'mixed' : 'false'"
+          :title="group.blurb"
+          @click="toggleGroup(group)"
+        >
+          <span class="preset-dot" aria-hidden="true"></span>
+          {{ group.label.toLowerCase() }}
+          <span class="preset-count">
+            {{ groupState(group) === 'some' ? `${groupSelectedCount(group)}/${group.tlds.length}` : group.tlds.length }}
+          </span>
+        </button>
+        <button
+          type="button"
+          class="tt-quiet picker-toggle"
+          :aria-expanded="pickerOpen"
+          aria-controls="tld-picker"
+          @click="pickerOpen = !pickerOpen"
+        >
+          {{ pickerOpen ? 'done' : 'choose endings' }}
+          <svg viewBox="0 0 16 16" aria-hidden="true" :class="{ flipped: pickerOpen }"><path d="M4 6l4 4 4-4" /></svg>
+        </button>
       </div>
-      <span>{{ selectedZoneCount }} zones</span>
     </div>
 
-    <div class="tld-panel" aria-label="TLD groups">
-      <label class="tld-toggle popular" :class="{ selected: popularTLDsChecked }">
+    <div v-if="pickerOpen" id="tld-picker" class="picker">
+      <div class="picker-top">
+        <label class="visually-hidden" for="tld-filter">Filter endings</label>
         <input
-          type="checkbox"
-          v-model="popularTLDsChecked"
-          aria-label="Include popular TLDs"
+          id="tld-filter"
+          v-model="tldQuery"
+          type="search"
+          class="picker-filter mono"
+          placeholder="Filter, e.g. de"
+          autocomplete="off"
+          spellcheck="false"
         />
-        <span class="toggle-copy">
-          <span class="toggle-title">Popular</span>
-          <small>High-demand everyday and startup endings.</small>
-          <span class="sample-tlds">
-            <span>.com</span>
-            <span>.io</span>
-            <span>.app</span>
-            <span>.ai</span>
-          </span>
-        </span>
-        <span class="zone-count">{{ popularTLDs.length }}</span>
-        <span class="toggle-indicator" aria-hidden="true"></span>
-      </label>
+        <span class="picker-summary">{{ selectedCount }} selected</span>
+        <button type="button" class="tt-quiet" :disabled="selectedCount === 0" @click="selected = []">
+          clear all
+        </button>
+      </div>
 
-      <label class="tld-toggle country" :class="{ selected: countryTLDsChecked }">
-        <input
-          type="checkbox"
-          v-model="countryTLDsChecked"
-          aria-label="Include country TLDs"
-        />
-        <span class="toggle-copy">
-          <span class="toggle-title">Country</span>
-          <small>
-            Regional
-            <span
-              class="term-help inline"
-              tabindex="0"
-              title="Country-code top-level domains, such as .de, .uk, or .jp."
-              aria-label="ccTLD means country-code top-level domain, such as .de, .uk, or .jp."
-              data-tip="Country-code top-level domains, such as .de, .uk, or .jp."
-            >ccTLD</span>
-            coverage for local markets.
-          </small>
-          <span class="sample-tlds">
-            <span>.de</span>
-            <span>.uk</span>
-            <span>.us</span>
-            <span>.jp</span>
-          </span>
-        </span>
-        <span class="zone-count">{{ countryTLDs.length }}</span>
-        <span class="toggle-indicator" aria-hidden="true"></span>
-      </label>
-
-      <label class="tld-toggle modern" :class="{ selected: customTLDsChecked }">
-        <input
-          type="checkbox"
-          v-model="customTLDsChecked"
-          aria-label="Include custom modern TLDs"
-        />
-        <span class="toggle-copy">
-          <span class="toggle-title">Modern</span>
-          <small>Brandable newer endings and niche names.</small>
-          <span class="sample-tlds">
-            <span>.shop</span>
-            <span>.design</span>
-            <span>.studio</span>
-            <span>.fun</span>
-          </span>
-        </span>
-        <span class="zone-count">{{ customTLDs.length }}</span>
-        <span class="toggle-indicator" aria-hidden="true"></span>
-      </label>
+      <div class="picker-groups">
+        <section v-for="group in pickerGroups" :key="group.key" class="picker-group" :aria-label="group.label">
+          <header class="picker-group-head">
+            <strong class="tt-say">{{ group.label.toLowerCase() }}</strong>
+            <span>{{ group.blurb }}</span>
+            <span class="picker-group-actions">
+              <button type="button" class="tt-quiet" @click="setGroup(group, true)">all</button>
+              <button type="button" class="tt-quiet" @click="setGroup(group, false)">none</button>
+            </span>
+          </header>
+          <div class="chips">
+            <button
+              v-for="tld in group.visible"
+              :key="tld"
+              type="button"
+              class="tld-chip mono"
+              :aria-pressed="selectedSet.has(tld)"
+              @click="toggleTld(tld)"
+            >
+              {{ tld }}
+            </button>
+          </div>
+        </section>
+        <p v-if="pickerGroups.length === 0" class="picker-empty">No endings match “{{ tldQuery }}”.</p>
+      </div>
     </div>
 
-    <div v-if="!isTldSelected" class="error-line">
-      Select at least one TLD group.
-    </div>
+    <p v-if="displayCount > LARGE_SCAN" class="scope-note">
+      {{ displayCount }} endings take a while to check. Results appear as they come in, and you can stop at any time.
+    </p>
 
+    <div v-if="recent.length" class="recent">
+      <span class="recent-label">recent</span>
+      <button
+        v-for="label in recent"
+        :key="label"
+        type="button"
+        class="recent-chip mono"
+        :disabled="checking"
+        @click="runLabel(label)"
+      >
+        {{ label }}
+      </button>
+      <button type="button" class="tt-quiet recent-clear" @click="emit('clearRecent')">clear</button>
+    </div>
   </form>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue'
-import { popularTLDs, countryTLDs, customTLDs } from '~/utils/tlds'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ALL_TLDS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
 
 const props = defineProps<{
-  initialData: {
-    domain: string
-    popularTLDs: boolean
-    countryTLDs: boolean
-    customTLDs: boolean
-  }
+  checking: boolean
+  recent: string[]
 }>()
 
-const emit = defineEmits(['submit'])
+const emit = defineEmits<{
+  submit: [payload: { domain: string, tlds: string[] }]
+  cancel: []
+  clearRecent: []
+}>()
 
-const domain = ref(props.initialData.domain)
-const popularTLDsChecked = ref(props.initialData.popularTLDs)
-const countryTLDsChecked = ref(props.initialData.countryTLDs)
-const customTLDsChecked = ref(props.initialData.customTLDs)
-const domainError = ref('')
+const ENDINGS_KEY = 'tiptil:endings'
+const LARGE_SCAN = 60
+// Past this length the inline ending preview would run into the clear button.
+const SUFFIX_MAX_CHARS = 16
+const PLACEHOLDER = 'yourname'
 
-watch(() => props.initialData, (newValue) => {
-  domain.value = newValue.domain
-  popularTLDsChecked.value = newValue.popularTLDs
-  countryTLDsChecked.value = newValue.countryTLDs
-  customTLDsChecked.value = newValue.customTLDs
-  validateDomain()
-}, { deep: true })
+const inputEl = ref<HTMLInputElement | null>(null)
+const domain = ref('')
+const attempted = ref(false)
+const selected = ref<string[]>([...TLD_GROUPS[0].tlds])
+const pickerOpen = ref(false)
+const tldQuery = ref('')
 
-const isTldSelected = computed(() => {
-  return popularTLDsChecked.value || countryTLDsChecked.value || customTLDsChecked.value
-})
+const selectedSet = computed(() => new Set(selected.value))
+const selectedCount = computed(() => selected.value.length)
+const orderedSelection = computed(() => [...selected.value].sort(compareTlds))
 
-const isFormValid = computed(() => {
-  return domain.value.trim().length > 0 &&
-         !domainError.value &&
-         isTldSelected.value
-})
+/**
+ * Accept what people paste: "https://www.Lumen.ai/pricing" becomes the label
+ * "lumen" plus the ending ".ai", which gets added to the selection.
+ */
+const parseInput = (raw: string) => {
+  let value = raw.trim().toLowerCase()
+  const original = value
+  value = value
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/:\d+$/, '')
+    .replace(/^www\./, '')
+    .replace(/\.+$/, '')
 
-const selectedZoneCount = computed(() => {
-  let count = 0
-  if (popularTLDsChecked.value) count += popularTLDs.length
-  if (countryTLDsChecked.value) count += countryTLDs.length
-  if (customTLDsChecked.value) count += customTLDs.length
-  return count
-})
+  const dot = value.indexOf('.')
+  const label = dot === -1 ? value : value.slice(0, dot)
+  const suffix = dot === -1 ? '' : value.slice(dot)
 
-const validateDomain = () => {
-  domainError.value = ''
+  return { label, suffix, rewritten: label !== original }
+}
 
-  if (!domain.value.trim()) return
+const parsed = computed(() => parseInput(domain.value))
 
-  if (domain.value.length < 2) {
-    domainError.value = 'Domain name must be at least 2 characters'
-    return
+const knownSuffix = computed(() =>
+  parsed.value.suffix && ALL_TLDS.includes(parsed.value.suffix) ? parsed.value.suffix : ''
+)
+
+const addsSuffix = computed(() => Boolean(knownSuffix.value) && !selectedSet.value.has(knownSuffix.value))
+const displayCount = computed(() => selectedCount.value + (addsSuffix.value ? 1 : 0))
+
+interface Validation {
+  message: string
+  suggestions: string[]
+  // Soft problems (too short) only show after a submit attempt, so typing
+  // the first letter doesn't flash an error.
+  soft?: boolean
+}
+
+const validation = computed<Validation | null>(() => {
+  const label = parsed.value.label
+  if (!label) return null
+
+  if (/\s/.test(label)) {
+    const joined = label.replace(/\s+/g, '')
+    const hyphenated = label.replace(/\s+/g, '-')
+    return {
+      message: "Domain names can't contain spaces.",
+      suggestions: [joined, hyphenated].filter(candidate => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(candidate)),
+    }
   }
 
-  if (domain.value.length > 63) {
-    domainError.value = 'Domain name must be 63 characters or less'
-    return
+  if (/[^\x00-\x7f]/.test(label)) {
+    return { message: "Accented and non-Latin letters aren't supported yet.", suggestions: [] }
   }
 
-  const validDomainRegex = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/
-  if (!validDomainRegex.test(domain.value)) {
-    domainError.value = 'Use letters, numbers, and hyphens only. No leading or trailing hyphen.'
-    return
+  if (/[^a-z0-9-]/.test(label)) {
+    return { message: 'Use only letters, numbers and hyphens.', suggestions: [] }
   }
 
-  if (domain.value.includes('.')) {
-    domainError.value = 'Enter only the domain name without a TLD.'
-    return
+  if (label.startsWith('-') || label.endsWith('-')) {
+    const trimmed = label.replace(/^-+|-+$/g, '')
+    return { message: "A name can't start or end with a hyphen.", suggestions: trimmed.length >= 2 ? [trimmed] : [] }
+  }
+
+  if (label.length > 63) {
+    return { message: 'Keep it to 63 characters or fewer.', suggestions: [] }
+  }
+
+  if (label.length < 2) {
+    return { message: 'Use at least 2 characters.', suggestions: [], soft: true }
+  }
+
+  return null
+})
+
+const visibleError = computed(() => {
+  const result = validation.value
+  if (!result) return null
+  return result.soft && !attempted.value ? null : result
+})
+
+const normalizationNote = computed(() => {
+  if (validation.value || !parsed.value.label || !parsed.value.rewritten) return ''
+  const label = `“${parsed.value.label}”`
+
+  if (knownSuffix.value) {
+    return addsSuffix.value
+      ? `We'll check ${label} and add ${knownSuffix.value} to your endings.`
+      : `We'll check ${label}. ${knownSuffix.value} is already in your endings.`
+  }
+
+  return parsed.value.suffix
+    ? `We'll check just ${label}. Choose endings below.`
+    : `We'll check ${label}.`
+})
+
+const suffixOffset = computed(() => (domain.value ? domain.value.length : PLACEHOLDER.length))
+
+const showSuffix = computed(() =>
+  selectedCount.value > 0 &&
+  !parsed.value.suffix &&
+  !parsed.value.rewritten &&
+  !validation.value &&
+  suffixOffset.value <= SUFFIX_MAX_CHARS
+)
+
+const groupSelectedCount = (group: TldGroup) => group.tlds.filter(tld => selectedSet.value.has(tld)).length
+
+const groupState = (group: TldGroup): 'all' | 'some' | 'none' => {
+  const count = groupSelectedCount(group)
+  if (count === 0) return 'none'
+  return count === group.tlds.length ? 'all' : 'some'
+}
+
+const setGroup = (group: TldGroup, on: boolean) => {
+  if (on) {
+    selected.value = Array.from(new Set([...selected.value, ...group.tlds]))
+  } else {
+    const groupTlds = new Set(group.tlds)
+    selected.value = selected.value.filter(tld => !groupTlds.has(tld))
   }
 }
+
+const toggleGroup = (group: TldGroup) => setGroup(group, groupState(group) !== 'all')
+
+const toggleTld = (tld: string) => {
+  selected.value = selectedSet.value.has(tld)
+    ? selected.value.filter(item => item !== tld)
+    : [...selected.value, tld]
+}
+
+const pickerGroups = computed(() => {
+  const query = tldQuery.value.trim().toLowerCase().replace(/^\.+/, '')
+
+  return TLD_GROUPS
+    .map(group => ({
+      ...group,
+      visible: query ? group.tlds.filter(tld => tld.slice(1).includes(query)) : group.tlds,
+    }))
+    .filter(group => group.visible.length > 0)
+})
 
 const handleSubmit = () => {
-  validateDomain()
+  if (props.checking) return
+  attempted.value = true
 
-  if (!isFormValid.value) return
+  const { label } = parsed.value
+  if (!label || validation.value) {
+    inputEl.value?.focus()
+    return
+  }
 
-  const selectedTLDs: string[] = []
-  if (popularTLDsChecked.value) selectedTLDs.push(...popularTLDs)
-  if (countryTLDsChecked.value) selectedTLDs.push(...countryTLDs)
-  if (customTLDsChecked.value) selectedTLDs.push(...customTLDs)
+  if (addsSuffix.value) {
+    selected.value = [...selected.value, knownSuffix.value]
+  }
 
-  // De-dupe in case a TLD appears in more than one selected group.
-  const uniqueTLDs = Array.from(new Set(selectedTLDs))
+  if (selectedCount.value === 0) return
 
-  emit('submit', {
-    domain: domain.value.trim(),
-    tlds: uniqueTLDs
-  })
+  domain.value = label
+  attempted.value = false
+  emit('submit', { domain: label, tlds: orderedSelection.value })
 }
 
-const handleReset = () => {
+const runLabel = (label: string) => {
+  domain.value = label
+  handleSubmit()
+}
+
+const useSuggestion = (suggestion: string) => {
+  domain.value = suggestion
+  inputEl.value?.focus()
+}
+
+const clearDomain = () => {
   domain.value = ''
-  domainError.value = ''
+  attempted.value = false
+  inputEl.value?.focus()
 }
+
+// "/" focuses the search from anywhere, like most search-first tools.
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
+  event.preventDefault()
+  inputEl.value?.focus()
+  inputEl.value?.select()
+}
+
+onMounted(() => {
+  try {
+    const stored = JSON.parse(localStorage.getItem(ENDINGS_KEY) ?? 'null')
+    if (Array.isArray(stored)) {
+      const known = stored.filter((tld): tld is string => typeof tld === 'string' && ALL_TLDS.includes(tld))
+      if (known.length > 0) selected.value = known
+    }
+  } catch {
+    // Keep the default selection.
+  }
+
+  watch(selected, value => {
+    try {
+      localStorage.setItem(ENDINGS_KEY, JSON.stringify(value))
+    } catch {
+      // Selection just won't persist.
+    }
+  })
+
+  window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
+})
+
+defineExpose({ runLabel })
 </script>
 
 <style scoped>
-.command-panel {
-  position: relative;
-  padding: 18px;
-  overflow: hidden;
-}
-
-.command-panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(115deg, oklch(100% 0 0 / 0.22), transparent 24%),
-    radial-gradient(circle at 86% 10%, oklch(83% 0.145 205 / 0.20), transparent 13rem);
-}
-
-.panel-header,
-.search-row,
-.tld-panel,
-.selection-header,
-.error-line {
-  position: relative;
-}
-
-.panel-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: start;
-  margin-bottom: 16px;
-}
-
-.eyebrow {
-  margin: 0 0 3px;
-  color: var(--nh-cyan);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
-
-h2 {
-  margin: 0;
-  color: var(--nh-text);
-  font-size: clamp(1.12rem, 2vw, 1.45rem);
-  font-weight: 500;
-  line-height: 1.15;
-}
-
-.privacy-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 0 auto;
-  padding-top: 4px;
-  color: oklch(86% 0.055 205);
-  font-size: 0.74rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.privacy-chip span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--nh-lime);
-  box-shadow: 0 0 12px var(--nh-lime);
+.search-form {
+  display: grid;
 }
 
 .search-row {
   display: flex;
   gap: 10px;
+  align-items: stretch;
 }
 
-.domain-input {
-  width: 100%;
-  height: 48px;
-  padding: 0 42px 0 14px;
-  font-size: 1.04rem;
-  font-weight: 500;
-}
-
-.field-error {
-  border-color: oklch(69% 0.19 25 / 0.85);
-  box-shadow: 0 0 0 3px oklch(69% 0.19 25 / 0.16);
-}
-
-.clear-button {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  width: 28px;
-  height: 28px;
-  transform: translateY(-50%);
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  border-radius: 999px;
-  color: var(--nh-muted);
-  background: oklch(100% 0 0 / 0.08);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.clear-button:hover {
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.16);
-}
-
-.scan-button {
-  min-width: 104px;
-  height: 48px;
-  padding: 0 18px;
-  font-weight: 700;
-  transition: transform 180ms ease, filter 180ms ease, opacity 180ms ease;
-}
-
-.selection-header {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid oklch(100% 0 0 / 0.11);
-}
-
-.section-kicker {
-  margin: 0 0 3px;
-  color: oklch(91% 0.11 78);
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.selection-header h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  color: var(--nh-text);
-  font-size: 0.98rem;
-  font-weight: 500;
-  line-height: 1.15;
-}
-
-.term-help {
+.field {
   position: relative;
-  z-index: 5;
+  flex: 1;
+  min-width: 0;
+  --field-pad: 20px;
+  --field-size: 1.375rem;
+}
+
+.field-input {
+  width: 100%;
+  height: 62px;
+  padding: 0 54px 0 var(--field-pad);
+  border: 0;
+  border-radius: var(--tt-radius);
+  color: var(--tt-ink);
+  background: var(--tt-wall);
+  font-size: var(--field-size);
+  font-weight: 400;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+  transition: box-shadow 160ms ease;
+}
+
+.field-input::placeholder {
+  color: var(--tt-faint);
+  font-weight: 300;
+}
+
+.field-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--tt-mute);
+}
+
+.field.invalid .field-input {
+  box-shadow: inset 0 0 0 1px var(--tt-danger);
+}
+
+/* Monospace input, so the preview can sit right after the typed text. */
+.field-suffix {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--field-pad) + var(--chars) * 1ch);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: 999px;
-  color: oklch(91% 0.11 78);
-  background: oklch(100% 0 0 / 0.07);
-  font-size: 0.7rem;
-  font-weight: 700;
-  cursor: help;
+  gap: 10px;
+  color: var(--tt-faint);
+  font-family: var(--tt-mono);
+  font-size: var(--field-size);
+  font-weight: 300;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.term-help.inline {
-  width: auto;
-  height: auto;
+.suffix-more {
+  color: var(--tt-faint);
+  font-family: var(--tt-text);
+  font-size: 0.75rem;
+}
+
+.field-kbd,
+.field-clear {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
+}
+
+.field-kbd {
+  color: var(--tt-faint);
+  font-family: var(--tt-mono);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.field-clear {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tt-faint);
+  background: none;
+  cursor: pointer;
+}
+
+.field-clear:hover {
+  color: var(--tt-ink);
+}
+
+.field-clear svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.go {
+  min-width: 176px;
+  height: 62px;
+  padding: 0 24px;
+  border-radius: var(--tt-radius);
+  font-size: 0.95rem;
+}
+
+.stop-icon {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.field-note {
+  min-height: 1.5em;
+  margin: 8px 2px 0;
+  color: var(--tt-mute);
+  font-size: 0.84rem;
+}
+
+.field-note.error {
+  color: var(--tt-danger);
+}
+
+.inline-suggestion {
   padding: 0 3px;
-  border-radius: 4px;
+  border: 0;
+  color: var(--tt-ink);
+  background: none;
   font-size: inherit;
-  line-height: 1.15;
-}
-
-.term-help::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 8px);
-  z-index: 60;
-  width: min(270px, calc(100vw - 32px));
-  padding: 8px 9px;
-  border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: var(--nh-radius);
-  color: var(--nh-text);
-  background: oklch(11% 0.04 255 / 0.96);
-  box-shadow: 0 16px 36px oklch(4% 0.035 260 / 0.42);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.35;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(3px);
-  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
-}
-
-.term-help:hover::after,
-.term-help:focus::after,
-.term-help:focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translateY(0);
-}
-
-.selection-header > span {
-  flex: 0 0 auto;
-  padding: 5px 9px;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  border-radius: 999px;
-  color: var(--nh-text);
-  background: oklch(100% 0 0 / 0.08);
-  font-size: 0.74rem;
-  font-weight: 700;
-}
-
-.tld-panel {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 10px;
-}
-
-.tld-toggle {
-  --facet-accent: var(--nh-cyan);
-  --facet-shadow: oklch(83% 0.145 205 / 0.18);
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 26px;
-  gap: 10px;
-  align-items: start;
-  min-height: 132px;
-  padding: 13px;
-  border: 1px solid oklch(100% 0 0 / 0.14);
-  border-radius: var(--nh-radius);
-  color: var(--nh-muted);
-  background:
-    linear-gradient(145deg, oklch(100% 0 0 / 0.08), transparent 52%),
-    oklch(8% 0.035 260 / 0.40);
-  box-shadow: inset 0 2px 0 color-mix(in oklch, var(--facet-accent), transparent 48%);
-  cursor: pointer;
-  opacity: 0.72;
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, color 180ms ease, opacity 180ms ease, box-shadow 180ms ease;
-}
-
-.tld-toggle.popular {
-  --facet-accent: var(--nh-cyan);
-  --facet-shadow: oklch(83% 0.145 205 / 0.18);
-}
-
-.tld-toggle.country {
-  --facet-accent: var(--nh-amber);
-  --facet-shadow: oklch(82% 0.16 78 / 0.18);
-}
-
-.tld-toggle.modern {
-  --facet-accent: var(--nh-violet);
-  --facet-shadow: oklch(72% 0.18 300 / 0.18);
-}
-
-.tld-toggle::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  background:
-    linear-gradient(90deg, var(--facet-shadow), transparent 54%),
-    linear-gradient(180deg, oklch(100% 0 0 / 0.06), transparent 42%);
-  opacity: 0.72;
-}
-
-.tld-toggle input {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--tt-faint);
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.toggle-copy {
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-  position: relative;
-  z-index: 1;
-}
-
-.toggle-title {
-  color: var(--nh-text);
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.tld-toggle small {
-  color: oklch(82% 0.04 245 / 0.78);
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1.35;
-}
-
-.sample-tlds {
+.scope,
+.recent {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 3px;
+  gap: 8px;
+  align-items: center;
 }
 
-.sample-tlds span {
-  padding: 3px 6px;
-  border: 1px solid color-mix(in oklch, var(--facet-accent), transparent 68%);
+.scope {
+  margin-top: 6px;
+}
+
+.recent {
+  margin-top: 14px;
+}
+
+.scope-label,
+.recent-label {
+  width: 76px;
+  color: var(--tt-faint);
+  font-size: 0.8125rem;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border: 0;
   border-radius: 999px;
-  color: oklch(94% 0.03 245);
-  background: color-mix(in oklch, var(--facet-accent), transparent 90%);
-  font-size: 0.7rem;
-  font-weight: 600;
+  color: var(--tt-mute);
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+  cursor: pointer;
+  transition: color 160ms ease, box-shadow 160ms ease;
 }
 
-.zone-count {
-  position: relative;
-  z-index: 1;
-  padding: 4px 8px;
-  border: 1px solid color-mix(in oklch, var(--facet-accent), transparent 66%);
-  border-radius: 999px;
-  color: color-mix(in oklch, var(--facet-accent), white 24%);
-  background: color-mix(in oklch, var(--facet-accent), transparent 88%);
-  font-size: 0.74rem;
-  font-weight: 600;
+.preset:hover {
+  color: var(--tt-ink);
 }
 
-.toggle-indicator {
-  position: relative;
-  z-index: 1;
-  width: 24px;
-  height: 24px;
-  border: 1px solid oklch(100% 0 0 / 0.26);
-  border-radius: 999px;
-  background: oklch(100% 0 0 / 0.07);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.16);
+.preset-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--tt-faint);
 }
 
-.toggle-indicator::after {
-  content: "";
-  position: absolute;
-  left: 7px;
-  top: 4px;
-  width: 7px;
+.preset.all {
+  color: var(--tt-ink);
+  box-shadow: inset 0 0 0 1px var(--tt-mute);
+}
+
+.preset.all .preset-dot {
+  background: var(--tt-ink);
+  box-shadow: none;
+}
+
+/* Half-lit: some endings in this group are picked. */
+.preset.some {
+  color: var(--tt-ink);
+  box-shadow: inset 0 0 0 1px var(--tt-line);
+}
+
+.preset.some .preset-dot {
+  background: linear-gradient(90deg, var(--tt-ink) 50%, transparent 50%);
+  box-shadow: inset 0 0 0 1px var(--tt-ink);
+}
+
+.preset-count {
+  color: var(--tt-faint);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-toggle {
+  margin-left: 4px;
+}
+
+.picker-toggle svg {
+  width: 12px;
   height: 12px;
-  border-right: 2px solid oklch(10% 0.04 260);
-  border-bottom: 2px solid oklch(10% 0.04 260);
-  opacity: 0;
-  transform: rotate(42deg) scale(0.7);
-  transform-origin: center;
-  transition: opacity 160ms ease, transform 160ms ease;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 160ms ease;
 }
 
-.tld-toggle.selected {
-  border-color: color-mix(in oklch, var(--facet-accent), white 18%);
-  background:
-    linear-gradient(135deg, var(--facet-shadow), oklch(100% 0 0 / 0.08)),
-    oklch(100% 0 0 / 0.10);
-  box-shadow:
-    inset 0 3px 0 var(--facet-accent),
-    inset 0 1px 0 oklch(100% 0 0 / 0.34),
-    0 0 0 1px var(--facet-shadow),
-    0 14px 34px var(--facet-shadow);
-  opacity: 1;
+.picker-toggle svg.flipped {
+  transform: rotate(180deg);
 }
 
-.tld-toggle.selected .toggle-indicator {
-  border-color: transparent;
-  background: linear-gradient(135deg, var(--facet-accent), var(--nh-lime));
-  box-shadow: 0 0 18px var(--facet-shadow);
+.picker {
+  margin-top: 14px;
+  border-radius: var(--tt-radius);
+  background: var(--tt-wall);
+  box-shadow: inset 0 0 0 1px var(--tt-line);
 }
 
-.tld-toggle.selected .toggle-indicator::after {
-  opacity: 1;
-  transform: rotate(42deg) scale(1);
+.picker-top {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--tt-line-soft);
 }
 
-.tld-toggle:hover {
-  transform: translateY(-1px);
-  border-color: oklch(100% 0 0 / 0.30);
-  opacity: 1;
+.picker-filter {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--tt-radius-sm);
+  color: var(--tt-ink);
+  background: var(--tt-recess);
+  font-size: 0.875rem;
 }
 
-.tld-toggle:focus-within {
+.picker-filter::placeholder {
+  color: var(--tt-faint);
+}
+
+.picker-filter:focus {
   outline: none;
-  border-color: color-mix(in oklch, var(--facet-accent), white 18%);
-  box-shadow:
-    0 0 0 3px var(--facet-shadow),
-    inset 0 1px 0 oklch(100% 0 0 / 0.22);
+  box-shadow: inset 0 0 0 1px var(--tt-mute);
 }
 
-.error-line {
-  margin-top: 9px;
-  color: oklch(83% 0.15 35);
-  font-size: 0.84rem;
-  font-weight: 600;
+.picker-summary {
+  color: var(--tt-faint);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.picker-groups {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 4px 14px 14px;
+  overscroll-behavior: contain;
+}
+
+.picker-group + .picker-group {
+  border-top: 1px solid var(--tt-line-soft);
+}
+
+.picker-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 14px 0 10px;
+}
+
+.picker-group-head strong {
+  color: var(--tt-ink);
+  font-size: 1.1rem;
+}
+
+.picker-group-head > span:not(.picker-group-actions) {
+  color: var(--tt-faint);
+  font-size: 0.8125rem;
+}
+
+.picker-group-actions {
+  display: inline-flex;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tld-chip {
+  min-width: 54px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--tt-faint);
+  background: var(--tt-recess);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.tld-chip:hover {
+  color: var(--tt-mute);
+}
+
+.tld-chip[aria-pressed="true"] {
+  color: var(--tt-ink);
+  background: var(--tt-raised);
+  box-shadow: inset 0 0 0 1px var(--tt-mute);
+}
+
+.picker-empty {
+  margin: 12px 0 0;
+  color: var(--tt-faint);
+  font-size: 0.875rem;
+}
+
+.scope-note {
+  margin: 12px 0 0;
+  color: var(--tt-mute);
+  font-size: 0.8125rem;
+}
+
+.recent-chip {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--tt-mute);
+  background: var(--tt-wall);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.recent-chip:hover:not(:disabled) {
+  color: var(--tt-ink);
+}
+
+.recent-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.recent-clear {
+  margin-left: 6px;
+  font-size: 0.8rem;
 }
 
 @media (max-width: 640px) {
-  .command-panel {
-    padding: 14px;
-  }
-
-  .panel-header,
   .search-row {
     flex-direction: column;
   }
 
-  .scan-button {
+  .field {
+    --field-pad: 16px;
+    --field-size: 1.2rem;
+  }
+
+  .field-input {
+    height: 56px;
+  }
+
+  .go {
     width: 100%;
+    height: 50px;
   }
 
-  .tld-panel {
-    grid-template-columns: 1fr;
-  }
-
-  .selection-header {
-    align-items: stretch;
-    flex-direction: column;
+  .scope-label,
+  .recent-label {
+    width: 100%;
   }
 }
 </style>

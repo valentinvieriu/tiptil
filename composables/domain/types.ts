@@ -62,10 +62,15 @@ export interface DomainResult {
   wildcardDetected?: boolean
   isParkedByNs: boolean
   isParkedByTxt: boolean
-  retriesAttempted?: number
   providerStatuses?: ProviderStatus[]
   rdapVerification?: RdapVerification
 }
+
+// Outcome of one DoH query against one provider. Queries never reject; fetch
+// failures are captured as 'rejected' so every provider keeps its vote slot.
+export type ProviderQueryResult =
+  { status: 'fulfilled', value: DnsResponse, provider: string, queryType: number } |
+  { status: 'rejected', reason: Error, provider: string, queryType: number, errorCategory: ErrorCategory, errorMessage: string }
 
 // TXT analysis result interface
 export interface TxtAnalysisResult {
@@ -81,8 +86,6 @@ export enum CheckStage {
   PREPARING = 'preparing',
   WILDCARD_CHECK = 'wildcard_check',
   PRIMARY_QUERY = 'primary_query',
-  FALLBACK_QUERY = 'fallback_query',
-  RDAP_QUERY = 'rdap_query',
   ANALYZING = 'analyzing',
   CONFIRMATION_QUERY = 'confirmation_query',
   FINALIZING = 'finalizing',
@@ -102,13 +105,5 @@ export interface ProgressState {
   providers?: Array<{ url: string, name?: string, active: boolean }>,
   errors?: string[],
   currentQueryType?: string,
-  currentStageStartTime?: number,
-  retriesAttempted?: number
-}
-
-/**
- * Extended DNS Response including specific application properties
- */
-export interface DoHJsonResponse extends DnsResponse {
-  // Any additional properties specific to our implementation
+  currentStageStartTime?: number
 }

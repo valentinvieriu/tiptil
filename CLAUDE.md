@@ -1,8 +1,8 @@
-# NinjaHorder Agent Guide
+# Tiptil Agent Guide
 
 ## App Overview
 
-NinjaHorder is a Nuxt 3 domain availability checker. Users enter a second-level domain label, choose TLD groups, and the app checks each fully-qualified domain in a Web Worker using DNS over HTTPS providers.
+Tiptil (tiptil.app) is a Nuxt 3 domain availability checker. Users enter a second-level domain label, choose TLD groups, and the app checks each fully-qualified domain in a Web Worker using DNS over HTTPS providers.
 
 The app intentionally avoids registrar/WHOIS lookups in the normal flow. Results are inferred from recursive DNS responses, so `available` means "DNS strongly suggests availability" rather than a registry-authoritative answer.
 
@@ -16,28 +16,32 @@ The app intentionally avoids registrar/WHOIS lookups in the normal flow. Results
 - `composables/domain/checker.ts`: core per-domain availability procedure.
 - `composables/domain/dns.ts`: DoH querying, retries, error classification, wildcard DNS helper.
 - `composables/domain/analysis/interpretation.ts`: scoring and final status selection.
-- `composables/domain/analysis/parking.ts`: parking/premium TXT and nameserver heuristics.
+- `composables/domain/analysis/parking.ts`: parking/premium TXT and nameserver heuristics (suffix-matched parking nameservers).
+- `composables/domain/rdap.ts`: IANA bootstrap, RDAP lookup, retry eligibility.
+- `composables/domain/cache.ts`: request normalization and the per-domain result cache.
 - `utils/DohResolver.ts`: low-level DoH resolver wrapper.
-- `config/appConfig.ts`: provider URLs, timeout/retry settings, known wildcard TLDs.
+- `config/appConfig.ts`: provider URLs, timeout/retry settings, known wildcard TLDs, third-level-only ccTLDs.
 - `utils/tlds.ts`: TLD groups and registrar-link support list.
 
 ## Current Availability Procedure
 
-1. The UI expands a base label plus selected TLDs into full domains.
+1. The UI expands a base label plus selected TLDs into full domains; results cached per domain (definitive statuses only, 5 min) are reused and only the rest go to the worker.
 2. `useDomainCheck` starts `domainCheck.worker.ts` and receives incremental progress/results.
 3. The worker checks domains concurrently with a small limiter.
 4. Each domain is checked by `checkDomainAvailability`.
-5. The checker runs a random-subdomain wildcard DNS test.
-6. It queries all configured DoH providers for NS/TXT signals, with SOA focused on the current primary provider.
-7. `interpretCombinedResults` groups sub-signals by resolver so each provider gets one vote; repeated query types from one resolver are not treated as independent consensus.
-8. Domains that initially look available are put into `pending_confirmation`.
-9. A stricter multi-provider SOA confirmation query upgrades them to `available` only after independent NXDOMAIN confirmations and no exact existence signals; otherwise they become `indeterminate`.
+5. The checker queries NS and SOA on every configured DoH provider. TXT (parking/premium/active-usage labels) is only queried when exact NS/SOA evidence shows the name exists.
+6. `interpretCombinedResults` groups sub-signals by resolver so each provider gets one vote; repeated query types from one resolver are not treated as independent consensus. A resolver votes `available` only with NXDOMAIN and no NOERROR/SERVFAIL/error rcode for the apex, and any NOERROR from any resolver blocks availability.
+7. Domains that initially look available are put into `pending_confirmation`.
+8. Confirmation (candidates only): second-level names under registries that only sell third-level names (`THIRD_LEVEL_ONLY_TLDS`, e.g. `.br` → `com.br`) become `indeterminate`. Otherwise the random-subdomain wildcard probe runs, and SOA is re-queried only for providers whose primary SOA answer was not NXDOMAIN; answers already collected are reused, because re-asking the same resolver mostly returns its own negative-cache entry.
+9. `available` requires SOA NXDOMAIN from every provider and no wildcard; exact SOA/NS evidence makes it `registered`; anything else is `indeterminate`.
+10. Opt-in RDAP can then mark `available` rows `registered`/confirmed; transient RDAP failures (error, 429) are not cached and can be retried.
 
 Important limitation: recursive DNS cannot prove registry availability. NXDOMAIN is a strong signal, but registrar/reservation, premium, blocked, reserved, wildcarded, DNSSEC-broken, and registry-policy cases need authoritative RDAP/EPP/WHOIS or registrar checks for high precision.
 
 ## Development Commands
 
 - Install: `npm install`
+- Test: `npm test` (node:test; TypeScript is transpiled by the esbuild hook in `tests/ts-loader.mjs`)
 - Dev server: `npm run dev`
 - Build: `npm run build`
 - Preview Cloudflare target: `npm run preview`

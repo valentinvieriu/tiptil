@@ -4,11 +4,12 @@ import assert from 'node:assert/strict'
 import {
   applyRdapVerification,
   buildRdapDomainUrl,
+  canRequestRdapVerification,
   checkRdapDomain,
   getRdapSupportForRootTlds,
   resetRdapBootstrapCacheForTests,
 } from '../composables/domain/rdap'
-import { buildDomainCheckCacheKey } from '../composables/domain/cache'
+import { createResultCache, normalizeCheckRequest } from '../composables/domain/cache'
 import { DomainAvailabilityStatus, type DomainResult } from '../composables/domain/types'
 
 const bootstrapResponse = (services: Array<[string[], string[]]>) => ({
@@ -195,13 +196,81 @@ test('RDAP verification updates available DNS results conservatively', () => {
   assert.ok(failed.confidenceReasons.some(reason => reason.includes('RDAP verification failed')))
 })
 
-test('domain check cache key is DNS-only and independent from RDAP verification', () => {
-  const off = buildDomainCheckCacheKey('Example', ['.COM'], false)
-  const on = buildDomainCheckCacheKey(' example ', ['.com'], true)
+test('check request normalization trims, lowercases and dedupes TLDs', () => {
+  const { normalizedDomain, sortedTLDs } = normalizeCheckRequest(' Example ', ['.COM', '.io', '.com'])
 
-  assert.equal(off.normalizedDomain, 'example')
-  assert.deepEqual(off.sortedTLDs, ['.com'])
-  assert.equal(off.cacheKey, on.cacheKey)
-  assert.equal(off.cacheKey, 'example:.com')
-  assert.equal(on.cacheKey, 'example:.com')
+  assert.equal(normalizedDomain, 'example')
+  assert.deepEqual(sortedTLDs, ['.com', '.io'])
+})
+
+test('result cache keeps definitive results only and expires them', () => {
+  let now = 0
+  const cache = createResultCache(1000, () => now)
+
+  cache.set(availableResult('open.test'))
+  cache.set({ ...availableResult('unsure.test'), status: DomainAvailabilityStatus.INDETERMINATE })
+
+  assert.equal(cache.get('open.test')?.status, DomainAvailabilityStatus.AVAILABLE)
+  assert.equal(cache.get('unsure.test'), undefined)
+
+  // A domain that turns uncertain (e.g. RDAP failure) is evicted.
+  cache.set({ ...availableResult('open.test'), status: DomainAvailabilityStatus.INDETERMINATE })
+  assert.equal(cache.get('open.test'), undefined)
+
+  cache.set(availableResult('stale.test'))
+  now = 1000
+  assert.equal(cache.get('stale.test'), undefined)
+})
+
+test('transient RDAP failures can be retried, definitive outcomes cannot', () => {
+  const failed = applyRdapVerification(availableResult('retry.test'), {
+    status: 'rate_limited',
+    checkedAt: '2026-04-25T00:00:00.000Z',
+    httpStatus: 429,
+  })
+
+  assert.equal(failed.status, DomainAvailabilityStatus.INDETERMINATE)
+  assert.equal(canRequestRdapVerification(failed), true)
+
+  const retried = applyRdapVerification(failed, {
+    status: 'not_found',
+    checkedAt: '2026-04-25T00:01:00.000Z',
+    httpStatus: 404,
+  })
+
+  assert.equal(retried.status, DomainAvailabilityStatus.AVAILABLE)
+  assert.equal(canRequestRdapVerification(retried), false)
+  assert.equal(canRequestRdapVerification({ ...availableResult(), status: DomainAvailabilityStatus.REGISTERED }), false)
+})
+
+test('RDAP 200 responses are validated before counting as found', async () => {
+  const bootstrap = jsonResponse(200, bootstrapResponse([[['test'], ['https://rdap.example/rdap']]]))
+
+  const wrapped404 = await withMockedFetch(
+    url => url.endsWith('dns.json') ? bootstrap : jsonResponse(200, { errorCode: 404, title: 'Not Found' }),
+    () => checkRdapDomain('open.test')
+  )
+  assert.equal(wrapped404.status, 'not_found')
+
+  const otherName = await withMockedFetch(
+    url => url.endsWith('dns.json') ? bootstrap : jsonResponse(200, { objectClassName: 'domain', ldhName: 'different.test' }),
+    () => checkRdapDomain('asked.test')
+  )
+  assert.equal(otherName.status, 'error')
+
+  const upperCaseName = await withMockedFetch(
+    url => url.endsWith('dns.json') ? bootstrap : jsonResponse(200, { objectClassName: 'domain', ldhName: 'TAKEN.TEST' }),
+    () => checkRdapDomain('taken.test')
+  )
+  assert.equal(upperCaseName.status, 'found')
+})
+
+test('RDAP bootstrap failure is reported as retryable, not unsupported', async () => {
+  const support = await withMockedFetch(
+    () => new TypeError('fetch failed'),
+    () => getRdapSupportForRootTlds(['com'])
+  )
+
+  assert.equal(support.com.supported, false)
+  assert.equal(support.com.retryable, true)
 })

@@ -155,14 +155,10 @@ export async function sendDohMsg(
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener('abort', () => controller.abort());
-    }
-  }
+  // One external signal is shared by every query in a batch, so the listener
+  // must be removed afterwards or they accumulate for the whole run.
+  const abortFromExternal = () => controller.abort();
+  externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
 
   try {
     const question = packet.questions[0];
@@ -178,8 +174,6 @@ export async function sendDohMsg(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (!response.ok) {
       throw new Error(`HTTP Error: ${response.status} ${response.statusText}`);
     }
@@ -190,13 +184,14 @@ export async function sendDohMsg(
     }
     throw new Error(`Unexpected content type: ${contentType}`);
   } catch (error) {
-    clearTimeout(timeoutId);
-
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new Error(`DoH request to ${url} timed out after ${timeout}ms`);
     }
 
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', abortFromExternal);
   }
 }
 

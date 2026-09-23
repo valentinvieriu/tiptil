@@ -7,7 +7,6 @@ import {
   MAX_RETRY_DELAY_MS
 } from '~/config/appConfig'
 import {
-  DNS_STATUS_MESSAGES,
   DNS_RECORD_TYPE_A,
   DNS_RECORD_TYPE_AAAA,
   DNS_RECORD_TYPE_CNAME,
@@ -15,9 +14,8 @@ import {
   DNS_RECORD_TYPE_SOA,
   DNS_RECORD_TYPE_TXT,
   DNS_STATUS_NOERROR,
-  DOMAIN_CHECK_ERRORS_SUGGESTING_DOMAIN_EXISTS
 } from './constants'
-import { ErrorCategory, type DoHJsonResponse } from './types'
+import { ErrorCategory, type ProviderQueryResult } from './types'
 
 // We need to define this type here since it's not exported from DohResolver
 export interface DohProvider {
@@ -62,73 +60,59 @@ const resolveFetchOptions = (signalOrOptions?: AbortSignal | FetchDnsJsonOptions
   }
 }
 
-// Centralized error handler
-export const handleError = (context: string, error: Error, domain?: string): {
-    category: ErrorCategory,
-    message: string,
-    suggestsDomainExists: boolean
-  } => {
-    let category = ErrorCategory.UNKNOWN
-    let message = 'An unknown error occurred'
-    let suggestsDomainExists = false
+const HTTP_STATUS_PATTERN = /(?:status|http error:?)\s*(\d{3})/i
 
-    // Basic Error Classification
+const getHttpStatus = (error: Error): number | null => {
+  const match = error.message.match(HTTP_STATUS_PATTERN)
+  return match ? parseInt(match[1], 10) : null
+}
+
+const toError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error))
+
+// Centralized error classification. Fetch-level failures describe provider
+// health only; none of them is evidence about the domain itself. SERVFAIL and
+// REFUSED arrive as DNS rcodes in a fulfilled response and are interpreted
+// separately.
+export const handleError = (error: Error): { category: ErrorCategory, message: string } => {
     const lowerMessage = error.message.toLowerCase()
-    if (error.name === 'AbortError' || lowerMessage.includes('timeout') || lowerMessage.includes('timed out')) {
-      category = ErrorCategory.TIMEOUT
-      message = 'DNS request timed out'
-      suggestsDomainExists = false
-    } else if (error instanceof TypeError && (error.message.includes('NetworkError') || error.message.includes('fetch'))) {
-      category = ErrorCategory.NETWORK
-      message = 'Network connection issue'
-      suggestsDomainExists = false
-    } else if (lowerMessage.includes('status') || lowerMessage.includes('http error')) { // Likely an HTTP error from fetch
-      category = ErrorCategory.DNS_ERROR
-      const statusMatch = error.message.match(/(?:status|http error:)\s*(\d+)/i)
-      const httpStatus = statusMatch ? parseInt(statusMatch[1], 10) : null
 
-      if (httpStatus && [500, 502, 503, 504].includes(httpStatus)) {
-        message = `DoH provider server error (${httpStatus})`
-        suggestsDomainExists = false
-      } else if (httpStatus) {
-        message = `DoH query failed with HTTP ${httpStatus}`
-        suggestsDomainExists = false
-      } else {
-        message = 'DoH server error (Unknown Status)'
-        suggestsDomainExists = false
-      }
-    } else if (error.message.includes('SERVFAIL') || error.message.includes('Server Failure')) {
-      // SERVFAIL is overwhelmingly transient or DNSSEC-validation related, not
-      // proof of registration. Treat it as uncertainty, not as existence
-      // evidence. The interpretation layer separately tracks SERVFAIL response
-      // statuses to dampen availability scoring.
-      category = ErrorCategory.DNS_ERROR
-      message = 'DNS server failed to process the query (SERVFAIL)'
-      suggestsDomainExists = false
-    } else if (error.message.includes('REFUSED') || error.message.includes('Query Refused')) {
-      // REFUSED means the resolver declined to answer — not evidence of
-      // existence either.
-      category = ErrorCategory.DNS_ERROR
-      message = 'DNS server refused the query (REFUSED)'
-      suggestsDomainExists = false
-    } else {
-       category = ErrorCategory.DNS_ERROR
-       message = `DNS lookup error: ${error.message}`
-       suggestsDomainExists = false
+    if (error.name === 'AbortError' || lowerMessage.includes('timeout') || lowerMessage.includes('timed out')) {
+      return { category: ErrorCategory.TIMEOUT, message: 'DNS request timed out' }
     }
 
-    return { category, message, suggestsDomainExists }
+    if (error instanceof TypeError && (error.message.includes('NetworkError') || error.message.includes('fetch'))) {
+      return { category: ErrorCategory.NETWORK, message: 'Network connection issue' }
+    }
+
+    const httpStatus = getHttpStatus(error)
+    if (httpStatus !== null) {
+      return {
+        category: ErrorCategory.DNS_ERROR,
+        message: httpStatus >= 500 ? `DoH provider server error (${httpStatus})` : `DoH query failed with HTTP ${httpStatus}`,
+      }
+    }
+
+    return { category: ErrorCategory.DNS_ERROR, message: `DNS lookup error: ${error.message}` }
   }
+
+const RECORD_TYPE_LABELS: Record<number, string> = {
+  [DNS_RECORD_TYPE_A]: 'A',
+  [DNS_RECORD_TYPE_AAAA]: 'AAAA',
+  [DNS_RECORD_TYPE_CNAME]: 'CNAME',
+  [DNS_RECORD_TYPE_NS]: 'NS',
+  [DNS_RECORD_TYPE_SOA]: 'SOA',
+  [DNS_RECORD_TYPE_TXT]: 'TXT',
+}
+
+export const recordTypeLabel = (recordType: number): string => RECORD_TYPE_LABELS[recordType] ?? String(recordType)
 
 // DNS Fetching Logic
 export const fetchDnsJson = async (
   provider: DohProvider,
-  domain: string, 
+  domain: string,
   recordType: number,
   signalOrOptions?: AbortSignal | FetchDnsJsonOptions
-): Promise<DoHJsonResponse> => {
-    let attempts = 0;
-    let lastError: Error | null = null;
+): Promise<DnsResponse> => {
     const {
       signal,
       timeoutMs,
@@ -136,109 +120,91 @@ export const fetchDnsJson = async (
       initialRetryDelayMs,
       maxRetryDelayMs,
     } = resolveFetchOptions(signalOrOptions);
-    
-    // Convert record type to string for logging
-    let recordTypeStr: string;
-    switch (recordType) {
-      case DNS_RECORD_TYPE_NS: recordTypeStr = 'NS'; break;
-      case DNS_RECORD_TYPE_SOA: recordTypeStr = 'SOA'; break;
-      case DNS_RECORD_TYPE_TXT: recordTypeStr = 'TXT'; break;
-      case DNS_RECORD_TYPE_A: recordTypeStr = 'A'; break;
-      default: recordTypeStr = recordType.toString();
-    }
+    const resolver = new DohResolver(provider.baseUrl);
+    let lastError: Error = new Error('Unknown error during DNS fetch');
 
-    while (attempts <= maxRetries) {
+    for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
       try {
-        const resolver = new DohResolver(provider.baseUrl);
-
-        // Pass signal to the resolver
-        const data = await resolver.query(
-          domain,
-          recordType,
-          'GET',
-          provider.headers,
-          timeoutMs,
-          signal
-        ) as DoHJsonResponse;
-
-        if (DOMAIN_CHECK_ERRORS_SUGGESTING_DOMAIN_EXISTS.includes(data.Status)) {
-          const errorMessage = DNS_STATUS_MESSAGES[data.Status] || `Unknown error code ${data.Status}`
-          console.warn(`[DNS] Domain check for ${domain} (record type ${recordType}) received error code ${data.Status}: ${errorMessage}`)
-        }
-
-        return data;
+        return await resolver.query(domain, recordType, 'GET', provider.headers, timeoutMs, signal);
       } catch (rawError) {
-        const error = rawError instanceof Error ? rawError : new Error(String(rawError));
-        lastError = error;
-        attempts++;
+        lastError = toError(rawError);
 
         // Handle explicit abort signal - Non-retryable
         if (signal?.aborted) {
           throw new Error('Operation cancelled by user');
         }
 
-        // Use refined error handling to categorize the error
-        const { category, message, suggestsDomainExists } = handleError(
-          `DNS Query (${provider.name})`,
-          error,
-          domain
-        );
-
-        // Extract HTTP status (if any) without depending on the literal substring "status"
-        const httpStatusMatch = error.message.match(/(?:status|http error:?)\s*(\d{3})/i);
-        const httpStatus = httpStatusMatch ? parseInt(httpStatusMatch[1], 10) : null;
+        const { category, message } = handleError(lastError);
+        const httpStatus = getHttpStatus(lastError);
         const isTransientHttp = httpStatus !== null && (httpStatus === 429 || (httpStatus >= 500 && httpStatus <= 504));
 
-        // Determine if error is retryable. Notably we do NOT retry on SERVFAIL/REFUSED
-        // rcodes — those usually indicate authoritative-side issues that won't change
-        // within a few hundred ms.
+        // SERVFAIL/REFUSED are rcodes in a successful response, so they never
+        // reach this retry path.
         const isRetryable = (
           category === ErrorCategory.TIMEOUT ||
           category === ErrorCategory.NETWORK ||
-          (category === ErrorCategory.DNS_ERROR && isTransientHttp)
-        ) && attempts <= maxRetries;
+          isTransientHttp
+        ) && attempt <= maxRetries;
 
-        if (isRetryable) {
-          // Implement exponential backoff with jitter
-          const baseDelay = Math.min(
-            initialRetryDelayMs * Math.pow(2, attempts - 1), 
-            maxRetryDelayMs
-          );
-          const jitter = baseDelay * 0.2 * (Math.random() - 0.5); // +/- 10% jitter
-          const waitTime = Math.max(0, baseDelay + jitter);
-
+        if (!isRetryable) {
           console.warn(
-            `[DNS] Retrying query for ${domain} (${recordTypeStr}) with ${provider.name} ` +
-            `(Attempt ${attempts}/${maxRetries}) after ${category} error. ` +
-            `Waiting ${waitTime.toFixed(0)}ms. Error: ${message}`
+            `[DNS] Non-retryable error for ${domain} (${recordTypeLabel(recordType)}) with ${provider.name} ` +
+            `after ${attempt} attempt(s): ${message}`
           );
-          
-          await new Promise(resolve => setTimeout(resolve, waitTime));
-          continue; // Retry the loop
-        } else {
-          console.warn(
-            `[DNS] Non-retryable error for ${domain} (${recordTypeStr}) with ${provider.name} ` +
-            `after ${attempts} attempt(s): ${message}`
-          );
-          break; // Exit retry loop
+          break;
         }
+
+        // Exponential backoff with +/- 10% jitter
+        const baseDelay = Math.min(initialRetryDelayMs * Math.pow(2, attempt - 1), maxRetryDelayMs);
+        const waitTime = Math.max(0, baseDelay + baseDelay * 0.2 * (Math.random() - 0.5));
+
+        console.warn(
+          `[DNS] Retrying query for ${domain} (${recordTypeLabel(recordType)}) with ${provider.name} ` +
+          `(Attempt ${attempt}/${maxRetries}) after ${category} error. ` +
+          `Waiting ${waitTime.toFixed(0)}ms. Error: ${message}`
+        );
+
+        await new Promise(resolve => setTimeout(resolve, waitTime));
       }
     }
 
-    if (lastError) {
-      throw lastError;
-    } else {
-      throw new Error('Unknown error during DNS fetch');
+    throw lastError;
+}
+
+/**
+ * Runs one query and folds fetch failures into a 'rejected' result, so callers
+ * can Promise.all a batch without losing sibling answers.
+ */
+export const queryProvider = async (
+  provider: DohProvider,
+  domain: string,
+  queryType: number,
+  options?: FetchDnsJsonOptions
+): Promise<ProviderQueryResult> => {
+  try {
+    const value = await fetchDnsJson(provider, domain, queryType, options)
+    return { status: 'fulfilled', value, provider: provider.name, queryType }
+  } catch (rawError) {
+    const reason = toError(rawError)
+    const { category, message } = handleError(reason)
+    return {
+      status: 'rejected',
+      reason,
+      provider: provider.name,
+      queryType,
+      errorCategory: category,
+      errorMessage: message,
     }
+  }
 }
 
 // Check Wildcard DNS
 //
-// Probes a random subdomain for A AND AAAA records. A wildcard zone serving
-// only AAAA or only CNAME would otherwise slip past an A-only probe and a
-// wildcard-but-unregistered-looking name could incorrectly read as available.
-// We use two distinct random labels and require both A and AAAA queries on
-// each to see the wildcard before we trust the negative answer.
+// Probes two random subdomains (one A, one AAAA) and flags a wildcard if
+// either resolves. Under RFC 8020 an NXDOMAIN apex has no descendants, so for
+// an availability candidate this only fires when something synthesizes
+// answers (a TLD wildcard, or a resolver rewriting NXDOMAIN). It is a cheap
+// guard, which is why the checker only runs it for availability candidates.
 const RESOLVING_RECORD_TYPES = [DNS_RECORD_TYPE_A, DNS_RECORD_TYPE_AAAA, DNS_RECORD_TYPE_CNAME]
 
 const generateRandomLabel = (): string =>
@@ -296,7 +262,7 @@ export const checkWildcardDNS = async (
     const firstRejection = rejected[0]?.reason instanceof Error
       ? rejected[0].reason
       : new Error(String(rejected[0]?.reason ?? 'Unknown wildcard probe error'))
-    const { message } = handleError(`Wildcard Check (${providerName})`, firstRejection, domain)
+    const { message } = handleError(firstRejection)
     console.warn(`[Domain Check Logic] Wildcard check failed for ${domain} via ${providerName}: ${message}. Proceeding as non-wildcard.`)
     throw firstRejection
 }

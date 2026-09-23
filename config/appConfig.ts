@@ -2,7 +2,6 @@
 export interface ProviderConfig {
   name: string;
   baseUrl: string;
-  formatUrl: (baseUrl: string, domain: string, type: number) => string;
   headers: Record<string, string>;
 }
 
@@ -10,38 +9,25 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
   'cloudflare': {
     name: 'Cloudflare',
     baseUrl: 'https://cloudflare-dns.com/dns-query',
-    formatUrl: (baseUrl, domain, type) =>
-      `${baseUrl}?name=${encodeURIComponent(domain)}&type=${type}`,
     headers: { 'Accept': 'application/dns-json' }
   },
+  // Quad9 answers NXDOMAIN for names on its threat-blocking lists, so an
+  // NXDOMAIN from it is not pure registry evidence. Keep it out of the active
+  // set unless the interpretation layer learns to discount that.
   'quad9': {
     name: 'Quad9',
     baseUrl: 'https://dns.quad9.net/dns-query',
-    formatUrl: (baseUrl, domain, type) =>
-      `${baseUrl}?name=${encodeURIComponent(domain)}&type=${type}`,
     headers: { 'Accept': 'application/dns-json' }
   },
   'google': {
     name: 'Google',
     baseUrl: 'https://dns.google/resolve',
-    formatUrl: (baseUrl, domain, type) =>
-      `${baseUrl}?name=${encodeURIComponent(domain)}&type=${type}`,
     headers: { 'Accept': 'application/dns-json' }
   }
 };
 
 export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const;
-export const FALLBACK_DOH_PROVIDER_KEYS = ['quad9'] as const;
-
-// Provider URLs for easy access
-export const DOH_PROVIDER_URLS = Object.values(PROVIDERS).map(p => p.baseUrl);
-
-// Primary providers to use for domain checks
-export const PRIMARY_PROVIDER_URLS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].baseUrl);
-export const FALLBACK_PROVIDER_URLS = FALLBACK_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].baseUrl);
-
 export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key]);
-export const FALLBACK_DOH_PROVIDERS = FALLBACK_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key]);
 
 // Timeout and retry settings
 export const TIMEOUT_MS = 5000; // 5 seconds timeout
@@ -59,7 +45,15 @@ export const KNOWN_WILDCARD_TLDS = new Set([
   '.to', '.cc', '.ws', '.pw', // Several others known to use wildcards
 ]);
 
-// Helper to get config based on URL
-export const getProviderConfigFromUrl = (url: string): ProviderConfig | undefined => {
-  return Object.values(PROVIDERS).find(p => url.startsWith(p.baseUrl));
-}; 
+// ccTLD registries that sell (almost) only third-level names such as com.br
+// or co.za. A second-level label directly under them is NXDOMAIN in DNS and
+// usually 404 in RDAP, yet it cannot be registered, so NXDOMAIN there must not
+// be read as availability. Evidence (2026-09-23): at most 2 of 10 mega-brand
+// labels (google, facebook, amazon, ...) are delegated directly under each of
+// these, versus 7-10 for open ccTLDs.
+// Maps each such TLD to the zone where names are actually sold.
+export const THIRD_LEVEL_ONLY_TLDS: Record<string, string> = {
+  bd: 'com.bd', br: 'com.br', bw: 'co.bw', eg: 'com.eg', gh: 'com.gh',
+  il: 'co.il', kh: 'com.kh', lb: 'com.lb', mm: 'com.mm', mz: 'co.mz',
+  np: 'com.np', ye: 'com.ye', za: 'co.za', zm: 'co.zm', zw: 'co.zw',
+};

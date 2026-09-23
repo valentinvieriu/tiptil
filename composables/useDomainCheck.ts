@@ -8,13 +8,14 @@ import {
   generateLink,
   checkRdapDomain,
   applyRdapVerification,
+  canRequestRdapVerification,
+  isTransientRdapFailure,
   type RdapVerification
 } from './domain'
-import { buildDomainCheckCacheKey } from './domain/cache'
+import { createResultCache, normalizeCheckRequest } from './domain/cache'
 
 // --- Re-export Enums and Types ---
 export { DomainAvailabilityStatus, ErrorCategory, CheckStage };
-export { buildDomainCheckCacheKey };
 
 // --- UI Messages ---
 // "Likely Available" rather than "Available": this app uses recursive
@@ -33,9 +34,7 @@ export const stageMessages = {
   [CheckStage.PREPARING]: 'Preparing domain list...',
   [CheckStage.WILDCARD_CHECK]: 'Checking for wildcard DNS configuration...',
   [CheckStage.PRIMARY_QUERY]: 'Performing primary domain checks...',
-  [CheckStage.FALLBACK_QUERY]: 'Performing fallback/validation checks...',
   [CheckStage.CONFIRMATION_QUERY]: 'Confirming availability status...',
-  [CheckStage.RDAP_QUERY]: 'Verifying registry data...',
   [CheckStage.ANALYZING]: 'Analyzing results...',
   [CheckStage.FINALIZING]: 'Finalizing and sorting results...',
   [CheckStage.COMPLETE]: 'Check complete!',
@@ -44,11 +43,6 @@ export const stageMessages = {
 }
 
 // --- Vue Composable Specifics ---
-interface CacheEntry {
-  results: DomainResult[]
-  timestamp: number
-}
-
 interface RdapCacheEntry {
   verification: RdapVerification
   timestamp: number
@@ -73,11 +67,11 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
     totalDomains: 0
   })
   const isChecking = ref(false)
-  const cache = ref<Record<string, CacheEntry>>({})
-  const rdapCache = ref<Record<string, RdapCacheEntry>>({})
+  // Plain (non-reactive) caches: nothing renders them directly.
+  const resultCache = createResultCache(CACHE_TTL_MS)
+  const rdapCache = new Map<string, RdapCacheEntry>()
   let worker: Worker | null = null
   let abortController: AbortController | null = null
-  let currentCacheKey: string | null = null
 
   // Always default concurrency, removed useWorkers
   const { concurrency = 5 } = options
@@ -98,12 +92,6 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
 
   const cancelCheck = () => {
     if (!isChecking.value) return
-
-    // Remove the cached entry for the current domain check if it exists
-    if (currentCacheKey && cache.value[currentCacheKey]) {
-      delete cache.value[currentCacheKey]
-      currentCacheKey = null
-    }
 
     // Abort all ongoing operations
     if (abortController) {
@@ -137,30 +125,33 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
       cancelCheck()
     }
 
-    // Normalize input so 'Foo  ' and 'foo' share a cache entry and produce the
-    // same FQDNs in the worker. IDN/punycode is intentionally not handled here
-    // — the form regex blocks non-ASCII labels today, and a punycode conversion
-    // step belongs alongside a relaxed form validation.
-    const { cacheKey, normalizedDomain, sortedTLDs } = buildDomainCheckCacheKey(
-      domainName,
-      selectedTLDs
-    )
-    currentCacheKey = cacheKey
-    const cachedEntry = cache.value[cacheKey]
+    const { normalizedDomain, sortedTLDs } = normalizeCheckRequest(domainName, selectedTLDs)
+    const cachedResults: DomainResult[] = []
+    const tldsToCheck = sortedTLDs.filter(tld => {
+      const cached = resultCache.get(`${normalizedDomain}${tld}`)
+      if (cached) cachedResults.push(cached)
+      return !cached
+    })
 
-    if (cachedEntry && Date.now() - cachedEntry.timestamp < CACHE_TTL_MS) {
-      results.splice(0, results.length, ...cachedEntry.results)
-      console.info(`[Domain Check] Cache hit for ${normalizedDomain} with TLDs: ${sortedTLDs.join(',')}`)
+    results.splice(0, results.length, ...cachedResults)
+    console.info(`[Domain Check] ${cachedResults.length}/${sortedTLDs.length} results for ${normalizedDomain} served from cache`)
+
+    if (tldsToCheck.length === 0) {
+      progress.value = {
+        percentage: 100,
+        stage: CheckStage.COMPLETE,
+        domainsProcessed: sortedTLDs.length,
+        totalDomains: sortedTLDs.length,
+        detailedMessage: 'All results served from cache'
+      }
       return groupedResults.value
     }
-    console.info(`[Domain Check] Cache miss or expired for ${normalizedDomain} with TLDs: ${sortedTLDs.join(',')}`)
 
-    results.splice(0, results.length)
     progress.value = {
       percentage: 0,
       stage: CheckStage.PREPARING,
       domainsProcessed: 0,
-      totalDomains: sortedTLDs.length
+      totalDomains: tldsToCheck.length
     }
     isChecking.value = true
 
@@ -206,7 +197,6 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
           if (isChecking.value) { // Only reject if still in 'checking' state
              cleanupWorker();
              abortController = null;
-             currentCacheKey = null; // Clear cache key on abort
              isChecking.value = false; // Ensure state is updated
              progress.value = { // Update progress on abort
                 ...progress.value,
@@ -249,46 +239,24 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
                   isChecking.value = false;
                   cleanupWorker();
                   abortController = null;
-
-                  if (currentCacheKey) {
-                     // Only cache a run where every result was definitive. Caching
-                     // a run that contains INDETERMINATE or ERROR rows would pin
-                     // transient failures for the full TTL and stop the user from
-                     // recovering by re-checking the same domain. A partial cache
-                     // would also misrepresent the run on cache hit.
-                     const allDefinitive = results.every(result =>
-                        result.status !== DomainAvailabilityStatus.INDETERMINATE &&
-                        result.status !== DomainAvailabilityStatus.ERROR
-                     );
-
-                     if (allDefinitive && results.length > 0) {
-                        cache.value[currentCacheKey] = {
-                           results: JSON.parse(JSON.stringify(results)),
-                           timestamp: Date.now()
-                        };
-                     }
-                     currentCacheKey = null;
-                  }
-
                   resolve(groupedResults.value);
                 }
                 else if (data.progressState.stage === CheckStage.CANCELLED) {
                     isChecking.value = false;
                     cleanupWorker();
                     abortController = null;
-                    currentCacheKey = null;
                 }
                 else if (data.progressState.stage === CheckStage.ERROR) {
                     isChecking.value = false;
                     cleanupWorker();
                     abortController = null;
-                    currentCacheKey = null;
                     reject(new Error(data.progressState.detailedMessage || 'Worker reported an error state'));
                 }
               }
               break;
             case 'single_result':
               if (data.result) {
+                resultCache.set(data.result);
                 const existingIndex = results.findIndex(r => r.domain === data.result!.domain);
                 if (existingIndex > -1) {
                   results[existingIndex] = data.result;
@@ -326,7 +294,6 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
                 isChecking.value = false;
                 cleanupWorker();
                 abortController = null;
-                currentCacheKey = null;
                 reject(new Error(data.message || 'Unknown worker error'));
               }
               break;
@@ -343,7 +310,7 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
 
         worker.postMessage({
           domainName: normalizedDomain,
-          tlds: sortedTLDs,
+          tlds: tldsToCheck,
           concurrencyLimit: concurrency
         })
       })
@@ -365,8 +332,7 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
       isChecking.value = false
       cleanupWorker()
       abortController = null
-      currentCacheKey = null
-      
+
       // Only throw non-cancellation errors
       if (!(error instanceof Error && (error.name === 'AbortError' || signal?.aborted))) {
         throw error
@@ -378,41 +344,33 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
 
   const verifyDomainWithRdap = async (domain: string): Promise<DomainResult | null> => {
     const normalizedDomain = domain.trim().toLowerCase()
-    const existingIndex = results.findIndex(result => result.domain.toLowerCase() === normalizedDomain)
+    const findIndex = () => results.findIndex(result => result.domain.toLowerCase() === normalizedDomain)
+    const existingIndex = findIndex()
 
     if (existingIndex === -1) return null
 
     const existingResult = results[existingIndex]
+    if (!canRequestRdapVerification(existingResult)) return existingResult
 
-    if (
-      existingResult.status !== DomainAvailabilityStatus.AVAILABLE ||
-      existingResult.rdapVerification
-    ) {
-      return existingResult
-    }
-
-    const cachedEntry = rdapCache.value[normalizedDomain]
-    let verification = cachedEntry &&
-      Date.now() - cachedEntry.timestamp < RDAP_CACHE_TTL_MS
-        ? cachedEntry.verification
-        : null
+    const cachedEntry = rdapCache.get(normalizedDomain)
+    let verification = cachedEntry && Date.now() - cachedEntry.timestamp < RDAP_CACHE_TTL_MS
+      ? cachedEntry.verification
+      : null
 
     if (!verification) {
       verification = await checkRdapDomain(existingResult.domain)
-      rdapCache.value = {
-        ...rdapCache.value,
-        [normalizedDomain]: {
-          verification,
-          timestamp: Date.now()
-        }
+      // Transient failures are not cached so a retry really asks the registry.
+      if (!isTransientRdapFailure(verification)) {
+        rdapCache.set(normalizedDomain, { verification, timestamp: Date.now() })
       }
     }
 
-    const latestIndex = results.findIndex(result => result.domain.toLowerCase() === normalizedDomain)
+    const latestIndex = findIndex()
     if (latestIndex === -1) return null
 
     const updatedResult = applyRdapVerification(results[latestIndex], verification)
     results[latestIndex] = updatedResult
+    resultCache.set(updatedResult)
 
     return updatedResult
   }

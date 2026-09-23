@@ -1,4 +1,5 @@
-import { access } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
+import { transform } from 'esbuild'
 import { dirname, extname, resolve as resolvePath } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -48,4 +49,23 @@ export async function resolve(specifier, context, nextResolve) {
   }
 
   return nextResolve(specifier, context)
+}
+
+// Transpile TypeScript with esbuild instead of relying on Node's
+// --experimental-transform-types flag, which newer Node releases removed.
+// esbuild is always present through Nuxt/Vite.
+export async function load(url, context, nextLoad) {
+  if (!url.startsWith('file:') || extname(fileURLToPath(url)) !== '.ts') {
+    return nextLoad(url, context)
+  }
+
+  const source = await readFile(fileURLToPath(url), 'utf8')
+  const { code } = await transform(source, {
+    loader: 'ts',
+    format: 'esm',
+    sourcefile: fileURLToPath(url),
+    sourcemap: 'inline',
+  })
+
+  return { format: 'module', source: code, shortCircuit: true }
 }
