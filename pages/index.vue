@@ -7,7 +7,7 @@
       <p class="masthead-title tt-display">Domain checker</p>
       <p class="masthead-tag tt-caps">Free, with no account<br />and no tracking.</p>
       <nav class="topnav" aria-label="Page">
-        <a href="#how-it-works" class="topnav-link">How it works</a>
+        <a href="#how-it-works" class="topnav-link" @click.prevent="jumpTo('how-it-works')">How it works</a>
         <button
           type="button"
           class="topnav-link theme-toggle"
@@ -17,7 +17,7 @@
           <span class="theme-glyph" aria-hidden="true"></span>
           {{ isNight ? 'Light theme' : 'Dark theme' }}
         </button>
-        <a href="#saved" class="topnav-link">
+        <a href="#saved" class="topnav-link" @click.prevent="jumpTo('saved')">
           Saved<span v-if="saved.length" class="topnav-count">{{ saved.length }}</span>
         </a>
       </nav>
@@ -50,29 +50,35 @@
             <span class="tt-display">Endings</span>
             <span class="catalog-for">for <span class="mono catalog-label">{{ shownLabel }}</span></span>
           </h2>
-          <p class="summary" aria-live="polite">
-            <template v-if="!requested">
-              {{ previewEntries.length }} {{ previewEntries.length === 1 ? 'ending' : 'endings' }} selected
-            </template>
-            <template v-else-if="isChecking">Checking…</template>
-            <template v-else>
-              <span class="sum free"><b>{{ counts.free }}</b> free</span>
-              <span v-if="counts.unclear" class="sum"><b>{{ counts.unclear }}</b> unsure</span>
-              <span v-if="counts.premium" class="sum"><b>{{ counts.premium }}</b> premium</span>
-              <span class="sum taken"><b>{{ counts.taken }}</b> taken</span>
-            </template>
+          <p v-if="!requested" class="summary">
+            {{ previewEntries.length }} {{ previewEntries.length === 1 ? 'ending' : 'endings' }} selected
           </p>
         </header>
 
-        <!-- Below desktop width the progress map scrolls away, so a strip of
-             footsteps stays pinned while a check runs. The map carries the
-             progressbar semantics; this is a visual echo. -->
-        <div v-if="requested && isChecking" class="progress-strip" aria-hidden="true">
-          <span class="strip-steps">
-            <i v-for="step in stripSteps" :key="step.index" :class="{ on: step.on, latest: step.latest }"></i>
-          </span>
-          Checking {{ progressDone }} of {{ progressTotal }}
+        <!-- Pinned at every width once a search exists. During a check it counts
+             up; afterwards the tally buttons jump to each group. They are buttons,
+             not #links, because the URL fragment holds the search. -->
+        <div v-if="requested" class="progress-strip">
+          <template v-if="isChecking">
+            <span class="strip-steps" aria-hidden="true">
+              <i v-for="step in stripSteps" :key="step.index" :class="{ on: step.on, latest: step.latest }"></i>
+            </span>
+            <span class="strip-text">
+              Checking {{ progressDone }} of {{ progressTotal }}<template v-if="counts.free"> · {{ counts.free }} free so far</template>
+            </span>
+          </template>
+          <template v-else>
+            <span v-if="filtersActive" class="strip-filtered">filtered</span>
+            <template v-for="item in tally" :key="item.key">
+              <button v-if="item.count > 0" type="button" class="tally" :class="item.key" @click="jumpTo(`group-${item.key}`)">
+                <b>{{ item.count }}</b> {{ item.label }}
+              </button>
+              <span v-else class="tally idle" :class="item.key"><b>{{ item.count }}</b> {{ item.label }}</span>
+            </template>
+            <button v-if="filtersActive" type="button" class="tt-link strip-clear" @click="clearResultFilters">clear filter</button>
+          </template>
         </div>
+        <p class="visually-hidden" role="status">{{ finalAnnouncement }}</p>
 
         <template v-if="requested">
           <div v-if="checkError" class="notice danger" role="alert">
@@ -605,6 +611,37 @@ const stripSteps = computed(() => {
   }))
 })
 const skippedCount = computed(() => boardEntries.value.filter(entry => entry.tone === 'skipped').length)
+
+// The pinned tally: filtered counts while a result filter is active.
+const tally = computed(() => {
+  const source = filtersActive.value
+    ? { free: lists.value.free.length, unclear: lists.value.unclear.length, premium: lists.value.premium.length, taken: lists.value.taken.length }
+    : counts.value
+  return [
+    { key: 'free', label: 'free', count: source.free },
+    { key: 'unclear', label: 'unsure', count: source.unclear },
+    { key: 'premium', label: 'premium', count: source.premium },
+    { key: 'taken', label: 'taken', count: source.taken },
+  ].filter(item => item.key === 'free' || item.count > 0)
+})
+
+// Said once when the check ends; the running count is not live.
+const finalAnnouncement = computed(() => {
+  if (!requested.value || isChecking.value) return ''
+  const parts = tally.value.map(item => `${item.count} ${item.label}`)
+  return `Check finished: ${parts.join(', ')}.`
+})
+
+// Scroll to a heading or panel and focus it. Plain buttons and prevented link
+// clicks keep the #name=... fragment in the address bar.
+const jumpTo = async (id: string) => {
+  await nextTick()
+  const element = document.getElementById(id)
+  if (!element) return
+  if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1')
+  element.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  element.focus({ preventScroll: true })
+}
 
 // The worker's provider-health flag stays down for the rest of a run after a
 // single failure, so one slow name would label a resolver as down. Warn only
@@ -1196,11 +1233,81 @@ onUnmounted(() => {
 }
 
 .progress-strip {
-  display: none;
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+  min-height: 24px;
+  margin: -8px 0 18px;
+  padding: 10px 0;
+  border-bottom: 1.5px solid var(--tt-ink);
+  color: var(--tt-ink-2);
+  background-color: var(--tt-paper);
+  background-image: var(--tt-grain);
+  font-family: var(--tt-display);
+  font-size: 0.86rem;
+  font-stretch: 75%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.strip-text {
+  color: var(--tt-ink);
+}
+
+.strip-filtered {
+  color: var(--tt-ink-2);
+}
+
+.tally {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+button.tally {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--tt-hair);
+  text-underline-offset: 4px;
+}
+
+button.tally:hover {
+  text-decoration-color: currentColor;
+}
+
+.tally b {
+  color: var(--tt-ink);
+  font-size: 1.05rem;
+  font-weight: 850;
+}
+
+.tally.free,
+.tally.free b {
+  color: var(--tt-biro);
+}
+
+.strip-clear {
+  margin-left: auto;
+  text-transform: none;
+}
+
+/* A jumped-to heading must not hide under the pinned strip. */
+.results h3[id^="group-"] {
+  scroll-margin-top: 72px;
 }
 
 .strip-steps {
-  display: flex;
+  display: none;
   gap: 4px;
   align-items: center;
 }
@@ -1738,26 +1845,8 @@ details.notice ul {
     padding-top: 22px;
   }
 
-  .progress-strip {
-    position: sticky;
-    top: env(safe-area-inset-top, 0px);
-    z-index: 2;
+  .strip-steps {
     display: flex;
-    gap: 14px;
-    align-items: center;
-    margin: -8px 0 18px;
-    padding: 10px 0;
-    border-bottom: 1.5px solid var(--tt-ink);
-    color: var(--tt-ink);
-    background-color: var(--tt-paper);
-    background-image: var(--tt-grain);
-    font-family: var(--tt-display);
-    font-size: 0.8rem;
-    font-stretch: 75%;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
   }
 
   .masthead-tag {
@@ -1774,8 +1863,8 @@ details.notice ul {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "index"
-      "progress"
       "catalog"
+      "progress"
       "saved"
       "side";
     grid-template-rows: none;
