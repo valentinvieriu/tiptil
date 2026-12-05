@@ -4,6 +4,7 @@ import {
   type RdapVerification,
 } from './types'
 import { generateLink } from './utils'
+import { RDAP_BROWSER_BLOCKED_TLDS } from '~/config/appConfig'
 
 const IANA_RDAP_DNS_BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json'
 
@@ -64,6 +65,9 @@ const fetchBootstrap = async (signal?: AbortSignal): Promise<RdapBootstrap> => {
   return bootstrapPromise
 }
 
+const browserBlockedMessage = (rootTld: string) =>
+  `The .${rootTld} registry does not allow lookups from a browser.`
+
 export const resolveRdapBaseUrl = (bootstrap: RdapBootstrap, rootTld: string): string | null => {
   const normalizedTld = rootTld.toLowerCase().replace(/^\.+/, '')
 
@@ -99,6 +103,10 @@ export const getRdapSupportForRootTlds = async (
     const bootstrap = await fetchBootstrap(options.signal)
 
     return Object.fromEntries(normalizedRootTlds.map(rootTld => {
+      if (RDAP_BROWSER_BLOCKED_TLDS.has(rootTld)) {
+        return [rootTld, { rootTld, supported: false, errorMessage: browserBlockedMessage(rootTld) }]
+      }
+
       const baseUrl = resolveRdapBaseUrl(bootstrap, rootTld)
 
       return [
@@ -138,6 +146,14 @@ export const checkRdapDomain = async (
       status: 'unsupported',
       checkedAt,
       errorMessage: 'Domain does not contain a registrable TLD.',
+    }
+  }
+
+  if (RDAP_BROWSER_BLOCKED_TLDS.has(rootTld)) {
+    return {
+      status: 'unsupported',
+      checkedAt,
+      errorMessage: browserBlockedMessage(rootTld),
     }
   }
 

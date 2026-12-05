@@ -30,6 +30,9 @@
           Type a name, and tiptil checks it with each ending that you choose, such as .com or .io.
           The checks run in your browser, so registrars (the companies that sell domains) do not see your search.
         </p>
+        <p v-if="linkIgnored.length" class="notice link-notice" role="status">
+          This link asked for {{ joinNames(linkIgnored) }}. tiptil does not check {{ linkIgnored.length === 1 ? 'it' : 'them' }}, so {{ linkIgnored.length === 1 ? 'it was' : 'they were' }} left out.
+        </p>
         <DomainForm
           ref="formRef"
           :checking="isChecking"
@@ -41,7 +44,7 @@
         />
       </section>
 
-      <section class="catalog-col" aria-labelledby="catalog-title">
+      <section class="catalog-col" aria-labelledby="catalog-title" :data-check="checkState">
         <header class="catalog-head">
           <h2 id="catalog-title" class="catalog-title">
             <span class="tt-display">Endings</span>
@@ -407,6 +410,7 @@ import {
   type TldGroupKey,
 } from '~/utils/resultPresentation'
 import type DomainForm from '~/components/DomainForm.vue'
+import { URL_PARAM_KEYS, buildUrlHash, isStateHash, parseUrlRequest, readUrlParams, type UrlRequest } from '~/utils/urlState'
 
 const { checkDomains, verifyDomainWithRdap, groupedResults, progress, isChecking, cancelCheck } = useDomainCheck()
 const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } = useShortlist()
@@ -541,6 +545,19 @@ watch(resultRootTldKey, async (rootTldKey) => {
 })
 
 const totalResults = computed(() => allResults.value.length)
+
+// Machine-readable state for agents reading the page. Documented in
+// public/llms.txt; keep the two in step.
+const checkState = computed(() => {
+  if (linkInvalid.value) return 'invalid'
+  if (!requested.value) return 'idle'
+  if (isChecking.value) return 'checking'
+  if (checkError.value) return 'error'
+  if (pendingRdapIntent.value) return 'awaiting-consent'
+  if (pendingLinkVerify.value || rdapPendingDomains.value.size > 0) return 'verifying'
+  if (wasCancelled.value && skippedCount.value > 0) return 'cancelled'
+  return 'done'
+})
 
 // One tile per requested ending, in curated order, so the board doesn't
 // reshuffle as answers stream in.
@@ -880,6 +897,8 @@ const runCheck = async (label: string, tlds: string[]) => {
 }
 
 const handleSubmit = async (data: { domain: string, tlds: string[] }) => {
+  linkInvalid.value = false
+  if (!applyingLink) linkIgnored.value = []
   const label = data.domain.trim().toLowerCase()
   requested.value = { label, tlds: data.tlds.map(tld => tld.toLowerCase()) }
   addRecent(label)
@@ -897,6 +916,127 @@ const rerunRequested = async () => {
 const handleCancel = () => {
   cancelCheck()
 }
+
+// --- Links ---------------------------------------------------------------
+// A search can be opened from a link such as #name=lumen&groups=popular, and
+// the address bar follows the search, so any search can be shared or built by
+// an agent. Format and parameters: utils/urlState.ts and public/llms.txt.
+
+const linkIgnored = ref<string[]>([])
+// The last link asked for a check that could not start: the name failed
+// validation, or none of its endings is one tiptil checks.
+const linkInvalid = ref(false)
+// Ask the registries about free names once the linked check ends. The usual
+// consent step still applies before any registry is contacted.
+const pendingLinkVerify = ref(false)
+let applyingLink = false
+let linkReady = false
+let lastWrittenHash = ''
+let hashWriteTimer: ReturnType<typeof setTimeout> | undefined
+
+const applyLinkRequest = async (request: UrlRequest) => {
+  linkIgnored.value = request.ignored
+  pendingLinkVerify.value = false
+
+  if (isChecking.value) {
+    cancelCheck()
+    // The form reads `checking` from a prop, which updates on the next render.
+    await nextTick()
+  }
+
+  applyingLink = true
+  let started = false
+  try {
+    started = formRef.value?.load({ name: request.name, tlds: request.tlds, submit: request.run }) ?? false
+  } finally {
+    applyingLink = false
+  }
+  if (!started) {
+    linkInvalid.value = Boolean(request.name) && request.run
+    return
+  }
+
+  // Submitting clears the result filters, so the link's view is set after.
+  if (request.search) resultSearch.value = request.search
+  if (request.filter) tldFilter.value = request.filter
+  if (request.taken !== undefined) showTaken.value = request.taken
+  pendingLinkVerify.value = request.verify
+}
+
+watch([pendingLinkVerify, isChecking, rdapSupportLoading], async ([pending, checking, loading]) => {
+  if (!pending || checking || loading) return
+  // Results that just arrived may still start a registry-support lookup.
+  await nextTick()
+  if (!pendingLinkVerify.value || isChecking.value || rdapSupportLoading.value) return
+  pendingLinkVerify.value = false
+  handleVerifyAllRdap()
+})
+
+const writeHash = (hash: string) => {
+  lastWrittenHash = hash
+  if (location.hash === hash) return
+  try {
+    // Keep the router's history state; replace, so typing in the result
+    // search does not pile up history entries.
+    history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
+  } catch {
+    // Safari limits how often the URL can change; the next write catches up.
+  }
+}
+
+watch(
+  () => requested.value && buildUrlHash({
+    label: requested.value.label,
+    tlds: requested.value.tlds,
+    search: resultSearch.value,
+    filter: tldFilter.value,
+    taken: showTaken.value,
+  }),
+  hash => {
+    if (!hash || !linkReady) return
+    clearTimeout(hashWriteTimer)
+    hashWriteTimer = setTimeout(() => writeHash(hash), 250)
+  },
+)
+
+const handleHashChange = () => {
+  // Plain anchors such as #saved are navigation, not a new search.
+  if (!isStateHash(location.hash) || location.hash === lastWrittenHash) return
+  lastWrittenHash = location.hash
+  void applyLinkRequest(parseUrlRequest(readUrlParams(location.hash, '')))
+}
+
+onMounted(() => {
+  const search = new URLSearchParams(location.search)
+  const linkKeys = URL_PARAM_KEYS.filter(key => search.has(key))
+
+  // A ?query reached the server before this ran; move it into the fragment so
+  // the name is not sent again on reload or when the link is shared.
+  if (linkKeys.length > 0 && !isStateHash(location.hash)) {
+    const moved = new URLSearchParams()
+    linkKeys.forEach(key => search.getAll(key).forEach(value => moved.append(key, value)))
+    linkKeys.forEach(key => search.delete(key))
+    const rest = search.toString()
+    try {
+      history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}#${moved.toString()}`)
+    } catch {
+      // Keep going with the parameters as they are.
+    }
+  }
+
+  if (isStateHash(location.hash)) {
+    lastWrittenHash = location.hash
+    void applyLinkRequest(parseUrlRequest(readUrlParams(location.hash, '')))
+  }
+
+  linkReady = true
+  window.addEventListener('hashchange', handleHashChange)
+})
+
+onUnmounted(() => {
+  clearTimeout(hashWriteTimer)
+  window.removeEventListener('hashchange', handleHashChange)
+})
 </script>
 
 <style scoped>
@@ -1177,6 +1317,10 @@ const handleCancel = () => {
 
 .notice p {
   margin: 0;
+}
+
+.notice.link-notice {
+  display: block;
 }
 
 .notice strong {

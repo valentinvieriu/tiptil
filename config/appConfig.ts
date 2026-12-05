@@ -57,3 +57,16 @@ export const THIRD_LEVEL_ONLY_TLDS: Record<string, string> = {
   il: 'co.il', kh: 'com.kh', lb: 'com.lb', mm: 'com.mm', mz: 'co.mz',
   np: 'com.np', ye: 'com.ye', za: 'co.za', zm: 'co.zm', zw: 'co.zw',
 };
+
+// RDAP servers listed in the IANA bootstrap that a browser cannot use, because
+// they omit the CORS header (Access-Control-Allow-Origin) on "not found"
+// answers or on every answer. A free name gets a 404, the browser blocks it,
+// and the lookup can never succeed, so these are treated as offering no
+// lookup instead of a failure worth retrying. Evidence (2026-12-05): a random
+// unregistered name was queried with Origin: https://tiptil.app at every
+// bootstrap server for the app's endings. ar, cx, fi, ke, lb, ly, sd, uz and
+// zm answered 404 without the header (fi and most others do send it on 200).
+// mg redirects to plain http, na answers 403, and ng timed out.
+export const RDAP_BROWSER_BLOCKED_TLDS = new Set([
+  'ar', 'cx', 'fi', 'ke', 'lb', 'ly', 'mg', 'na', 'ng', 'sd', 'uz', 'zm',
+]);

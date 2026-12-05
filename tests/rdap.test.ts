@@ -108,6 +108,31 @@ test('RDAP support lookup reports bootstrap-backed TLDs before domain queries', 
   assert.match(support.unknown.errorMessage ?? '', /No RDAP bootstrap service/)
 })
 
+test('registries that block browser lookups are unsupported, never retryable', async () => {
+  const calls: string[] = []
+
+  const { support, verification } = await withMockedFetch((url) => {
+    calls.push(url)
+    return jsonResponse(200, bootstrapResponse([
+      [['fi'], ['https://rdap.fi/rdap/rdap']],
+      [['com'], ['https://rdap.example/rdap']],
+    ]))
+  }, async () => ({
+    support: await getRdapSupportForRootTlds(['fi', 'com']),
+    verification: await checkRdapDomain('example.fi'),
+  }))
+
+  assert.equal(support.fi.supported, false)
+  assert.equal(support.fi.retryable, undefined)
+  assert.match(support.fi.errorMessage ?? '', /does not allow lookups from a browser/)
+  assert.equal(support.com.supported, true)
+
+  // The blocked registry itself is never contacted: the browser would block it.
+  assert.equal(verification.status, 'unsupported')
+  assert.ok(calls.every(url => !url.includes('rdap.fi')))
+  assert.equal(canRequestRdapVerification(applyRdapVerification(availableResult('example.fi'), verification)), false)
+})
+
 test('RDAP classifies found, not found, unsupported, rate limited, and network errors', async () => {
   const found = await withMockedFetch((url) => {
     if (url === 'https://data.iana.org/rdap/dns.json') {

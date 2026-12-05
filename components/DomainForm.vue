@@ -171,6 +171,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ALL_TLDS, GROUP_LETTERS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
+import { parseDomainInput } from '~/utils/domainInput'
 
 const props = defineProps<{
   checking: boolean
@@ -202,28 +203,7 @@ const selectedSet = computed(() => new Set(selected.value))
 const selectedCount = computed(() => selected.value.length)
 const orderedSelection = computed(() => [...selected.value].sort(compareTlds))
 
-/**
- * Accept what people paste: "https://www.Lumen.ai/pricing" becomes the label
- * "lumen" plus the ending ".ai", which gets added to the selection.
- */
-const parseInput = (raw: string) => {
-  let value = raw.trim().toLowerCase()
-  const original = value
-  value = value
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-    .replace(/[/?#].*$/, '')
-    .replace(/:\d+$/, '')
-    .replace(/^www\./, '')
-    .replace(/\.+$/, '')
-
-  const dot = value.indexOf('.')
-  const label = dot === -1 ? value : value.slice(0, dot)
-  const suffix = dot === -1 ? '' : value.slice(dot)
-
-  return { label, suffix, rewritten: label !== original }
-}
-
-const parsed = computed(() => parseInput(domain.value))
+const parsed = computed(() => parseDomainInput(domain.value))
 
 const knownSuffix = computed(() =>
   parsed.value.suffix && ALL_TLDS.includes(parsed.value.suffix) ? parsed.value.suffix : ''
@@ -350,25 +330,54 @@ const pickerGroups = computed(() => {
     .filter(group => group.visible.length > 0)
 })
 
-const handleSubmit = () => {
-  if (props.checking) return
+// Returns whether a check was started.
+const handleSubmit = (): boolean => {
+  if (props.checking) return false
   attempted.value = true
 
   const { label } = parsed.value
   if (!label || validation.value) {
     inputEl.value?.focus()
-    return
+    return false
   }
 
   if (addsSuffix.value) {
     selected.value = [...selected.value, knownSuffix.value]
   }
 
-  if (selectedCount.value === 0) return
+  if (selectedCount.value === 0) return false
 
   domain.value = label
   attempted.value = false
   emit('submit', { domain: label, tlds: orderedSelection.value })
+  return true
+}
+
+// Set when a link, not the visitor, changed the selection, so opening a
+// shared link does not overwrite the endings this device remembers.
+let skipPersist = false
+
+/**
+ * Fills the form from a link and optionally submits it. The name goes through
+ * the same parsing and validation as typed input, so a bad name shows the
+ * usual error instead of starting a check. Returns whether a check started.
+ */
+const load = (request: { name?: string, tlds?: string[], submit: boolean }): boolean => {
+  if (request.tlds) {
+    const next = [...request.tlds]
+    const unchanged = next.length === selected.value.length && next.every(tld => selectedSet.value.has(tld))
+    if (!unchanged) {
+      skipPersist = true
+      selected.value = next
+    }
+  }
+
+  if (request.name !== undefined) {
+    domain.value = request.name
+    attempted.value = false
+  }
+
+  return request.submit && Boolean(request.name) ? handleSubmit() : false
 }
 
 const runLabel = (label: string) => {
@@ -409,6 +418,10 @@ onMounted(() => {
   }
 
   watch(selected, value => {
+    if (skipPersist) {
+      skipPersist = false
+      return
+    }
     try {
       localStorage.setItem(ENDINGS_KEY, JSON.stringify(value))
     } catch {
@@ -423,7 +436,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
 })
 
-defineExpose({ runLabel })
+defineExpose({ runLabel, load })
 </script>
 
 <style scoped>

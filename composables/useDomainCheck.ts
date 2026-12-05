@@ -191,10 +191,12 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
           return
         }
 
-        // Handle abort events during the promise execution
+        // Cancelling is a normal outcome, not a failure: resolve with the
+        // partial results. Rejecting here made the page show "The check
+        // stopped with an error" on every cancel, and when a new search
+        // replaced a running one, that stale error landed on the new search.
         signal.addEventListener('abort', () => {
-          // Clean up and reject if aborted before worker interaction completes fully
-          if (isChecking.value) { // Only reject if still in 'checking' state
+          if (isChecking.value) {
              cleanupWorker();
              abortController = null;
              isChecking.value = false; // Ensure state is updated
@@ -204,8 +206,7 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
                 percentage: 0,
                 detailedMessage: 'Domain check cancelled by user'
              };
-             // Reject the promise to signal cancellation upstream
-             reject(new Error('Domain check cancelled by user'));
+             resolve(groupedResults.value);
           }
         });
 

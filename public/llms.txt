@@ -1,0 +1,75 @@
+# tiptil
+
+> tiptil (https://tiptil.app) checks if a domain name is still free, with many endings at once. It uses public DNS, not registrar or WHOIS lookups. Every check runs in the visitor's browser: the browser asks Cloudflare's and Google's public DNS-over-HTTPS resolvers directly. No tiptil server sees the name.
+
+## Important for agents
+
+- tiptil has no HTTP API. The checks run in JavaScript in the page. If you only fetch the URL, you get an empty page with no results. Use a real browser that runs JavaScript.
+- Put the search in the URL fragment (after `#`), not in a query string (after `?`). The browser never sends the fragment to the server. A query string also works, but it reaches the server before the page moves it into the fragment.
+- The results come from DNS. "free" means that DNS strongly suggests that nobody registered the name. It does not prove it. Only the registrar gives the final answer at checkout.
+
+## Link format
+
+    https://tiptil.app/#name=lumen&groups=popular&tlds=de,fr
+
+Parameters (all optional except `name`, which a check needs):
+
+| Parameter | Aliases | Value | Meaning |
+| --- | --- | --- | --- |
+| `name` | `q`, `domain` | `lumen`, or a full domain such as `lumen.ai` | The name to check. tiptil validates it like typed input: a to z, 0 to 9 and hyphens, 2 to 63 characters, with no hyphen at the start or end. Non-Latin names are not supported yet. |
+| `groups` | `group` | `popular`, `country`, `modern` or `all`, separated by commas | Check every ending in these groups. |
+| `tlds` | `tld`, `endings` | Endings separated by commas, with or without a dot: `com,io,.dev` | Check these endings. tiptil leaves out endings that it does not know and shows a note on the page. |
+| `run` | | `1` (default) or `0` | `0` only fills in the form. It does not start the check. |
+| `search` | | text | Show only the results that contain this text. |
+| `filter` | | `all`, `popular`, `country` or `modern` | Show only the results from this group. |
+| `taken` | | `1` or `0` | `1` opens the list of taken domains, which is closed by default. |
+| `verify` | `rdap` | `1` | After the check, ask the registries (RDAP) about the free names. The visitor must agree first, because the registry can log the name, the IP address and the time. If the visitor has not agreed before on this device, the page asks and waits. |
+
+Rules:
+
+- If you give `groups` or `tlds`, tiptil checks exactly those endings. You can use both together.
+- If you give only `name` with a full domain (`#name=lumen.ai`), tiptil checks only that domain.
+- If you give only a name without an ending (`#name=lumen`), tiptil uses the endings that the visitor selected last time.
+- Groups: `popular` has 18 endings (com, org, net, info, co, io, app, dev, ai, me, tv, online, store, website, blog, tech, site, xyz). `country` has 105 country endings. `modern` has 20 newer endings such as shop, studio and live.
+- If the page is already open, change the fragment to start a new search. The page does not need to reload.
+- After a check starts, the address bar shows the search in its short form, so you can share it.
+
+## Examples
+
+- One domain: `https://tiptil.app/#name=lumen.ai`
+- Popular endings: `https://tiptil.app/#name=lumen&groups=popular`
+- Selected endings, including taken ones: `https://tiptil.app/#name=lumen&tlds=com,io,dev,app&taken=1`
+- Country endings, then ask the registries: `https://tiptil.app/#name=lumen&groups=country&verify=1`
+
+## How to read the results
+
+The results section has a `data-check` attribute with the state of the check:
+
+- `idle`: no check yet.
+- `checking`: the check is running. Wait.
+- `verifying`: the registry lookups are running. Wait.
+- `awaiting-consent`: the page waits for the visitor to agree to the registry lookups.
+- `done`: all results are on the page.
+- `cancelled`: the visitor stopped the check. Some endings were not checked.
+- `error`: the check stopped with an error.
+- `invalid`: the link could not start a check. The name is not valid (the form shows why), or the link has no ending that tiptil checks.
+
+Each result is an `article` element with `data-domain` (for example `lumen.io`) and `data-status`:
+
+| `data-status` | Label on the page | Meaning |
+| --- | --- | --- |
+| `free` | likely free | Public DNS has no record of the domain. This is likely, not certain. |
+| `confirmed` | confirmed free | The registry (RDAP) has no record of the domain either. The registrar can still say at checkout that it is reserved or premium. |
+| `unclear` | unsure | DNS gave no reliable answer. Do not treat it as free. |
+| `premium` | premium | Probably free, but it costs more than a normal domain. |
+| `parked` | parked | Registered but not used. It is often for sale. |
+| `taken` | taken | Registered and in use. |
+| `error` | check failed | The check failed. Run it again. |
+
+Taken and parked domains are in a closed list. Add `taken=1` to the link to show them.
+
+## Limits
+
+- DNS cannot prove that a domain is free. Domains that are reserved, blocked, premium, or registered without DNS can look free.
+- Some registries sell only names one level down (for example `.br` sells `name.com.br`). For these, tiptil shows a name such as `lumen.br` as unsure.
+- Some registries offer no RDAP lookup, or do not allow one from a browser. For these, tiptil cannot confirm a free name.

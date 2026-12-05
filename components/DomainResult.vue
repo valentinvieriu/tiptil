@@ -3,6 +3,8 @@
     :id="`result-${result.domain}`"
     class="result"
     :class="[tone, { compact, open, highlighted }]"
+    :data-domain="result.domain"
+    :data-status="tone"
     tabindex="-1"
   >
     <div class="result-row">
