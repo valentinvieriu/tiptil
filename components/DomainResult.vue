@@ -33,7 +33,7 @@
         <p v-if="!(compact && routine)" class="state">
           <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
           <template v-if="compact && tone === 'parked'"></template>
-          <span v-else-if="compact && soldAs" class="reason">· sold as {{ soldAs }}</span>
+          <span v-else-if="compact && soldAs" class="reason">sold as <span class="nowrap">{{ soldAs }}</span></span>
           <span v-else-if="noRegistryLookup" class="tag">no registry lookup</span>
           <span v-else-if="!routine" class="reason">{{ reason }}</span>
         </p>
@@ -291,6 +291,10 @@ const rdapLabel = computed(() => {
   line-height: 1.45;
 }
 
+.nowrap {
+  white-space: nowrap;
+}
+
 .tone-word {
   flex: 0 0 auto;
   color: var(--tone);
@@ -370,8 +374,11 @@ const rdapLabel = computed(() => {
   font-size: 0.8rem;
 }
 
-/* A fixed grid keeps "why?" on one vertical line down a list. */
+/* A fixed grid keeps "why?" on one vertical line down a list. Pinned to
+   the last column: routine rows have no status line, and auto-placement
+   would otherwise pull their actions one column left. */
 .result.compact .actions {
+  grid-column: -2 / -1;
   display: grid;
   grid-template-columns: 3.2rem 9.5rem;
   gap: 6px 14px;

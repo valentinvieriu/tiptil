@@ -408,7 +408,7 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     })
   }
 
-  facts.push({ term: 'DNSSEC', detail: `Signed answer (DNSSEC): ${result.dnssecValidated ? 'yes' : 'no'}` })
+  facts.push({ term: 'Signed answer (DNSSEC)', detail: result.dnssecValidated ? 'Yes' : 'No' })
 
   const rdapStatus = result.rdapVerification?.status
   if (rdapStatus && RDAP_FACT[rdapStatus]) {

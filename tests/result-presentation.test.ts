@@ -168,7 +168,7 @@ test('facts only show what applies to the tone', () => {
   assert.ok(terms(taken).includes('Parking'))
   const registry = getEvidenceFacts(taken).find(f => f.term === 'Registry (RDAP)')
   assert.match(registry!.detail, /^Not asked\. tiptil asks the registry only about names that look free/)
-  assert.equal(getEvidenceFacts(makeResult()).find(f => f.term === 'DNSSEC')!.detail, 'Signed answer (DNSSEC): no')
+  assert.equal(getEvidenceFacts(makeResult()).find(f => f.term === 'Signed answer (DNSSEC)')!.detail, 'No')
 })
 
 test('unsure rows explain their own cause', () => {

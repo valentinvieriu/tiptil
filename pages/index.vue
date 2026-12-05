@@ -1519,18 +1519,6 @@ button.tally:hover {
   text-transform: uppercase;
 }
 
-.sum b {
-  color: var(--tt-ink);
-  font-size: 1.05rem;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-}
-
-.sum.free,
-.sum.free b {
-  color: var(--tt-biro);
-}
-
 .notice {
   display: flex;
   flex-wrap: wrap;

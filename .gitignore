@@ -27,3 +27,6 @@ logs
 # wrangler files
 .wrangler
 .dev.vars
+
+# Temporary git worktrees made by Claude Code agents
+.claude/worktrees/
