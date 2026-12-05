@@ -151,6 +151,32 @@ export const TONE_MEANING: Record<ResultTone, string> = {
   error: 'The check failed before it got an answer. If you run the check again, it usually works.',
 }
 
+/**
+ * What the tone means, with unsure rows split by cause so the panel says
+ * what actually happened rather than one catch-all sentence.
+ */
+export const getResultMeaning = (result: DomainResult): string => {
+  const tone = getResultTone(result)
+  if (tone !== 'unclear') return TONE_MEANING[tone]
+  const cause = getUnsureCause(result)
+  if (cause === 'no-answer') return 'The DNS services did not answer. Check this domain again.'
+  if (cause === 'not-sold-here') {
+    const { label, tld } = splitDomain(result.domain)
+    const zone = getThirdLevelOnlyZone(result.domain)
+    return zone
+      ? `The ${tld} registry does not sell this name. It sells names such as ${label}.${zone}.`
+      : `The ${tld} registry does not sell names directly under ${tld}.`
+  }
+  return TONE_MEANING.unclear
+}
+
+/** The real name a third-level-only registry sells, such as "lumen.com.br". */
+export const getSoldAsName = (result: DomainResult): string | null => {
+  if (getResultTone(result) !== 'unclear' || getUnsureCause(result) !== 'not-sold-here') return null
+  const zone = getThirdLevelOnlyZone(result.domain)
+  return zone ? `${splitDomain(result.domain).label}.${zone}` : null
+}
+
 const joinNames = (names: string[]) => {
   if (names.length <= 1) return names[0] ?? ''
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
@@ -247,6 +273,8 @@ export interface ResultAction {
   href: string
   host: string
   emphasis: 'primary' | 'secondary' | 'quiet'
+  // A caption link instead of a boxed button.
+  quiet?: boolean
 }
 
 const hostOf = (href: string) => {
@@ -275,8 +303,15 @@ export const getResultAction = (result: DomainResult): ResultAction => {
       return make('visit', result.link, 'quiet')
     case 'unclear':
     case 'error':
-    default:
+    default: {
+      // When a registrar cannot settle it (no answer, or a name the registry
+      // does not sell), the link is a quiet caption, not a call to act.
+      const cause = getUnsureCause(result)
+      if (cause === 'no-answer' || cause === 'not-sold-here') {
+        return { ...make('ask a registrar', result.link, 'quiet'), quiet: true }
+      }
       return make('ask a registrar', result.link, 'secondary')
+    }
   }
 }
 
@@ -294,10 +329,57 @@ const RDAP_FACT: Record<string, EvidenceFact> = {
   error: { term: 'Registry (RDAP)', detail: 'Lookup failed. Ask again', emphasis: 'warn' },
 }
 
+export interface ResolverAnswer {
+  name: string
+  summary: string
+  ok: boolean
+}
+
+const LOG_LINE = /^Provider (.+?)(?: \(Primary\))? \([A-Z]+\): (.*)$/
+
+/**
+ * Reads what each resolver said from the checker's log lines, such as
+ * "Provider Google (Primary) (SOA): Non-Existent Domain" or
+ * "Provider Cloudflare (NS): Error - timeout". Returns an empty list when no
+ * line matches, so a wording change falls back to the plain answered/did not
+ * answer text.
+ */
+export const parseResolverAnswers = (reasons: string[]): ResolverAnswer[] => {
+  const byName = new Map<string, string[]>()
+  reasons.forEach(reason => {
+    const match = LOG_LINE.exec(reason)
+    if (!match) return
+    const list = byName.get(match[1]) ?? []
+    list.push(match[2])
+    byName.set(match[1], list)
+  })
+
+  return Array.from(byName.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([name, texts]): ResolverAnswer => {
+    const errors = texts.filter(text => text.startsWith('Error - '))
+    const statuses = texts.filter(text => !text.startsWith('Error - '))
+    const has = (fragment: string) => statuses.some(text => text.startsWith(fragment))
+
+    if (has('No Error')) return { name, summary: 'found the name', ok: true }
+    if (has('Non-Existent Domain')) return { name, summary: 'no such domain', ok: true }
+    if (has('Server Failure')) return { name, summary: 'server failure', ok: false }
+    if (statuses.length > 0) return { name, summary: 'gave an unusual answer', ok: false }
+    const timedOut = errors.some(text => /time(d)?[ -]?out|abort/i.test(text))
+    return { name, summary: timedOut ? 'no answer (timed out)' : 'no answer', ok: false }
+  })
+}
+
 export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): EvidenceFact[] => {
   const facts: EvidenceFact[] = []
+  const tone = getResultTone(result)
 
-  if (result.providerStatuses?.length) {
+  const answers = parseResolverAnswers(result.confidenceReasons)
+  if (answers.length) {
+    facts.push({
+      term: 'What DNS said',
+      detail: answers.map(answer => `${answer.name}: ${answer.summary}`).join(' · '),
+      emphasis: answers.some(answer => !answer.ok) ? 'warn' : undefined,
+    })
+  } else if (result.providerStatuses?.length) {
     facts.push({
       term: 'DNS services',
       detail: result.providerStatuses
@@ -308,27 +390,31 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     })
   }
 
-  facts.push({
-    term: 'Wildcard DNS',
-    detail: result.wildcardDetected === undefined
-      ? 'Not tested (tiptil tests only domains that look free)'
-      : result.wildcardDetected ? 'Found' : 'None',
-    emphasis: result.wildcardDetected ? 'warn' : undefined,
-  })
+  if (result.wildcardDetected !== undefined) {
+    facts.push({
+      term: 'Wildcard DNS',
+      detail: result.wildcardDetected ? 'Found' : 'None',
+      emphasis: result.wildcardDetected ? 'warn' : undefined,
+    })
+  }
 
-  facts.push({
-    term: 'Parking',
-    detail: result.isParkedByNs && result.isParkedByTxt
-      ? 'Parking nameservers and TXT notice'
-      : result.isParkedByNs ? 'Parking nameservers' : result.isParkedByTxt ? 'Parking TXT notice' : 'Not found',
-    emphasis: isParked(result) ? 'warn' : undefined,
-  })
+  if (tone === 'taken' || tone === 'parked' || tone === 'premium') {
+    facts.push({
+      term: 'Parking',
+      detail: result.isParkedByNs && result.isParkedByTxt
+        ? 'Parking nameservers and TXT notice'
+        : result.isParkedByNs ? 'Parking nameservers' : result.isParkedByTxt ? 'Parking TXT notice' : 'Not found',
+      emphasis: isParked(result) ? 'warn' : undefined,
+    })
+  }
 
-  facts.push({ term: 'DNSSEC', detail: result.dnssecValidated ? 'Validated' : 'Not validated' })
+  facts.push({ term: 'DNSSEC', detail: `Signed answer (DNSSEC): ${result.dnssecValidated ? 'yes' : 'no'}` })
 
   const rdapStatus = result.rdapVerification?.status
   if (rdapStatus && RDAP_FACT[rdapStatus]) {
     facts.push(RDAP_FACT[rdapStatus])
+  } else if (result.status !== DomainAvailabilityStatus.AVAILABLE) {
+    facts.push({ term: 'Registry (RDAP)', detail: 'Not asked. tiptil asks the registry only about names that look free.' })
   } else {
     const detail = {
       checking: 'Finding out if the registry offers a lookup…',

@@ -5,10 +5,14 @@ import { DomainAvailabilityStatus, type DomainResult } from '../composables/doma
 import {
   compareTlds,
   describeResult,
+  getEvidenceFacts,
   getResultAction,
+  getResultMeaning,
   getResultTone,
+  getSoldAsName,
   getUnsureCause,
   isRoutineResult,
+  parseResolverAnswers,
   splitDomain,
 } from '../utils/resultPresentation'
 
@@ -121,4 +125,67 @@ test('primary action follows the tone', () => {
 test('endings sort in curated order and split on multi-label suffixes', () => {
   assert.deepEqual(['.xyz', '.io', '.com', '.de'].sort(compareTlds), ['.com', '.io', '.xyz', '.de'])
   assert.deepEqual(splitDomain('lumen.co.uk'), { label: 'lumen', tld: '.co.uk' })
+})
+
+const DNS_LOG = [
+  'Provider Cloudflare (Primary) (NS): Non-Existent Domain',
+  'Provider Cloudflare (Primary) (SOA): Non-Existent Domain',
+  'Provider Google (NS): Non-Existent Domain',
+  'Provider Google (SOA): Non-Existent Domain',
+  ' -> DNSSEC validated (AD flag).',
+]
+
+test('resolver log lines become one plain answer per resolver', () => {
+  assert.deepEqual(
+    parseResolverAnswers(DNS_LOG).map(a => `${a.name}: ${a.summary}`),
+    ['Cloudflare: no such domain', 'Google: no such domain']
+  )
+  const answers = parseResolverAnswers([
+    'Provider Cloudflare (NS): No Error',
+    'Provider Cloudflare (SOA): Non-Existent Domain',
+    'Provider Google (NS): Error - Request timed out',
+    'Provider Google (SOA): Error - Request timed out',
+  ])
+  assert.deepEqual(answers.map(a => a.summary), ['found the name', 'no answer (timed out)'])
+})
+
+test('the first fact says what each resolver said, and falls back when the log is unreadable', () => {
+  const facts = getEvidenceFacts(makeResult({ confidenceReasons: DNS_LOG }))
+  assert.equal(facts[0].term, 'What DNS said')
+  assert.equal(facts[0].detail, 'Cloudflare: no such domain · Google: no such domain')
+
+  const fallback = getEvidenceFacts(makeResult({ confidenceReasons: ['something new'] }))
+  assert.equal(fallback[0].term, 'DNS services')
+  assert.equal(fallback[0].detail, 'Cloudflare answered · Google answered')
+})
+
+test('facts only show what applies to the tone', () => {
+  const terms = (r: DomainResult) => getEvidenceFacts(r).map(f => f.term)
+  assert.ok(!terms(makeResult()).includes('Parking'))
+  assert.ok(!terms(makeResult()).includes('Wildcard DNS'))
+  assert.ok(terms(makeResult({ wildcardDetected: false })).includes('Wildcard DNS'))
+  const taken = makeResult({ status: DomainAvailabilityStatus.REGISTERED })
+  assert.ok(terms(taken).includes('Parking'))
+  const registry = getEvidenceFacts(taken).find(f => f.term === 'Registry (RDAP)')
+  assert.match(registry!.detail, /^Not asked\. tiptil asks the registry only about names that look free/)
+  assert.equal(getEvidenceFacts(makeResult()).find(f => f.term === 'DNSSEC')!.detail, 'Signed answer (DNSSEC): no')
+})
+
+test('unsure rows explain their own cause', () => {
+  const unsure = (overrides: Partial<DomainResult>) =>
+    makeResult({ status: DomainAvailabilityStatus.INDETERMINATE, ...overrides })
+
+  const noAnswer = unsure({ providerStatuses: [{ name: 'Google', ok: false }, { name: 'Cloudflare', ok: true }] })
+  assert.equal(getResultMeaning(noAnswer), 'The DNS services did not answer. Check this domain again.')
+  assert.equal(getResultAction(noAnswer).quiet, true)
+
+  const br = unsure({ domain: 'lumen.br' })
+  assert.equal(getResultMeaning(br), 'The .br registry does not sell this name. It sells names such as lumen.com.br.')
+  assert.equal(getSoldAsName(br), 'lumen.com.br')
+  assert.equal(getResultAction(br).quiet, true)
+
+  const cannotTell = unsure({})
+  assert.match(getResultMeaning(cannotTell), /^DNS did not give a reliable answer/)
+  assert.equal(getResultAction(cannotTell).quiet, undefined)
+  assert.equal(getSoldAsName(cannotTell), null)
 })

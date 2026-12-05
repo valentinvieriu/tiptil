@@ -32,7 +32,9 @@
         </p>
         <p v-if="!(compact && routine)" class="state">
           <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
-          <span v-if="noRegistryLookup" class="tag">no registry lookup</span>
+          <template v-if="compact && tone === 'parked'"></template>
+          <span v-else-if="compact && soldAs" class="reason">· sold as {{ soldAs }}</span>
+          <span v-else-if="noRegistryLookup" class="tag">no registry lookup</span>
           <span v-else-if="!routine" class="reason">{{ reason }}</span>
         </p>
       </div>
@@ -66,7 +68,7 @@
           target="_blank"
           rel="noopener noreferrer"
           class="action"
-          :class="actionClass"
+          :class="[actionClass, { caption: action.quiet }]"
           :title="`Opens ${action.host}`"
         >
           {{ action.label }}
@@ -77,7 +79,7 @@
     </div>
 
     <div v-if="open" :id="panelId" class="evidence">
-      <p class="meaning">{{ TONE_MEANING[tone] }}</p>
+      <p class="meaning">{{ meaning }}</p>
       <p v-if="noRegistryLookup" class="meaning">{{ reason }}</p>
 
       <dl class="facts">
@@ -90,7 +92,7 @@
       <details v-if="log.length" class="log">
         <summary>
           technical log
-          <span>{{ log.length }} steps<template v-if="result.confidenceScore !== undefined"> · score {{ result.confidenceScore }}</template></span>
+          <span>{{ log.length }} steps</span>
         </summary>
         <ol>
           <li v-for="(line, index) in log" :key="index" :class="{ sub: line.sub }">{{ line.text }}</li>
@@ -105,12 +107,13 @@ import { computed, ref } from 'vue'
 import type { DomainResult } from '~/composables/domain/types'
 import {
   TONE_LABELS,
-  TONE_MEANING,
   describeResult,
   formatReasonLog,
   getEvidenceFacts,
   getResultAction,
+  getResultMeaning,
   getResultTone,
+  getSoldAsName,
   isRoutineResult,
   splitDomain,
   type RdapSupportState,
@@ -144,6 +147,8 @@ const routine = computed(() => isRoutineResult(props.result, props.rdapSupportSt
 // The same "no lookup" sentence would repeat on every such row; show a short
 // tag instead and keep the full sentence behind "why?".
 const noRegistryLookup = computed(() => tone.value === 'free' && props.rdapSupportState === 'unsupported')
+const meaning = computed(() => getResultMeaning(props.result))
+const soldAs = computed(() => getSoldAsName(props.result))
 const action = computed(() => getResultAction(props.result))
 const facts = computed(() => getEvidenceFacts(props.result, props.rdapSupportState))
 const log = computed(() => formatReasonLog(props.result))
@@ -350,6 +355,11 @@ const rdapLabel = computed(() => {
 
 .result.compact .name-tld {
   color: var(--tt-ink-2);
+}
+
+/* Only names that are gone get the strike. */
+.result.compact.taken .name-tld,
+.result.compact.parked .name-tld {
   text-decoration: line-through;
   text-decoration-color: var(--tt-graphite);
   text-decoration-thickness: 1.5px;
@@ -360,8 +370,17 @@ const rdapLabel = computed(() => {
   font-size: 0.8rem;
 }
 
+/* A fixed grid keeps "why?" on one vertical line down a list. */
 .result.compact .actions {
+  display: grid;
+  grid-template-columns: 3.2rem 9.5rem;
   gap: 6px 14px;
+  justify-content: end;
+  justify-items: start;
+}
+
+.result.compact .actions .rdap {
+  grid-column: 1 / -1;
 }
 
 /* Evidence: a boxed note set under the name. */
@@ -459,6 +478,25 @@ const rdapLabel = computed(() => {
   content: "↳ ";
 }
 
+/* Touch: a 44px hit area around the star and the caption links, drawn
+   invisibly so nothing looks bigger. */
+@media (pointer: coarse) {
+  .save,
+  .actions .tt-link {
+    position: relative;
+  }
+
+  .save::after,
+  .actions .tt-link::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
 @media (max-width: 760px) {
   .result-row {
     grid-template-columns: 28px 44px minmax(0, 1fr);
@@ -467,7 +505,7 @@ const rdapLabel = computed(() => {
   }
 
   .actions {
-    grid-column: 3;
+    grid-column: 2 / -1;
     justify-content: flex-start;
     margin-top: 10px;
   }
@@ -492,6 +530,8 @@ const rdapLabel = computed(() => {
 
   .result.compact .actions {
     grid-column: auto;
+    grid-template-columns: 3rem auto;
+    gap: 4px 10px;
     margin-top: 0;
   }
 
