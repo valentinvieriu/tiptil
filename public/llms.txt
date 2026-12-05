@@ -43,7 +43,7 @@ Rules:
 
 ## WebMCP tools
 
-In a browser with WebMCP (`navigator.modelContext`, a W3C draft; in Chrome behind a flag), the page offers three tools to an agent in the same tab. They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
+In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers three tools to an agent in the same tab. In Chrome, turn on `chrome://flags/#enable-webmcp-testing` and restart Chrome. The `<html>` element has a `data-webmcp` attribute: `registered` when the tools are ready, `unsupported` when the browser has no WebMCP, and `partial` or `failed` when the browser refused some tools (the console says why). They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
 
 | Tool | Input | What it does |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ In a browser with WebMCP (`navigator.modelContext`, a W3C draft; in Chrome behin
 | `get_results` | `statuses` (optional list, such as `["free"]`) | Returns the results of the current search, whether an agent or the visitor started it. Use it to wait while `state` is `checking` or `verifying`. |
 | `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about free names. Without `domains`, it asks about every free name that can be asked. If the visitor has not agreed before on this device, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. |
 
-Each tool returns JSON with `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `reason`, and, where it applies, `unsure_cause` (`no-answer`, `not-sold-here` or `cannot-tell`), `sold_as` (the name that the registry really sells, such as `lumen.com.br`), `registry` (if the registry offers a lookup, and its answer) and `next_step` (a link to register or ask a registrar).
+Each tool returns JSON with `ok` (`false` when the page could not do what was asked), `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `reason`, and, where it applies, `unsure_cause` (`no-answer`, `not-sold-here` or `cannot-tell`), `sold_as` (the name that the registry really sells, such as `lumen.com.br`), `registry` (if the registry offers a lookup, and its answer) and `next_step` (a link to register or ask a registrar).
 
 ## How to read the results
 

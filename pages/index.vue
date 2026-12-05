@@ -1201,7 +1201,7 @@ onUnmounted(() => {
 })
 
 // --- WebMCP --------------------------------------------------------------
-// Where the browser offers navigator.modelContext, an agent in this tab can
+// Where the browser offers WebMCP (document.modelContext), an agent in this tab can
 // run the same search and read the same results as the visitor. The tools
 // (utils/webmcp.ts) drive this page, so the registry step keeps its consent.
 
@@ -1234,9 +1234,13 @@ const webMcpHost: WebMcpHost = {
     rdapSupport: getRdapSupportState,
   }),
   applyRequest: applyLinkRequest,
-  verifiable: async () => {
-    // Which registries offer a lookup is fetched once results arrive.
+  // Which registries offer a lookup is fetched once results arrive.
+  registrySupportReady: async () => {
+    await nextTick()
     await until(() => !rdapSupportLoading.value, 10_000)
+  },
+  verifiable: async () => {
+    await webMcpHost.registrySupportReady()
     return allResults.value.filter(canVerifyRdap).map(result => result.domain)
   },
   requestVerify: domains => {
@@ -1255,7 +1259,10 @@ const webMcpHost: WebMcpHost = {
 
 let unregisterWebMcp = () => {}
 onMounted(() => {
-  unregisterWebMcp = registerWebMcpTools(webMcpHost)
+  // data-webmcp on <html> says whether the tools registered; see llms.txt.
+  unregisterWebMcp = registerWebMcpTools(webMcpHost, window, status => {
+    document.documentElement.dataset.webmcp = status
+  })
 })
 onUnmounted(() => unregisterWebMcp())
 </script>

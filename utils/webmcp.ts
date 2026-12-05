@@ -14,7 +14,8 @@ import { parseUrlRequest, type UrlRequest } from './urlState'
 
 /*
  * WebMCP: the page offers its search to an AI agent in the same browser tab,
- * through navigator.modelContext (a W3C draft, behind a flag in Chrome). The
+ * through document.modelContext (a W3C draft; in Chrome behind
+ * chrome://flags/#enable-webmcp-testing). The
  * tools drive the page the visitor sees, so every lookup still runs in the
  * browser and the registry step still asks the visitor first. Nothing here
  * talks to a tiptil server. Documented in public/llms.txt; keep in step.
@@ -46,6 +47,8 @@ export interface WebMcpHost {
   applyRequest: (request: UrlRequest) => Promise<void>
   /** Asks the registries about these free names, through the usual consent step. */
   requestVerify: (domains: string[]) => VerifyRequest
+  /** Resolves once the page knows which registries offer a lookup (or at the timeout). */
+  registrySupportReady: () => Promise<void>
   /** Domains the registry step can take now: free, not asked yet, registry offers lookups. */
   verifiable: () => Promise<string[]>
   /** Resolves with the state once it leaves every state in `busy`, or at the timeout. */
@@ -186,13 +189,11 @@ export const buildReport = (snapshot: PageSnapshot, options: { statuses?: Result
 
 // --- Tools -----------------------------------------------------------------
 
-type ToolResult = { content: Array<{ type: 'text', text: string }>, structuredContent?: unknown, isError?: boolean }
+// The browser hands the returned object to the agent as JSON, so tools return
+// plain data. `ok: false` marks a request the page could not carry out.
+type ToolResult = { ok: boolean } & Record<string, unknown>
 
-const reply = (payload: unknown, isError = false): ToolResult => ({
-  content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
-  structuredContent: payload,
-  ...(isError ? { isError: true } : {}),
-})
+const reply = (payload: object, isError = false): ToolResult => ({ ok: !isError, ...payload })
 
 interface ToolClient {
   requestUserInteraction?: (callback: () => Promise<unknown>) => Promise<unknown>
@@ -203,7 +204,7 @@ export interface WebMcpTool {
   title?: string
   description: string
   inputSchema: Record<string, unknown>
-  annotations?: { readOnlyHint?: boolean }
+  annotations?: { readOnlyHint?: boolean, untrustedContentHint?: boolean }
   execute: (input: Record<string, unknown>, client?: ToolClient) => Promise<ToolResult>
 }
 
@@ -230,12 +231,14 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       required: ['name'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async input => {
       const request = buildToolRequest(input)
       if (!request.name) return reply({ state: 'invalid', note: 'Give a name, such as "lumen" or "lumen.ai".' }, true)
       await host.applyRequest(request)
       await host.waitWhile(['checking'], CHECK_TIMEOUT_MS)
+      // So each free name says whether its registry can confirm it.
+      await host.registrySupportReady()
       const report = buildReport(host.snapshot())
       return reply(report, report.state === 'invalid' || report.state === 'error')
     },
@@ -253,7 +256,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       },
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: true, untrustedContentHint: false },
     execute: async input => {
       const statuses = Array.isArray(input.statuses)
         ? input.statuses.filter((status): status is ResultTone => STATUS_VALUES.includes(status as ResultTone))
@@ -276,6 +279,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       },
       additionalProperties: false,
     },
+    annotations: { readOnlyHint: false, untrustedContentHint: false },
     execute: async (input, client) => {
       const asked = Array.isArray(input.domains)
         ? input.domains.filter((domain): domain is string => typeof domain === 'string').map(domain => domain.trim().toLowerCase())
@@ -323,41 +327,53 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
 
 // --- Registration -------------------------------------------------------------
 
+type Registration = { unregister?: () => void } | void
+
 interface ModelContext {
-  registerTool?: (tool: WebMcpTool, options?: { signal?: AbortSignal }) => { unregister?: () => void } | void
+  registerTool?: (tool: WebMcpTool, options?: { signal?: AbortSignal }) => Registration | Promise<Registration>
   unregisterTool?: (name: string) => void
   provideContext?: (context: { tools: WebMcpTool[] }) => void
   clearContext?: () => void
 }
 
 /**
- * Registers the tools when the browser offers WebMCP, and returns a cleanup.
- * The draft API has changed shape; this accepts per-tool registerTool (with an
- * AbortSignal, a handle, or unregisterTool to remove it) and provideContext.
+ * - unsupported: the browser has no navigator.modelContext.
+ * - registered: every tool is registered.
+ * - partial: some tools failed; the console says which and why.
+ * - failed: no tool could be registered; the console says why.
  */
-export const registerWebMcpTools = (host: WebMcpHost, nav: unknown = globalThis.navigator): (() => void) => {
-  const modelContext = (nav as { modelContext?: ModelContext } | undefined)?.modelContext
-  if (!modelContext) return () => {}
-  const tools = createTools(host)
+export type WebMcpStatus = 'unsupported' | 'registered' | 'partial' | 'failed'
 
-  try {
-    if (typeof modelContext.registerTool === 'function') {
-      const controller = new AbortController()
-      const handles = tools.map(tool => modelContext.registerTool!(tool, { signal: controller.signal }))
-      return () => {
-        controller.abort()
-        handles.forEach((handle, index) => {
-          try {
-            if (handle && typeof handle.unregister === 'function') handle.unregister()
-            else modelContext.unregisterTool?.(tools[index]!.name)
-          } catch {
-            // Already removed by the signal.
-          }
-        })
-      }
-    }
-    if (typeof modelContext.provideContext === 'function') {
-      modelContext.provideContext({ tools })
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+  typeof (value as PromiseLike<unknown> | undefined)?.then === 'function'
+
+/**
+ * Registers the tools when the browser offers WebMCP (document.modelContext,
+ * or navigator.modelContext in older drafts), and returns a cleanup.
+ * The draft API has changed shape; this accepts per-tool registerTool (sync or
+ * async, with an AbortSignal, a handle, or unregisterTool to remove it) and
+ * provideContext. Each tool registers on its own, so one failure does not
+ * hide the others, and every failure is logged.
+ */
+export const registerWebMcpTools = (
+  host: WebMcpHost,
+  scope: unknown = globalThis,
+  onStatus: (status: WebMcpStatus) => void = () => {},
+): (() => void) => {
+  // Chrome exposes document.modelContext; earlier drafts used navigator.
+  const where = scope as { document?: { modelContext?: ModelContext }, navigator?: { modelContext?: ModelContext } } | undefined
+  const modelContext = where?.document?.modelContext ?? where?.navigator?.modelContext
+  if (!modelContext) {
+    onStatus('unsupported')
+    return () => {}
+  }
+  const tools = createTools(host)
+  const fail = (what: string, error: unknown) => console.warn(`[WebMCP] Could not register ${what}:`, error)
+
+  const viaProvideContext = () => {
+    try {
+      modelContext.provideContext!({ tools })
+      onStatus('registered')
       return () => {
         try {
           modelContext.clearContext?.()
@@ -365,9 +381,65 @@ export const registerWebMcpTools = (host: WebMcpHost, nav: unknown = globalThis.
           // Nothing to clear.
         }
       }
+    } catch (error) {
+      fail('tools with provideContext', error)
+      onStatus('failed')
+      return () => {}
     }
-  } catch (error) {
-    console.warn('[WebMCP] Could not register tools:', error)
   }
-  return () => {}
+
+  if (typeof modelContext.registerTool !== 'function') {
+    if (typeof modelContext.provideContext === 'function') return viaProvideContext()
+    fail('tools', new Error('navigator.modelContext has neither registerTool nor provideContext'))
+    onStatus('failed')
+    return () => {}
+  }
+
+  const controller = new AbortController()
+  const handles: Registration[] = []
+
+  const registerOne = (tool: WebMcpTool, index: number): boolean | Promise<boolean> => {
+    let result: Registration | Promise<Registration>
+    try {
+      result = modelContext.registerTool!(tool, { signal: controller.signal })
+    } catch (error) {
+      fail(`"${tool.name}"`, error)
+      return false
+    }
+    if (!isThenable(result)) {
+      handles[index] = result
+      return true
+    }
+    return Promise.resolve(result).then(
+      handle => {
+        handles[index] = handle
+        return true
+      },
+      error => {
+        fail(`"${tool.name}"`, error)
+        return false
+      },
+    )
+  }
+
+  const outcomes = tools.map(registerOne)
+  const report = (ok: boolean[]) => {
+    const count = ok.filter(Boolean).length
+    onStatus(count === tools.length ? 'registered' : count > 0 ? 'partial' : 'failed')
+  }
+  if (outcomes.some(isThenable)) void Promise.all(outcomes).then(report)
+  else report(outcomes as boolean[])
+
+  return () => {
+    controller.abort()
+    tools.forEach((tool, index) => {
+      try {
+        const handle = handles[index]
+        if (handle && typeof handle.unregister === 'function') handle.unregister()
+        else modelContext.unregisterTool?.(tool.name)
+      } catch {
+        // Already removed by the signal, or never registered.
+      }
+    })
+  }
 }

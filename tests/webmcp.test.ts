@@ -49,6 +49,7 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
       state = 'awaiting-consent'
       return { status: 'awaiting-consent', domains }
     },
+    registrySupportReady: async () => {},
     verifiable: async () => ['lumen.io'],
     waitWhile: async () => {
       if (state === 'awaiting-consent') state = 'done'
@@ -60,7 +61,7 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
   return { host, calls }
 }
 
-const parse = (result: { content: Array<{ text: string }> }) => JSON.parse(result.content[0]!.text)
+const parse = <T,>(result: T) => result as Record<string, any>
 
 test('tool input becomes the same request a link makes', () => {
   const request = buildToolRequest({ name: 'Lumen', tlds: ['com', '.io', 'notreal'], groups: ['modern'] })
@@ -108,10 +109,10 @@ test('check_domains starts the search through the page and waits for it', async 
   const result = await tool.execute({ name: 'lumen', groups: ['popular'] })
   assert.deepEqual(calls, ['apply:lumen'])
   assert.equal(parse(result).state, 'done')
-  assert.equal(result.isError, undefined)
+  assert.equal(result.ok, true)
 
   const missing = await tool.execute({})
-  assert.equal(missing.isError, true)
+  assert.equal(missing.ok, false)
 })
 
 test('verify_with_registry waits for consent and reports a refusal', async () => {
@@ -126,7 +127,7 @@ test('verify_with_registry waits for consent and reports a refusal', async () =>
   })
   assert.deepEqual(calls, ['verify:lumen.io'], 'only free, askable names go to the page')
   assert.ok(interaction, 'the browser is told the visitor must act')
-  assert.equal(result.isError, true)
+  assert.equal(result.ok, false)
   assert.match(parse(result).note, /did not agree/)
 })
 
@@ -152,7 +153,7 @@ test('verify_with_registry needs a finished check', async () => {
   const { host, calls } = fakeHost({ snapshot: () => snapshot({ state: 'checking' }) })
   const tool = createTools(host).find(candidate => candidate.name === 'verify_with_registry')!
   const result = await tool.execute({})
-  assert.equal(result.isError, true)
+  assert.equal(result.ok, false)
   assert.deepEqual(calls, [])
 })
 
@@ -166,18 +167,27 @@ test('tools register with registerTool and are removed on cleanup', () => {
     },
     unregisterTool: (name: string) => registered.delete(name),
   }
-  const cleanup = registerWebMcpTools(fakeHost().host, { modelContext })
+  const cleanup = registerWebMcpTools(fakeHost().host, { document: { modelContext } })
   assert.deepEqual([...registered].sort(), ['check_domains', 'get_results', 'verify_with_registry'])
   cleanup()
   assert.equal(registered.size, 0)
   assert.equal(removed.length, 3)
 })
 
+test('document.modelContext, as Chrome has it, wins over navigator', () => {
+  const used: string[] = []
+  registerWebMcpTools(fakeHost().host, {
+    document: { modelContext: { registerTool: async () => { used.push('document') } } },
+    navigator: { modelContext: { registerTool: async () => { used.push('navigator') } } },
+  })
+  assert.deepEqual([...new Set(used)], ['document'])
+})
+
 test('tools register with provideContext where that is the API', () => {
   let tools: Array<{ name: string }> = []
   let cleared = false
   const cleanup = registerWebMcpTools(fakeHost().host, {
-    modelContext: { provideContext: (context: { tools: Array<{ name: string }> }) => { tools = context.tools }, clearContext: () => { cleared = true } },
+    navigator: { modelContext: { provideContext: (context: { tools: Array<{ name: string }> }) => { tools = context.tools }, clearContext: () => { cleared = true } } },
   })
   assert.equal(tools.length, 3)
   cleanup()
@@ -187,4 +197,48 @@ test('tools register with provideContext where that is the API', () => {
 test('without WebMCP nothing happens', () => {
   assert.doesNotThrow(() => registerWebMcpTools(fakeHost().host, {})())
   assert.doesNotThrow(() => registerWebMcpTools(fakeHost().host, undefined)())
+})
+
+test('one failing tool does not stop the others, and the status says so', () => {
+  const registered: string[] = []
+  const statuses: string[] = []
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    registerWebMcpTools(fakeHost().host, {
+      document: {
+        modelContext: {
+          registerTool: (tool: { name: string }) => {
+            if (tool.name === 'get_results') throw new TypeError('bad schema')
+            registered.push(tool.name)
+          },
+        },
+      },
+    }, status => statuses.push(status))
+  } finally {
+    console.warn = warn
+  }
+  assert.deepEqual(registered, ['check_domains', 'verify_with_registry'])
+  assert.deepEqual(statuses, ['partial'])
+})
+
+test('an async registerTool that rejects is caught and reported', async () => {
+  const statuses: string[] = []
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    registerWebMcpTools(fakeHost().host, {
+      document: { modelContext: { registerTool: async () => { throw new Error('denied') } } },
+    }, status => statuses.push(status))
+    await new Promise(resolve => setTimeout(resolve, 0))
+  } finally {
+    console.warn = warn
+  }
+  assert.deepEqual(statuses, ['failed'])
+})
+
+test('the status reports a browser without WebMCP', () => {
+  const statuses: string[] = []
+  registerWebMcpTools(fakeHost().host, {}, status => statuses.push(status))
+  assert.deepEqual(statuses, ['unsupported'])
 })
