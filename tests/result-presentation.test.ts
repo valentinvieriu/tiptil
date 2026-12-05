@@ -7,6 +7,7 @@ import {
   describeResult,
   getResultAction,
   getResultTone,
+  getUnsureCause,
   isRoutineResult,
   splitDomain,
 } from '../utils/resultPresentation'
@@ -69,6 +70,24 @@ test('wildcard and resolver failures get their own unclear explanations', () => 
       providerStatuses: [{ name: 'Google', ok: false }, { name: 'Cloudflare', ok: true }],
     })),
     /^Google did not answer/
+  )
+})
+
+test('unsure results are split by cause, first matching rule wins', () => {
+  const unsure = (overrides: Partial<DomainResult> = {}) =>
+    makeResult({ status: DomainAvailabilityStatus.INDETERMINATE, ...overrides })
+  const googleDown = [{ name: 'Google', ok: false }, { name: 'Cloudflare', ok: true }]
+
+  assert.equal(getUnsureCause(unsure({ domain: 'lumen.br' })), 'not-sold-here')
+  assert.equal(getUnsureCause(unsure({ domain: 'lumen.br', providerStatuses: googleDown })), 'not-sold-here')
+  assert.equal(getUnsureCause(unsure({ wildcardDetected: true, providerStatuses: googleDown })), 'cannot-tell')
+  assert.equal(getUnsureCause(unsure({ providerStatuses: googleDown })), 'no-answer')
+  assert.equal(getUnsureCause(makeResult({ status: DomainAvailabilityStatus.ERROR, error: true, providerStatuses: undefined })), 'no-answer')
+  assert.equal(getUnsureCause(unsure()), 'cannot-tell')
+  assert.equal(
+    getUnsureCause(unsure({ providerStatuses: googleDown, rdapVerification: { status: 'error', checkedAt: '2026-12-05T00:00:00Z' } })),
+    'cannot-tell',
+    'after a registry lookup, re-asking DNS is not the next step',
   )
 })
 

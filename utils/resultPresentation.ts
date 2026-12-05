@@ -93,6 +93,29 @@ export const getResultTone = (result: DomainResult): ResultTone => {
   }
 }
 
+/**
+ * Why an "unsure" (or failed) result is unsure, so the page can offer the
+ * most private next step that fits:
+ * - no-answer: a resolver did not answer; checking again costs no privacy.
+ * - not-sold-here: the registry sells only names one level down (lumen.br
+ *   cannot be bought; lumen.com.br can), so the name is not for sale at all.
+ * - cannot-tell: DNS gave answers but they do not decide it; only a
+ *   registrar or the registry can.
+ * Rules apply in this order; the first match wins.
+ */
+export type UnsureCause = 'no-answer' | 'not-sold-here' | 'cannot-tell'
+
+export const getUnsureCause = (result: DomainResult): UnsureCause => {
+  if (result.rdapVerification) return 'cannot-tell'
+  if (
+    getThirdLevelOnlyZone(result.domain) ||
+    result.confidenceReasons.some(reason => reason.includes('only sells third-level names'))
+  ) return 'not-sold-here'
+  if (result.wildcardDetected) return 'cannot-tell'
+  if (getResultTone(result) === 'error' || result.providerStatuses?.some(provider => !provider.ok)) return 'no-answer'
+  return 'cannot-tell'
+}
+
 // Plain lowercase words; the catalog sets them as condensed caps in CSS.
 export const TONE_LABELS: Record<BoardTone, string> = {
   free: 'likely free',
