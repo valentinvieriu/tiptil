@@ -166,6 +166,7 @@
               v-if="pendingRdapIntent?.type === 'batch'"
               class="consent"
               role="alertdialog"
+              @keydown.esc.stop="cancelRdapPrivacy"
               aria-labelledby="consent-batch-title"
               aria-describedby="consent-batch-body"
             >
@@ -179,7 +180,7 @@
                 </p>
               </div>
               <div class="consent-actions">
-                <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" @click="confirmRdapPrivacy">ask the registries</button>
+                <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" data-consent-confirm @click="confirmRdapPrivacy">ask the registries</button>
                 <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
               </div>
             </div>
@@ -202,6 +203,7 @@
                   v-if="isRdapPrivacyPromptFor(result.domain)"
                   class="consent consent-row"
                   role="alertdialog"
+                  @keydown.esc.stop="cancelRdapPrivacy"
                   :aria-label="`Ask the registry about ${result.domain}`"
                 >
                   <div>
@@ -213,7 +215,7 @@
                     </p>
                   </div>
                   <div class="consent-actions">
-                    <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" @click="confirmRdapPrivacy">ask the registry</button>
+                    <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" data-consent-confirm @click="confirmRdapPrivacy">ask the registry</button>
                     <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
                   </div>
                 </div>
@@ -237,30 +239,82 @@
             </div>
           </section>
 
-          <!-- Unsure -->
+          <!-- Unsure: split by cause, since each cause has a different next step. -->
           <section v-if="lists.unclear.length" class="group unsure" aria-labelledby="group-unclear">
             <header class="group-head">
               <h3 id="group-unclear" class="group-title tt-display">unsure</h3>
               <span class="count">{{ lists.unclear.length }}</span>
-              <span class="group-note">DNS alone cannot tell if these domains are free. Ask a registrar to find out. The registrar will see the domain.</span>
             </header>
+
             <!-- Rows land here after a transient RDAP failure, so they can retry.
                  The privacy prompt was already acknowledged by the first attempt. -->
-            <div class="rows">
-              <DomainResult
-                v-for="result in lists.unclear"
-                :key="result.domain"
-                :result="result"
-                :code="endingCodes.get(result.domain)"
-                :rdap-support-state="getRdapSupportState(result)"
-                :show-rdap-action="canVerifyRdap(result)"
-                :rdap-checking="isRdapPending(result.domain)"
-                :can-save="true"
-                :saved="isSaved(result.domain)"
-                :highlighted="highlightedDomain === result.domain"
-                @verify-rdap="handleVerifyRdap"
-                @toggle-save="handleToggleSave"
-              />
+            <div v-if="unsureSplit['no-answer'].length" class="subgroup">
+              <div class="subhead">
+                <h4 class="subhead-title">no answer</h4>
+                <span class="subhead-count">{{ unsureSplit['no-answer'].length }}</span>
+                <p class="subhead-note">The DNS services did not answer for these domains. Check them again. This is as private as the first check.</p>
+                <button type="button" class="tt-link" :disabled="isChecking" @click="rerunRequested">check these again</button>
+              </div>
+              <div class="rows">
+                <DomainResult
+                  v-for="result in unsureSplit['no-answer']"
+                  :key="result.domain"
+                  :result="result"
+                  :code="endingCodes.get(result.domain)"
+                  :rdap-support-state="getRdapSupportState(result)"
+                  :show-rdap-action="canVerifyRdap(result)"
+                  :rdap-checking="isRdapPending(result.domain)"
+                  :can-save="true"
+                  :saved="isSaved(result.domain)"
+                  :highlighted="highlightedDomain === result.domain"
+                  @verify-rdap="handleVerifyRdap"
+                  @toggle-save="handleToggleSave"
+                />
+              </div>
+            </div>
+
+            <div v-if="unsureSplit['cannot-tell'].length" class="subgroup">
+              <div class="subhead">
+                <h4 class="subhead-title">DNS cannot tell</h4>
+                <span class="subhead-count">{{ unsureSplit['cannot-tell'].length }}</span>
+                <p class="subhead-note">DNS cannot tell if these domains are free. A registrar can tell you, but the registrar will see the domain.</p>
+              </div>
+              <div class="rows">
+                <DomainResult
+                  v-for="result in unsureSplit['cannot-tell']"
+                  :key="result.domain"
+                  :result="result"
+                  :code="endingCodes.get(result.domain)"
+                  :rdap-support-state="getRdapSupportState(result)"
+                  :show-rdap-action="canVerifyRdap(result)"
+                  :rdap-checking="isRdapPending(result.domain)"
+                  :can-save="true"
+                  :saved="isSaved(result.domain)"
+                  :highlighted="highlightedDomain === result.domain"
+                  @verify-rdap="handleVerifyRdap"
+                  @toggle-save="handleToggleSave"
+                />
+              </div>
+            </div>
+
+            <div v-if="unsureSplit['not-sold-here'].length" class="subgroup">
+              <div class="subhead">
+                <h4 class="subhead-title">not sold at this level</h4>
+                <span class="subhead-count">{{ unsureSplit['not-sold-here'].length }}</span>
+                <p class="subhead-note">These registries sell names one level down, such as {{ notSoldExample }}. tiptil does not check those endings.</p>
+              </div>
+              <div class="rows compact-rows">
+                <DomainResult
+                  v-for="result in unsureSplit['not-sold-here']"
+                  :key="result.domain"
+                  compact
+                  :result="result"
+                  :code="endingCodes.get(result.domain)"
+                  :rdap-support-state="getRdapSupportState(result)"
+                  :can-save="false"
+                  :highlighted="highlightedDomain === result.domain"
+                />
+              </div>
             </div>
           </section>
 
@@ -291,12 +345,14 @@
             <header class="group-head">
               <h3 id="group-taken" class="group-title tt-display">taken</h3>
               <span class="count">{{ lists.taken.length }}</span>
-              <span v-if="parkedCount" class="group-note">{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked. Parked domains are often for sale.</span>
+              <span class="group-note">
+                <template v-if="parkedCount">{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked, so they come first.</template>
+              </span>
               <button
                 type="button"
                 class="tt-link group-action"
                 :aria-expanded="showTaken"
-                aria-controls="taken-rows"
+                :aria-controls="showTaken ? 'taken-rows' : undefined"
                 @click="showTaken = !showTaken"
               >
                 {{ showTaken ? 'hide' : 'show all' }}
@@ -307,31 +363,69 @@
               v-if="!showTaken"
               type="button"
               class="taken-peek"
-              aria-controls="taken-rows"
               :aria-expanded="false"
+              :aria-label="`Show all ${lists.taken.length} taken domains`"
               @click="showTaken = true"
             >
+              <span v-if="takenSplit.parked.length" class="peek-label" aria-hidden="true">parked</span>
               <span
-                v-for="result in lists.taken"
+                v-for="result in takenSplit.parked"
+                :key="result.domain"
+                class="mono parked"
+                aria-hidden="true"
+              >{{ splitDomain(result.domain).tld }}</span>
+              <span v-if="takenSplit.parked.length && takenSplit.rest.length" class="peek-label" aria-hidden="true">taken</span>
+              <span
+                v-for="result in takenSplit.rest"
                 :key="result.domain"
                 class="mono"
                 :class="getResultTone(result)"
+                aria-hidden="true"
               >{{ splitDomain(result.domain).tld }}</span>
             </button>
 
-            <div v-else id="taken-rows" class="rows compact-rows">
-              <DomainResult
-                v-for="result in lists.taken"
-                :key="result.domain"
-                compact
-                :result="result"
-                :code="endingCodes.get(result.domain)"
-                :rdap-support-state="getRdapSupportState(result)"
-                :can-save="getResultTone(result) === 'parked'"
-                :saved="isSaved(result.domain)"
-                :highlighted="highlightedDomain === result.domain"
-                @toggle-save="handleToggleSave"
-              />
+            <div v-else id="taken-rows">
+              <div v-if="takenSplit.parked.length" class="subgroup">
+                <div class="subhead">
+                  <h4 class="subhead-title">parked</h4>
+                  <span class="subhead-count">{{ takenSplit.parked.length }}</span>
+                  <p class="subhead-note">Parked domains are often for sale.</p>
+                </div>
+                <div class="rows compact-rows">
+                  <DomainResult
+                    v-for="result in takenSplit.parked"
+                    :key="result.domain"
+                    compact
+                    :result="result"
+                    :code="endingCodes.get(result.domain)"
+                    :rdap-support-state="getRdapSupportState(result)"
+                    :can-save="true"
+                    :saved="isSaved(result.domain)"
+                    :highlighted="highlightedDomain === result.domain"
+                    @toggle-save="handleToggleSave"
+                  />
+                </div>
+              </div>
+              <div v-if="takenSplit.rest.length" class="subgroup">
+                <div v-if="takenSplit.parked.length" class="subhead">
+                  <h4 class="subhead-title">taken</h4>
+                  <span class="subhead-count">{{ takenSplit.rest.length }}</span>
+                </div>
+                <div class="rows compact-rows">
+                  <DomainResult
+                    v-for="result in takenSplit.rest"
+                    :key="result.domain"
+                    compact
+                    :result="result"
+                    :code="endingCodes.get(result.domain)"
+                    :rdap-support-state="getRdapSupportState(result)"
+                    :can-save="false"
+                    :saved="isSaved(result.domain)"
+                    :highlighted="highlightedDomain === result.domain"
+                    @toggle-save="handleToggleSave"
+                  />
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -415,6 +509,8 @@ import {
   type BoardTone,
   type TldGroupKey,
 } from '~/utils/resultPresentation'
+import { getThirdLevelOnlyZone } from '~/composables/domain/tld'
+import { splitParkedFirst, splitUnsureByCause } from '~/utils/resultGroups'
 import type DomainForm from '~/components/DomainForm.vue'
 import { URL_PARAM_KEYS, buildUrlHash, isStateHash, parseUrlRequest, readUrlParams, type UrlRequest } from '~/utils/urlState'
 
@@ -708,6 +804,18 @@ const counts = computed(() => ({
 
 const parkedCount = computed(() => lists.value.taken.filter(result => getResultTone(result) === 'parked').length)
 
+const unsureSplit = computed(() => splitUnsureByCause(lists.value.unclear))
+const takenSplit = computed(() => splitParkedFirst(lists.value.taken))
+
+// The example in the "not sold at this level" note uses the real label and the
+// real zone of the first such row, such as lumen.com.br.
+const notSoldExample = computed(() => {
+  const label = requested.value?.label || 'lumen'
+  const sample = unsureSplit.value['not-sold-here'][0]
+  const zone = sample ? getThirdLevelOnlyZone(sample.domain) : null
+  return `${label}.${zone ?? 'com.br'}`
+})
+
 const variations = computed(() => {
   const label = requested.value?.label ?? ''
   return [`get${label}`, `${label}hq`, `${label}app`, `try${label}`, `${label}-co`]
@@ -918,7 +1026,23 @@ const confirmRdapPrivacy = () => {
 
 const cancelRdapPrivacy = () => {
   pendingRdapIntent.value = null
+  const opener = consentOpener
+  consentOpener = null
+  void nextTick(() => {
+    if (opener?.isConnected) opener.focus()
+  })
 }
+
+// Keyboard: when a consent box opens, focus moves to its confirm button; closing
+// it without confirming returns focus to the control that opened it.
+let consentOpener: HTMLElement | null = null
+watch(pendingRdapIntent, async (intent, previous) => {
+  if (!intent || previous) return
+  const active = document.activeElement
+  consentOpener = active instanceof HTMLElement && active !== document.body ? active : null
+  await nextTick()
+  document.querySelector<HTMLElement>('[data-consent-confirm]')?.focus()
+})
 
 const runCheck = async (label: string, tlds: string[]) => {
   checkError.value = ''
@@ -1651,7 +1775,56 @@ details.notice ul {
 .taken-peek span {
   text-decoration: line-through;
   text-decoration-color: var(--tt-graphite);
-  text-decoration-thickness: 1.5px;
+  text-decoration-thickness: 1px;
+}
+
+.taken-peek span.peek-label {
+  flex-basis: auto;
+  color: var(--tt-ink-2);
+  font-family: var(--tt-display);
+  font-size: 0.72rem;
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+/* Sub-lists inside a group: a caps subhead, a count and one plain line. */
+.subgroup {
+  margin-top: 22px;
+}
+
+.subhead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding-bottom: 8px;
+  border-bottom: 1.5px solid var(--tt-ink);
+}
+
+.subhead-title {
+  margin: 0;
+  font-family: var(--tt-display);
+  font-size: 0.85rem;
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.subhead-count {
+  color: var(--tt-ink-2);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.subhead-note {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--tt-ink-2);
+  font-size: 0.84rem;
 }
 
 .taken-peek:hover {
