@@ -6,7 +6,7 @@
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
-    "test": "node --import ./tests/register-loader.mjs --test tests/domain-interpretation.test.ts tests/domain-checker.test.ts tests/rdap.test.ts tests/result-presentation.test.ts tests/url-state.test.ts tests/result-groups.test.ts",
+    "test": "node --import ./tests/register-loader.mjs --test tests/domain-interpretation.test.ts tests/domain-checker.test.ts tests/rdap.test.ts tests/result-presentation.test.ts tests/url-state.test.ts tests/result-groups.test.ts tests/webmcp.test.ts",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
     "deploy": "npm run build && wrangler deploy",

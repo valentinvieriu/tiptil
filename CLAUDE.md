@@ -22,6 +22,9 @@ The app intentionally avoids registrar/WHOIS lookups in the normal flow. Results
 - `utils/DohResolver.ts`: low-level DoH resolver wrapper.
 - `config/appConfig.ts`: provider URLs, timeout/retry settings, known wildcard TLDs, third-level-only ccTLDs.
 - `utils/tlds.ts`: TLD groups and registrar-link support list.
+- `utils/urlState.ts`: the search link format (`#name=…&tlds=…`), read and written by `pages/index.vue`.
+- `utils/webmcp.ts`: WebMCP tools (`check_domains`, `get_results`, `verify_with_registry`) registered on `navigator.modelContext` when the browser has it; they drive the page through a host object in `pages/index.vue`.
+- `public/llms.txt`: the agent guide for links, WebMCP tools and `data-*` attributes; keep it in step with the two files above.
 
 ## Current Availability Procedure
 

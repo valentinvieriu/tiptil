@@ -436,7 +436,10 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
 })
 
-defineExpose({ runLabel, load })
+// Why the current name cannot be checked, for agents (see utils/webmcp.ts).
+const errorMessage = computed(() => validation.value?.message ?? '')
+
+defineExpose({ runLabel, load, errorMessage })
 </script>
 
 <style scoped>

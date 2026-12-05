@@ -513,6 +513,7 @@ import { getThirdLevelOnlyZone } from '~/composables/domain/tld'
 import { splitParkedFirst, splitUnsureByCause } from '~/utils/resultGroups'
 import type DomainForm from '~/components/DomainForm.vue'
 import { URL_PARAM_KEYS, buildUrlHash, isStateHash, parseUrlRequest, readUrlParams, type UrlRequest } from '~/utils/urlState'
+import { registerWebMcpTools, type CheckState, type WebMcpHost } from '~/utils/webmcp'
 
 const { checkDomains, verifyDomainWithRdap, groupedResults, progress, isChecking, cancelCheck } = useDomainCheck()
 const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } = useShortlist()
@@ -650,7 +651,7 @@ const totalResults = computed(() => allResults.value.length)
 
 // Machine-readable state for agents reading the page. Documented in
 // public/llms.txt; keep the two in step.
-const checkState = computed(() => {
+const checkState = computed<CheckState>(() => {
   if (linkInvalid.value) return 'invalid'
   if (!requested.value) return 'idle'
   if (isChecking.value) return 'checking'
@@ -1198,6 +1199,65 @@ onUnmounted(() => {
   clearTimeout(hashWriteTimer)
   window.removeEventListener('hashchange', handleHashChange)
 })
+
+// --- WebMCP --------------------------------------------------------------
+// Where the browser offers navigator.modelContext, an agent in this tab can
+// run the same search and read the same results as the visitor. The tools
+// (utils/webmcp.ts) drive this page, so the registry step keeps its consent.
+
+const until = (done: () => boolean, timeoutMs: number) => new Promise<void>(resolve => {
+  if (done()) return resolve()
+  let stop = () => {}
+  const timer = setTimeout(() => {
+    stop()
+    resolve()
+  }, timeoutMs)
+  stop = watch(done, value => {
+    if (!value) return
+    clearTimeout(timer)
+    stop()
+    resolve()
+  })
+})
+
+const webMcpHost: WebMcpHost = {
+  snapshot: () => ({
+    state: checkState.value,
+    label: requested.value?.label,
+    tlds: requested.value?.tlds ?? [],
+    results: allResults.value,
+    ignored: linkIgnored.value,
+    invalidReason: linkInvalid.value
+      ? formRef.value?.errorMessage || 'None of the endings given is one tiptil checks.'
+      : undefined,
+    checkError: checkError.value || undefined,
+    rdapSupport: getRdapSupportState,
+  }),
+  applyRequest: applyLinkRequest,
+  verifiable: async () => {
+    // Which registries offer a lookup is fetched once results arrive.
+    await until(() => !rdapSupportLoading.value, 10_000)
+    return allResults.value.filter(canVerifyRdap).map(result => result.domain)
+  },
+  requestVerify: domains => {
+    if (domains.length === 0) return { status: 'nothing-to-verify' }
+    // The consent box sits with the free names, so they must be in view.
+    if (!rdapPrivacyAcknowledged.value) clearResultFilters()
+    requestRdapVerification({ type: domains.length === 1 ? 'single' : 'batch', domains })
+    return { status: pendingRdapIntent.value ? 'awaiting-consent' : 'started', domains }
+  },
+  waitWhile: async (busy, timeoutMs) => {
+    await until(() => !busy.includes(checkState.value), timeoutMs)
+    return checkState.value
+  },
+  hasRegistryConsent: () => rdapPrivacyAcknowledged.value,
+}
+
+let unregisterWebMcp = () => {}
+onMounted(() => {
+  unregisterWebMcp = registerWebMcpTools(webMcpHost)
+})
+onUnmounted(() => unregisterWebMcp())
 </script>
 
 <style scoped>
