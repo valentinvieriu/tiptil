@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { DomainAvailabilityStatus, type DomainResult } from '../composables/domain/types'
-import { splitParkedFirst, splitUnsureByCause } from '../utils/resultGroups'
+import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
+import { splitParkedFirst, splitUnsureByCause } from '~/utils/resultGroups'
 
 const make = (overrides: Partial<DomainResult> = {}): DomainResult => ({
   domain: 'lumen.store',

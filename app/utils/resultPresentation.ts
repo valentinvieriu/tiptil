@@ -348,10 +348,11 @@ export const parseResolverAnswers = (reasons: string[]): ResolverAnswer[] => {
   const byName = new Map<string, string[]>()
   reasons.forEach(reason => {
     const match = LOG_LINE.exec(reason)
-    if (!match) return
-    const list = byName.get(match[1]) ?? []
-    list.push(match[2])
-    byName.set(match[1], list)
+    const [, name, answer] = match ?? []
+    if (!name || answer === undefined) return
+    const list = byName.get(name) ?? []
+    list.push(answer)
+    byName.set(name, list)
   })
 
   return Array.from(byName.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([name, texts]): ResolverAnswer => {

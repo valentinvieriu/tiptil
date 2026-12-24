@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { DomainAvailabilityStatus, type DomainResult } from '../composables/domain/types'
+import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 import {
   buildReport,
   buildToolRequest,
@@ -10,7 +10,7 @@ import {
   type CheckState,
   type PageSnapshot,
   type WebMcpHost,
-} from '../utils/webmcp'
+} from '~/utils/webmcp'
 
 const makeResult = (overrides: Partial<DomainResult> = {}): DomainResult => ({
   domain: 'lumen.io',

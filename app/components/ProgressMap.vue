@@ -194,7 +194,7 @@ const walk = computed(() => {
   if (props.idle || total === 0 || points.length < 2) return { prints: [], stop: null, group: null }
 
   const segments = points.slice(1).map((point, index) => {
-    const [x0, y0] = points[index]
+    const [x0, y0] = points[index]!
     return { x0, y0, dx: point[0] - x0, dy: point[1] - y0, length: Math.hypot(point[0] - x0, point[1] - y0) }
   })
   const length = segments.reduce((sum, segment) => sum + segment.length, 0)
@@ -209,7 +209,7 @@ const walk = computed(() => {
       return false
     })
     if (index === -1) index = segments.length - 1
-    const segment = segments[index]
+    const segment = segments[index]!
     const ratio = segment.length ? Math.min(rest / segment.length, 1) : 0
     // Even segments run along an aisle; odd ones turn into the next aisle.
     const aisle = Math.ceil(index / 2)

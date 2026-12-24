@@ -346,11 +346,9 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
   const verifyDomainWithRdap = async (domain: string): Promise<DomainResult | null> => {
     const normalizedDomain = domain.trim().toLowerCase()
     const findIndex = () => results.findIndex(result => result.domain.toLowerCase() === normalizedDomain)
-    const existingIndex = findIndex()
 
-    if (existingIndex === -1) return null
-
-    const existingResult = results[existingIndex]
+    const existingResult = results[findIndex()]
+    if (!existingResult) return null
     if (!canRequestRdapVerification(existingResult)) return existingResult
 
     const cachedEntry = rdapCache.get(normalizedDomain)
@@ -367,9 +365,10 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
     }
 
     const latestIndex = findIndex()
-    if (latestIndex === -1) return null
+    const latestResult = results[latestIndex]
+    if (!latestResult) return null
 
-    const updatedResult = applyRdapVerification(results[latestIndex], verification)
+    const updatedResult = applyRdapVerification(latestResult, verification)
     results[latestIndex] = updatedResult
     resultCache.set(updatedResult)
 

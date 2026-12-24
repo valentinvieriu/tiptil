@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import checkDomainAvailability from '../composables/domain/checker'
-import { handleError } from '../composables/domain/dns'
-import { resolveTld } from '../composables/domain/tld'
+import checkDomainAvailability from '~/composables/domain/checker'
+import { handleError } from '~/composables/domain/dns'
+import { resolveTld } from '~/composables/domain/tld'
 import {
   DNS_RECORD_TYPE_A,
   DNS_RECORD_TYPE_AAAA,
@@ -13,13 +13,13 @@ import {
   DNS_STATUS_NOERROR,
   DNS_STATUS_NXDOMAIN,
   DNS_STATUS_SERVFAIL,
-} from '../composables/domain/constants'
+} from '~/composables/domain/constants'
 import {
   DomainAvailabilityStatus,
   ErrorCategory,
-} from '../composables/domain/types'
-import { ACTIVE_DOH_PROVIDERS } from '../config/appConfig'
-import type { DnsResponse } from '../utils/DohResolver'
+} from '~/composables/domain/types'
+import { ACTIVE_DOH_PROVIDERS } from '~/config/appConfig'
+import type { DnsResponse } from '~/utils/DohResolver'
 
 interface DnsRequest {
   provider: string

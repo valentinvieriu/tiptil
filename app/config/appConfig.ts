@@ -5,7 +5,7 @@ export interface ProviderConfig {
   headers: Record<string, string>;
 }
 
-export const PROVIDERS: Record<string, ProviderConfig> = {
+export const PROVIDERS = {
   'cloudflare': {
     name: 'Cloudflare',
     baseUrl: 'https://cloudflare-dns.com/dns-query',
@@ -24,7 +24,7 @@ export const PROVIDERS: Record<string, ProviderConfig> = {
     baseUrl: 'https://dns.google/resolve',
     headers: { 'Accept': 'application/dns-json' }
   }
-};
+} satisfies Record<string, ProviderConfig>;
 
 export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const;
 export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key]);

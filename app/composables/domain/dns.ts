@@ -64,7 +64,7 @@ const HTTP_STATUS_PATTERN = /(?:status|http error:?)\s*(\d{3})/i
 
 const getHttpStatus = (error: Error): number | null => {
   const match = error.message.match(HTTP_STATUS_PATTERN)
-  return match ? parseInt(match[1], 10) : null
+  return match?.[1] ? parseInt(match[1], 10) : null
 }
 
 const toError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error))

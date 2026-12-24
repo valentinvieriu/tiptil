@@ -45,6 +45,7 @@ export const isKnownWildcardTld = (tld: string | null): boolean =>
  */
 export const getThirdLevelOnlyZone = (domain: string): string | null => {
   const labels = domain.toLowerCase().replace(/\.$/, '').split('.')
-  if (labels.length !== 2) return null
-  return THIRD_LEVEL_ONLY_TLDS[labels[1]] ?? null
+  const tld = labels[1]
+  if (labels.length !== 2 || !tld) return null
+  return THIRD_LEVEL_ONLY_TLDS[tld] ?? null
 }

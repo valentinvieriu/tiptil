@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildUrlHash, isStateHash, parseUrlRequest, readUrlParams } from '../utils/urlState'
-import { TLD_GROUPS } from '../utils/resultPresentation'
+import { buildUrlHash, isStateHash, parseUrlRequest, readUrlParams } from '~/utils/urlState'
+import { TLD_GROUPS } from '~/utils/resultPresentation'
 
 const parse = (hash: string, search = '') => parseUrlRequest(readUrlParams(hash, search))
 const popular = TLD_GROUPS.find(group => group.key === 'popular')!.tlds

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { interpretCombinedResults } from '../composables/domain/analysis/interpretation'
-import { analyzeTxtRecordsForParking, isParkingNameserver } from '../composables/domain/analysis/parking'
+import { interpretCombinedResults } from '~/composables/domain/analysis/interpretation'
+import { analyzeTxtRecordsForParking, isParkingNameserver } from '~/composables/domain/analysis/parking'
 import {
   DNS_RECORD_TYPE_NS,
   DNS_RECORD_TYPE_SOA,
@@ -10,9 +10,9 @@ import {
   DNS_STATUS_NOERROR,
   DNS_STATUS_NXDOMAIN,
   DNS_STATUS_SERVFAIL,
-} from '../composables/domain/constants'
-import { DomainAvailabilityStatus } from '../composables/domain/types'
-import type { DnsResponse } from '../utils/DohResolver'
+} from '~/composables/domain/constants'
+import { DomainAvailabilityStatus } from '~/composables/domain/types'
+import type { DnsResponse } from '~/utils/DohResolver'
 
 const baseResponse = (status: number, overrides: Partial<DnsResponse> = {}): DnsResponse => ({
   Status: status,

@@ -36,7 +36,7 @@ const nowIso = (): string => new Date().toISOString()
 
 export const getRdapRootTld = (domain: string): string | null => {
   const labels = domain.toLowerCase().replace(/\.$/, '').split('.').filter(Boolean)
-  return labels.length > 1 ? labels[labels.length - 1] : null
+  return labels.length > 1 ? labels.at(-1) ?? null : null
 }
 
 export const resetRdapBootstrapCacheForTests = () => {

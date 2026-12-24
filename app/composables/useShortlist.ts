@@ -73,7 +73,7 @@ export const useShortlist = () => {
     const index = saved.value.findIndex(item => item.domain === domain)
     if (index === -1) return
     const current = saved.value[index]
-    if (current.tone === tone && current.href === href) return
+    if (!current || current.tone === tone && current.href === href) return
     saved.value.splice(index, 1, { ...current, tone, href })
   }
 

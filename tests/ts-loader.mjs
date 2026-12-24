@@ -28,7 +28,7 @@ const resolveWithExtension = async (basePath) => {
 
 export async function resolve(specifier, context, nextResolve) {
   if (specifier.startsWith('~/')) {
-    const candidate = await resolveWithExtension(resolvePath(rootDir, specifier.slice(2)))
+    const candidate = await resolveWithExtension(resolvePath(rootDir, 'app', specifier.slice(2)))
     if (candidate) {
       return {
         shortCircuit: true,

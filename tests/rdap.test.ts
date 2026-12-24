@@ -8,9 +8,9 @@ import {
   checkRdapDomain,
   getRdapSupportForRootTlds,
   resetRdapBootstrapCacheForTests,
-} from '../composables/domain/rdap'
-import { createResultCache, normalizeCheckRequest } from '../composables/domain/cache'
-import { DomainAvailabilityStatus, type DomainResult } from '../composables/domain/types'
+} from '~/composables/domain/rdap'
+import { createResultCache, normalizeCheckRequest } from '~/composables/domain/cache'
+import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 
 const bootstrapResponse = (services: Array<[string[], string[]]>) => ({
   version: '1.0',

@@ -171,6 +171,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ALL_TLDS, GROUP_LETTERS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
+import { popularTLDs } from '~/utils/tlds'
 import { parseDomainInput } from '~/utils/domainInput'
 
 const props = defineProps<{
@@ -195,7 +196,7 @@ const PLACEHOLDER = 'yourname'
 const inputEl = ref<HTMLInputElement | null>(null)
 const domain = ref('')
 const attempted = ref(false)
-const selected = ref<string[]>([...TLD_GROUPS[0].tlds])
+const selected = ref<string[]>([...popularTLDs])
 const pickerOpen = ref(false)
 const tldQuery = ref('')
 

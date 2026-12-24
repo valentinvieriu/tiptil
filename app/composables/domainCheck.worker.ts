@@ -139,10 +139,11 @@ const normalizeDomainProgressStage = (stage: CheckStage) => {
 // layer differs between providers. Determinism makes results reproducible
 // across runs of the same domain.
 const getOrderedProviders = (domain: string): DohProvider[] => {
-  if (configuredProviders.length === 0) return [];
   const primaryIndex = hashDomain(domain) % configuredProviders.length;
+  const primary = configuredProviders[primaryIndex];
+  if (!primary) return [];
   return [
-    configuredProviders[primaryIndex],
+    primary,
     ...configuredProviders.filter((_, index) => index !== primaryIndex),
   ];
 };

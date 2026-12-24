@@ -147,7 +147,8 @@ export async function sendDohMsg(
     throw new Error('Operation was cancelled');
   }
 
-  if (!packet.questions || packet.questions.length === 0) {
+  const question = packet.questions?.[0];
+  if (!question) {
     throw new Error('Invalid DNS packet format: at least one question is required');
   }
 
@@ -161,7 +162,6 @@ export async function sendDohMsg(
   externalSignal?.addEventListener('abort', abortFromExternal, { once: true });
 
   try {
-    const question = packet.questions[0];
     const params = new URLSearchParams({
       name: question.name,
       type: question.type.toString(),

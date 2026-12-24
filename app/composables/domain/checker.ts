@@ -140,7 +140,8 @@ export default async function checkDomainAvailability(
 ): Promise<DomainResult> {
     const startTime = performance.now()
     domain = domain.toLowerCase()
-    if (providers.length === 0) {
+    const [primaryProvider] = providers
+    if (!primaryProvider) {
         throw new Error('No DNS providers configured')
     }
 
@@ -196,7 +197,7 @@ export default async function checkDomainAvailability(
             domain,
             providerResults,
             isKnownWildcardTld: knownWildcardTld,
-            primaryProviderNames: [providers[0].name],
+            primaryProviderNames: [primaryProvider.name],
             initialReasons,
         })
 

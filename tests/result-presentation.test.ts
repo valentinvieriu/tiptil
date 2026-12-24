@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { DomainAvailabilityStatus, type DomainResult } from '../composables/domain/types'
+import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 import {
   compareTlds,
   describeResult,
@@ -14,7 +14,7 @@ import {
   isRoutineResult,
   parseResolverAnswers,
   splitDomain,
-} from '../utils/resultPresentation'
+} from '~/utils/resultPresentation'
 
 const makeResult = (overrides: Partial<DomainResult> = {}): DomainResult => ({
   domain: 'lumen.store',
