@@ -1,5 +1,6 @@
 import {
   DomainAvailabilityStatus,
+  type DnsEvidence,
   type DnsOutcome,
   type DomainResult,
   type UnsureReason,
@@ -423,14 +424,18 @@ const OUTCOME_WORDS: Record<DnsOutcome, string> = {
   'other-error': 'error',
   'no-answer': 'no answer',
 }
+// An NS answer that shows neither nameservers nor "no such domain" proves
+// nothing; only the DS answer comes from the registry's own zone.
+const outcomeWords = ({ outcome, recordType }: DnsEvidence) =>
+  outcome === 'exists' && recordType === 'NS' ? 'answered, but showed no nameservers' : OUTCOME_WORDS[outcome]
 const TROUBLED_OUTCOMES = new Set<DnsOutcome>(['server-failure', 'other-error', 'no-answer'])
 
 /** What each DNS service said, in the order asked: "Cloudflare: no such domain". */
 export const summarizeEvidence = (result: DomainResult): string => {
   const byProvider = new Map<string, Set<string>>()
-  result.evidence?.forEach(({ provider, outcome }) => {
-    if (!byProvider.has(provider)) byProvider.set(provider, new Set())
-    byProvider.get(provider)!.add(OUTCOME_WORDS[outcome])
+  result.evidence?.forEach(item => {
+    if (!byProvider.has(item.provider)) byProvider.set(item.provider, new Set())
+    byProvider.get(item.provider)!.add(outcomeWords(item))
   })
   return Array.from(byProvider, ([provider, words]) => `${provider}: ${Array.from(words).join(', then ')}`).join(' · ')
 }

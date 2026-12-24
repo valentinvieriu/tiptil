@@ -267,6 +267,11 @@ test('"What DNS said" lists only the services that were asked, one answer each',
     summarizeEvidence(makeResult({ evidence: [cloudflare('no-answer'), google('no-answer'), google('exists')] })),
     'Cloudflare: no answer · Google: no answer, then found the name',
   )
+  assert.equal(
+    summarizeEvidence(makeResult({ evidence: [cloudflare('exists'), google('exists')] })),
+    'Cloudflare: answered, but showed no nameservers · Google: found the name',
+    "an odd NS answer is not the registry's word",
+  )
   assert.equal(fact(makeResult(), 'What DNS said')!.emphasis, undefined)
   assert.equal(fact(makeResult({ evidence: [cloudflare('no-answer')] }), 'What DNS said')!.emphasis, 'warn')
   assert.equal(fact(makeResult({ evidence: undefined }), 'What DNS said'), undefined)
