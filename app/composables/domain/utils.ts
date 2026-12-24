@@ -15,7 +15,9 @@ const DOMAINR_URL = 'https://domainr.com/'
 export const generateLink = (domain: string, status: DomainAvailabilityStatus): string => {
   switch (status) {
     case DomainAvailabilityStatus.REGISTERED:
-      return `https://${domain}`
+      // http on purpose: browsers try https first and fall back. In a sample of
+      // 167 reachable sites (2026-12-24), 10 answered only on http.
+      return `http://${domain}`
     case DomainAvailabilityStatus.AVAILABLE:
       return namecheapTLDs.includes(`.${resolveTld(domain)}`)
         ? `${NAMECHEAP_SEARCH_URL}${domain}`

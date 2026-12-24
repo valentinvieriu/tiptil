@@ -106,18 +106,18 @@ test('links: a shop for free names, https for taken ones, a neutral page otherwi
   assert.equal(generateLink('lumen.pizza', AVAILABLE), `${namecheap}lumen.pizza`)
   assert.equal(generateLink('lumen.com.br', AVAILABLE), 'https://domainr.com/lumen.com.br')
   assert.equal(generateLink('lumen.jp', AVAILABLE), 'https://domainr.com/lumen.jp')
-  assert.equal(generateLink('lumen.co.za', REGISTERED), 'https://lumen.co.za')
-  assert.equal(generateLink('httplumen.com', REGISTERED), 'https://httplumen.com')
+  assert.equal(generateLink('lumen.co.za', REGISTERED), 'http://lumen.co.za')
+  assert.equal(generateLink('httplumen.com', REGISTERED), 'http://httplumen.com')
   for (const status of [RESERVED, INDETERMINATE, ERROR]) {
     assert.equal(generateLink('lumen.com', status), 'https://domainr.com/lumen.com')
   }
 })
 
-test('no status links to dan.com or over plain http', () => {
+test('no status links to dan.com, and only the taken site itself uses http', () => {
   for (const status of Object.values(DomainAvailabilityStatus)) {
     for (const tld of ALL_TLDS) {
       const url = new URL(generateLink(`lumen${tld}`, status))
-      assert.equal(url.protocol, 'https:')
+      assert.equal(url.protocol, status === DomainAvailabilityStatus.REGISTERED ? 'http:' : 'https:')
       assert.ok(!url.hostname.endsWith('dan.com'))
     }
   }
