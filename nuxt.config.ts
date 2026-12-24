@@ -1,5 +1,6 @@
-import { readdirSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { addPluginTemplate } from 'nuxt/kit'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
@@ -43,7 +44,7 @@ export default defineNuxtConfig({
     // page has mounted, and index.vue reads the search from the address on mount:
     // no #name= or ?name= link would start (nuxt/nuxt#36916). The mark is only
     // needed by pages that render from their query, so leave it out.
-    () => {
+    (_options, nuxt) => {
       addPluginTemplate({
         filename: 'keep-address.server.mjs',
         getContents: () => `import { defineNuxtPlugin } from '#app'
@@ -53,6 +54,20 @@ export default defineNuxtPlugin(nuxtApp => {
   })
 })
 `,
+      })
+      // This leans on Nuxt internals, so stop the build when an update changes them.
+      nuxt.hook('nitro:build:public-assets', nitro => {
+        const router = new URL('pages/runtime/plugins/router.js', import.meta.resolve('nuxt'))
+        const page = readFileSync(join(nitro.options.output.publicDir, 'index.html'), 'utf8')
+        const markDecides = readFileSync(fileURLToPath(router), 'utf8').includes(
+          'const hasDeferredRoute = import.meta.client && nuxtApp.isHydrating && nuxtApp.payload.prerenderedAt && ',
+        )
+        if (!markDecides || !page.includes('__NUXT_DATA__') || page.includes('prerenderedAt')) {
+          throw new Error(
+            'Nuxt changed how a prerendered page starts, so #name= and ?name= links may no longer run. ' +
+              'Check both in a browser on the built page, then update the keep-address plugin in nuxt.config.ts.',
+          )
+        }
       })
     },
   ],
