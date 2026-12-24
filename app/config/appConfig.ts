@@ -55,15 +55,22 @@ export const KNOWN_WILDCARD_TLDS = new Set([
 // ccTLD registries that sell (almost) only third-level names such as com.br
 // or co.za. A second-level label directly under them is NXDOMAIN in DNS and
 // usually 404 in RDAP, yet it cannot be registered, so NXDOMAIN there must not
-// be read as availability. Evidence (2026-09-23): at most 2 of 10 mega-brand
-// labels (google, facebook, amazon, ...) are delegated directly under each of
-// these, versus 7-10 for open ccTLDs.
-// Maps each such TLD to the zone where names are actually sold.
+// be read as availability.
+// Maps each such TLD to the zone where names are actually sold. tiptil offers
+// that zone (utils/tlds.ts) and reads old links, stored selections and typed
+// names such as lumen.br as lumen.com.br.
+// Evidence (2026-12-24): at most 1 of 10 mega-brand labels (google, facebook,
+// amazon, ...) is delegated directly under each of these, versus 7-10 for most
+// open ccTLDs. A low count alone is no proof: .ir and .sy also have 1, but
+// sell direct names. Each mapped zone answers in DNS, has well-known brands
+// delegated under it, and gives NXDOMAIN for a random label. co.bw and co.zm
+// have no SOA of their own: their names sit in the bw and zm zones.
+// bd and eg were here until their registries' own shops sold direct names
+// (domain.eg and bdia.btcl.com.bd, checked 2026-12-24). kh and mz can follow:
+// their rules allow direct names, but DNS shows very few.
 export const THIRD_LEVEL_ONLY_TLDS: Record<string, string> = {
-  bd: 'com.bd',
   br: 'com.br',
   bw: 'co.bw',
-  eg: 'com.eg',
   gh: 'com.gh',
   il: 'co.il',
   kh: 'com.kh',

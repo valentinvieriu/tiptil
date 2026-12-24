@@ -39,6 +39,20 @@ export const resolveTld = (domain: string): string | null => {
 export const isKnownWildcardTld = (tld: string | null): boolean =>
   tld !== null && (KNOWN_WILDCARD_TLDS.has(tld) || KNOWN_WILDCARD_TLDS.has(`.${tld}`))
 
+// Own keys only: the TLD can be anything a visitor types, "constructor" included.
+const getSoldZone = (tld: string): string | null =>
+  Object.hasOwn(THIRD_LEVEL_ONLY_TLDS, tld) ? (THIRD_LEVEL_ONLY_TLDS[tld] ?? null) : null
+
+/**
+ * The ending to check for a given one, both with a leading dot. ".br" becomes
+ * ".com.br", because the .br registry sells only names one level down. Every
+ * other ending comes back unchanged.
+ */
+export const getSoldEnding = (ending: string): string => {
+  const zone = getSoldZone(normalize(ending))
+  return zone ? `.${zone}` : ending
+}
+
 /**
  * For a second-level name under a registry that only sells third-level names
  * (label.br rather than label.com.br), returns the zone where names are sold.
@@ -47,5 +61,5 @@ export const getThirdLevelOnlyZone = (domain: string): string | null => {
   const labels = domain.toLowerCase().replace(/\.$/, '').split('.')
   const tld = labels[1]
   if (labels.length !== 2 || !tld) return null
-  return THIRD_LEVEL_ONLY_TLDS[tld] ?? null
+  return getSoldZone(tld)
 }

@@ -41,6 +41,28 @@ test('a full domain alone checks just that domain', () => {
   assert.equal(parse('#name=lumen').tlds, undefined, 'no endings given keeps the visitor selection')
 })
 
+test('old links with an ending that is not sold check the one that is', () => {
+  assert.deepEqual(parse('#name=lumen&tlds=br').tlds, ['.com.br'])
+  assert.deepEqual(parse('#name=lumen&tlds=.ZA,de').tlds, ['.de', '.co.za'])
+  assert.deepEqual(parse('#name=lumen&tlds=br,com.br').tlds, ['.com.br'], 'both spellings are one ending')
+  assert.deepEqual(parse('#name=lumen&tlds=br').ignored, [])
+  assert.deepEqual(parse('#name=lumen.br').tlds, ['.com.br'])
+  assert.deepEqual(parse('#name=https://www.lumen.com.br/x').tlds, ['.com.br'])
+})
+
+test('two-label endings survive a written link', () => {
+  const hash = buildUrlHash({ label: 'lumen', tlds: ['.co.za', '.com.br', '.com'] })
+  assert.equal(hash, '#name=lumen&tlds=com,com.br,co.za')
+  assert.deepEqual(parse(hash).tlds, ['.com', '.com.br', '.co.za'])
+})
+
+test('the full country group is written as a group', () => {
+  const country = TLD_GROUPS.find(group => group.key === 'country')!.tlds
+  const hash = buildUrlHash({ label: 'lumen', tlds: [...country] })
+  assert.equal(hash, '#name=lumen&groups=country')
+  assert.deepEqual(parse(hash).tlds, country)
+})
+
 test('unknown endings, groups and filters are reported, never checked', () => {
   const request = parse('#name=lumen&tlds=com,notreal&groups=fancy&filter=weird')
   assert.deepEqual(request.tlds, ['.com'])
