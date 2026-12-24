@@ -263,7 +263,8 @@ test('on a wildcard ending, a name that behaves like a random name is available'
 
   assert.equal(result.status, AVAILABLE)
   assert.equal(result.wildcardDetected, true)
-  assert.deepEqual(asked, ['CF NS', 'CF NS random', 'GG NS', 'GG A', 'GG A random'])
+  assert.deepEqual(asked.slice(0, 3), ['CF NS', 'CF NS random', 'GG NS'])
+  assert.deepEqual(asked.slice(3).sort(), ['CF A', 'GG A', 'GG A random'])
   assert.deepEqual(outcomes(result), ['Cloudflare NS not-delegated', 'Google NS not-delegated'])
 })
 
@@ -271,6 +272,9 @@ test('on a wildcard ending, any difference from a random name blocks "available"
   const cases: Array<[Record<string, MockReply>, DomainAvailabilityStatus, string | undefined]> = [
     [{ 'GG A': answer('name.ph', DNS_RECORD_TYPE_A, '198.51.100.7') }, INDETERMINATE, 'cannot-tell'],
     [{ 'GG A': nodata('ph') }, INDETERMINATE, 'cannot-tell'],
+    // One resolver can still have the address from before the registration.
+    [{ 'CF A': nodata('ph') }, INDETERMINATE, 'cannot-tell'],
+    [{ 'CF A': answer('name.ph', DNS_RECORD_TYPE_A, '198.51.100.7') }, INDETERMINATE, 'cannot-tell'],
     [{ 'GG A': TIMEOUT }, INDETERMINATE, 'no-answer'],
     [{ 'GG NS': NX }, INDETERMINATE, 'cannot-tell'],
     [{ 'GG NS': SERVFAIL }, INDETERMINATE, 'cannot-tell'],
@@ -299,13 +303,12 @@ test('on a wildcard ending, an empty DS answer is no proof of existence', async 
   }
 })
 
-test('the address test takes each address from whichever resolver has it', async () => {
+test('the address test works with one resolver that refuses addresses', async () => {
   // Google first: the test then starts at Cloudflare, which refuses these addresses.
   const reversed = await check('name.ph', phWorld(), ACTIVE_DOH_PROVIDERS.toReversed())
   assert.equal(reversed.result.status, AVAILABLE)
   assert.deepEqual(reversed.asked.slice(-4).sort(), ['CF A', 'CF A random', 'GG A', 'GG A random'])
 
-  // Only the refused one is asked again.
   const mixed = await check('name.ph', phWorld({ 'GG A': SERVFAIL, 'CF A': PH_ADDRESS }))
   assert.equal(mixed.result.status, AVAILABLE)
   assert.deepEqual(mixed.asked.slice(-3).sort(), ['CF A', 'GG A', 'GG A random'])

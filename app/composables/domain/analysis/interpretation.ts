@@ -112,10 +112,13 @@ export const provesExistence = (answer: NameAnswer, wildcard: boolean | undefine
 
 const countProviders = (answers: NameAnswer[]): number => new Set(answers.map(answer => answer.provider)).size
 
-/** Two different resolvers say that the name does not exist, and none saw it. */
+/**
+ * Two different resolvers say that the name does not exist, and no answer hints
+ * that it does. An empty or odd NOERROR is no proof, but it is such a hint.
+ */
 const isAgreedNxDomain = (answers: NameAnswer[]): boolean =>
   countProviders(answers.filter(answer => answer.outcome === 'no-such-name')) >= 2 &&
-  !answers.some(answer => answer.outcome === 'not-delegated')
+  !answers.some(answer => answer.outcome === 'not-delegated' || answer.outcome === 'exists')
 
 /** Two different resolvers show no delegation, and no answer says anything else. */
 export const isAgreedUndelegated = (answers: NameAnswer[]): boolean => {

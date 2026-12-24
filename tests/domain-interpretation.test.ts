@@ -171,11 +171,10 @@ test('available needs two different resolvers that say "no such name"', () => {
   assert.equal(decide(['CF NS no-such-name']), `${INDETERMINATE}: cannot-tell`)
   assert.equal(decide(['CF NS no-such-name', 'CF DS no-such-name']), `${INDETERMINATE}: cannot-tell`)
   assert.equal(decide(['CF NS no-such-name', 'GG DS server-failure']), `${INDETERMINATE}: cannot-tell`)
-  // An empty answer hints that the name exists, so it blocks the agreement.
-  assert.equal(
-    decide(['CF NS no-such-name', 'GG DS no-such-name', 'CF DS not-delegated']),
-    `${INDETERMINATE}: cannot-tell`,
-  )
+  // An empty or odd answer hints that the name exists, so it blocks the agreement.
+  ;['CF DS not-delegated', 'CF NS exists'].forEach(hint => {
+    assert.equal(decide([hint, 'GG DS no-such-name', 'CF DS no-such-name']), `${INDETERMINATE}: cannot-tell`)
+  })
 })
 
 test('a missing answer is told apart from answers that do not decide', () => {

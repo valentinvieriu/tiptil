@@ -78,8 +78,10 @@ const testWildcard = async (suffix: string, provider: DohProvider, signal?: Abor
   return { randomName, wildcard, result }
 }
 
-const readAddresses = (result: ProviderQueryResult): string => {
-  if (result.status !== 'fulfilled' || result.value.Status !== DNS_STATUS_NOERROR) return ''
+// Undefined when the resolver gave no usable answer, empty when it says that
+// the name has no address.
+const readAddresses = (result: ProviderQueryResult): string | undefined => {
+  if (result.status !== 'fulfilled' || result.value.Status !== DNS_STATUS_NOERROR) return undefined
   const addresses = (result.value.Answer ?? []).filter(record => record.type === DNS_RECORD_TYPE_A)
   return Array.from(new Set(addresses.map(record => record.data)))
     .sort()
@@ -215,24 +217,34 @@ export default async function checkDomainAvailability(
     return outcome
   }
 
-  // Compares the name with a random one. Cloudflare often refuses addresses
-  // under .ph (missing signatures), so each name may get its address from
-  // either resolver, and the confirming resolver goes first.
+  // Compares the name with a random one. Both resolvers are asked about the
+  // name, because one of them can still have an answer from before it was
+  // registered. One usable answer is enough: Cloudflare often refuses addresses
+  // under .ph (missing signatures).
   const compareAddresses = async (resolvers: DohProvider[], randomName: string) => {
     let hasFailure = false
-    const findAddresses = async (name: string): Promise<string> => {
+    const findAddresses = async (provider: DohProvider, name: string) => {
+      const result = await query(provider, name, DNS_RECORD_TYPE_A)
+      hasFailure ||= result.status === 'rejected'
+      return readAddresses(result)
+    }
+    const findRandomAddresses = async () => {
       for (const provider of resolvers) {
-        const result = await query(provider, name, DNS_RECORD_TYPE_A)
-        const addresses = readAddresses(result)
+        const addresses = await findAddresses(provider, randomName)
         if (addresses) return addresses
-        hasFailure ||= result.status === 'rejected'
       }
       return ''
     }
 
-    const [own, random] = await Promise.all([findAddresses(domain), findAddresses(randomName)])
-    log.push(`Address test: ${domain} has ${own || 'none'}, a random name has ${random || 'none'}.`)
-    if (own && random) sharesWildcardAddress = own === random
+    const [random, ...all] = await Promise.all([
+      findRandomAddresses(),
+      ...resolvers.map(provider => findAddresses(provider, domain)),
+    ])
+    const own = all.filter(addresses => addresses !== undefined)
+    const shown = Array.from(new Set(own.map(addresses => addresses || 'none'))).join(' or ')
+    log.push(`Address test: ${domain} has ${shown || 'no usable answer'}, a random name has ${random || 'none'}.`)
+
+    if (random && own.length > 0) sharesWildcardAddress = own.every(addresses => addresses === random)
     else testFailed ||= hasFailure
   }
 
