@@ -93,7 +93,6 @@ test('a check asks the worker for 25 names at a time and never asks a registry',
   assert.deepEqual(domainsOf(groupedResults.value.available), ['lumen.test'])
   assert.deepEqual(domainsOf(groupedResults.value.notAvailable), ['lumen.example'])
   assert.deepEqual(domainsOf(groupedResults.value.other), ['lumen.invalid'])
-  assert.deepEqual(groupedResults.value.premium, [])
   assert.deepEqual(registryRequests, [])
 })
 

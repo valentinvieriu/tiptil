@@ -1,15 +1,9 @@
 import { popularTLDs, countryTLDs, customTLDs, namecheapTLDs } from '~/utils/tlds'
-import { KNOWN_WILDCARD_TLDS, THIRD_LEVEL_ONLY_TLDS } from '~/config/appConfig'
+import { THIRD_LEVEL_ONLY_TLDS } from '~/config/appConfig'
 
 const normalize = (entry: string): string => entry.toLowerCase().replace(/^\.+/, '')
 
-const knownTldEntries = [
-  ...popularTLDs,
-  ...countryTLDs,
-  ...customTLDs,
-  ...namecheapTLDs,
-  ...Array.from(KNOWN_WILDCARD_TLDS),
-]
+const knownTldEntries = [...popularTLDs, ...countryTLDs, ...customTLDs, ...namecheapTLDs]
 
 // Sort longest-first so .co.uk is matched before .uk.
 const knownTldsSorted: string[] = Array.from(new Set(knownTldEntries.map(normalize)))
@@ -35,9 +29,6 @@ export const resolveTld = (domain: string): string | null => {
   const parts = lower.split('.')
   return parts[parts.length - 1] || null
 }
-
-export const isKnownWildcardTld = (tld: string | null): boolean =>
-  tld !== null && (KNOWN_WILDCARD_TLDS.has(tld) || KNOWN_WILDCARD_TLDS.has(`.${tld}`))
 
 // Own keys only: the TLD can be anything a visitor types, "constructor" included.
 const getSoldZone = (tld: string): string | null =>

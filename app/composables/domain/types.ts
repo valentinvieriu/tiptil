@@ -17,12 +17,8 @@ export enum DomainAvailabilityStatus {
   // The registry answered "no record" but also said the name is not for sale
   // (reserved or blocked). Only a registry lookup can produce this.
   RESERVED = 'reserved',
-  /** @deprecated No DNS record proves a registry premium price. Being removed. */
-  PREMIUM = 'premium',
   INDETERMINATE = 'indeterminate',
   ERROR = 'error',
-  /** @deprecated Being removed with the scoring step. */
-  PENDING_CONFIRMATION = 'pending_confirmation',
 }
 
 // Per-provider summary surfaced on every DomainResult so consumers (worker
@@ -115,12 +111,9 @@ export interface DomainResult {
   errorMessage?: string
   link: string
   confidenceReasons: string[]
-  confidenceScore?: number
   dnssecValidated?: boolean
   wildcardDetected?: boolean
   isParkedByNs: boolean
-  /** @deprecated Being removed; TXT records no longer mark parking. */
-  isParkedByTxt?: boolean
   // Every DNS query that decided this result, in the order it was asked.
   evidence?: DnsEvidence[]
   // Set only when status is INDETERMINATE.

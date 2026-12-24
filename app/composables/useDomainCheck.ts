@@ -26,7 +26,6 @@ interface RdapCacheEntry {
 interface GroupedResults {
   available: DomainResult[]
   notAvailable: DomainResult[]
-  premium: DomainResult[]
   other: DomainResult[]
 }
 
@@ -57,7 +56,6 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
       result =>
         result.status === DomainAvailabilityStatus.REGISTERED || result.status === DomainAvailabilityStatus.RESERVED,
     ),
-    premium: results.filter(result => result.status === DomainAvailabilityStatus.PREMIUM),
     other: results.filter(
       result =>
         result.status === DomainAvailabilityStatus.INDETERMINATE || result.status === DomainAvailabilityStatus.ERROR,

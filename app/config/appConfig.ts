@@ -44,13 +44,6 @@ export const DNS_RETRY_DELAY_MS = 250
 // gets one short attempt.
 export const FOR_SALE_TIMEOUT_MS = 1500
 
-// Endings whose registry answers for names nobody registered (a wildcard).
-// Evidence (2026-12-24): NS and DS for a random name were asked at Cloudflare
-// and Google for all 179 endings in utils/tlds.ts and this file. Only these
-// two gave NOERROR; every other ending gave NXDOMAIN. The checker does not use
-// this list, it tests the ending itself; the page uses it for its wording.
-export const KNOWN_WILDCARD_TLDS = new Set(['.ph', '.ws'])
-
 // ccTLD registries that sell (almost) only third-level names such as com.br
 // or co.za. A second-level label directly under them is NXDOMAIN in DNS and
 // usually 404 in RDAP, yet it cannot be registered, so NXDOMAIN there must not
