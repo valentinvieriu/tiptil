@@ -25,13 +25,13 @@
           <span class="saved-tone">{{ TONE_LABELS[item.tone] }}</span>
         </span>
         <a
-          v-if="item.tone === 'free' || item.tone === 'confirmed' || item.tone === 'premium'"
+          v-if="item.href && (item.tone === 'free' || item.tone === 'confirmed')"
           :href="item.href"
           target="_blank"
           rel="noopener noreferrer"
           class="tt-link saved-link"
         >
-          {{ item.tone === 'premium' ? 'see price' : 'register' }}
+          register
           <span class="visually-hidden">{{ item.domain }} (opens in a new tab)</span>
         </a>
         <button
@@ -183,21 +183,20 @@ const handleClear = () => {
     inset 0 0 0 3.5px var(--tt-biro);
 }
 
-.saved-item.premium .saved-dot {
-  border-color: var(--tt-biro);
-  background: var(--tt-biro);
-  transform: rotate(45deg) scale(0.8);
-}
-
 .saved-item.unclear .saved-dot,
 .saved-item.error .saved-dot {
   border-style: dashed;
   border-color: var(--tt-biro);
 }
 
-.saved-item.parked .saved-dot,
-.saved-item.taken .saved-dot {
+.saved-item:is(.expiring, .forsale, .parked, .taken) .saved-dot {
   background: linear-gradient(135deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%);
+}
+
+.saved-item.reserved .saved-dot {
+  background:
+    linear-gradient(135deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%),
+    linear-gradient(45deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%);
 }
 
 .saved-main {

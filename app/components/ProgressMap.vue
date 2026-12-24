@@ -40,17 +40,29 @@
           :cy="table.y + TABLE / 2"
           r="4.2"
         />
-        <path
-          v-else-if="table.tone === 'premium'"
-          class="table-diamond"
-          :d="`M ${table.x + 7} ${table.y + 3} l 4 4 l -4 4 l -4 -4 z`"
-        />
-        <template v-else-if="table.tone === 'taken' || table.tone === 'parked'">
+        <template v-else-if="CROSSED.has(table.tone)">
           <path
             class="table-strike"
             :d="`M ${table.x + 2.5} ${table.y + TABLE - 2} Q ${table.x + 6} ${table.y + 6.5} ${table.x + TABLE - 2} ${table.y + 2.5}`"
           />
           <circle v-if="table.tone === 'parked'" class="table-tag" :cx="table.x + TABLE + 1" :cy="table.y - 1" r="2" />
+          <path
+            v-else-if="table.tone === 'forsale'"
+            class="table-tag"
+            :d="`M ${table.x + TABLE + 1} ${table.y - 4.4} l 3.4 3.4 l -3.4 3.4 l -3.4 -3.4 z`"
+          />
+          <circle
+            v-else-if="table.tone === 'expiring'"
+            class="table-clock"
+            :cx="table.x + TABLE + 1"
+            :cy="table.y - 1"
+            r="2.8"
+          />
+          <path
+            v-else-if="table.tone === 'reserved'"
+            class="table-strike"
+            :d="`M ${table.x + 2.5} ${table.y + 2.5} L ${table.x + TABLE - 2} ${table.y + TABLE - 2.5}`"
+          />
         </template>
       </g>
 
@@ -121,6 +133,9 @@ const GROUP_GAP = 12
 // left and right of the aisle's centre line.
 const STRIDE = 11
 const FOOT_OFFSET = 2.8
+
+// Names that are not free: each table gets the pencil strike.
+const CROSSED = new Set<BoardTone>(['taken', 'parked', 'forsale', 'expiring', 'reserved'])
 
 interface Table {
   domain: string
@@ -337,18 +352,13 @@ const walk = computed(() => {
   stroke-width: 1.6;
 }
 
-.table-diamond {
-  fill: var(--tt-biro);
-}
-
 .unclear .table-box,
 .error .table-box {
   stroke: var(--tt-biro);
   stroke-dasharray: 2.5 2;
 }
 
-.taken .table-box,
-.parked .table-box {
+:is(.taken, .parked, .forsale, .expiring, .reserved) .table-box {
   fill: var(--tt-paper-lo);
   stroke: var(--tt-ink-3);
 }
@@ -362,6 +372,12 @@ const walk = computed(() => {
 
 .table-tag {
   fill: var(--tt-biro);
+}
+
+.table-clock {
+  fill: var(--tt-paper);
+  stroke: var(--tt-biro);
+  stroke-width: 1.4;
 }
 
 .skipped .table-box {

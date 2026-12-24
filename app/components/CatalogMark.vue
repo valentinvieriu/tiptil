@@ -16,24 +16,28 @@
       <path v-if="tone === 'confirmed'" class="ink biro second" :d="SECOND_LOOP" pathLength="1" />
     </template>
 
-    <template v-else-if="tone === 'premium'">
-      <path class="ink biro" :d="WAVE" pathLength="1" />
-      <path class="ink biro second" :d="DOLLAR_S" pathLength="1" />
-      <path class="ink biro third" :d="DOLLAR_BAR" pathLength="1" />
-    </template>
-
     <template v-else-if="tone === 'unclear' || tone === 'error'">
       <path class="ink biro" :d="QUESTION" pathLength="1" />
       <path class="ink biro third" :d="QUESTION_DOT" pathLength="1" />
     </template>
 
-    <template v-else-if="tone === 'taken' || tone === 'parked'">
+    <template v-else-if="CROSSED.has(tone)">
       <path class="ink graphite" :d="STRIKES[variant % STRIKES.length]" pathLength="1" />
       <path class="ink graphite tail" :d="STRIKE_TAILS[variant % STRIKE_TAILS.length]" pathLength="1" />
       <template v-if="tone === 'parked'">
         <path class="ink biro second" :d="TAG" pathLength="1" />
         <path class="ink biro third" :d="TAG_HOLE" pathLength="1" />
       </template>
+      <template v-else-if="tone === 'forsale'">
+        <path class="ink biro second" :d="DOLLAR_S" pathLength="1" />
+        <path class="ink biro third" :d="DOLLAR_BAR" pathLength="1" />
+      </template>
+      <template v-else-if="tone === 'expiring'">
+        <path class="ink biro second" :d="CLOCK" pathLength="1" />
+        <path class="ink biro third" :d="CLOCK_HANDS" pathLength="1" />
+      </template>
+      <!-- Nobody has it and nobody can: crossed out twice, with no blue. -->
+      <path v-else-if="tone === 'reserved'" class="ink graphite back" :d="BACK_STRIKE" pathLength="1" />
     </template>
   </svg>
 </template>
@@ -53,6 +57,9 @@ withDefaults(
     still: false,
   },
 )
+
+// Names you cannot simply register: each gets the pencil strike.
+const CROSSED = new Set<BoardTone>(['taken', 'parked', 'forsale', 'expiring', 'reserved'])
 
 // Three hand-drawn loops, so a page of circled names doesn't look stamped.
 const LOOPS = [
@@ -75,9 +82,11 @@ const STRIKE_TAILS = [
   'M 101 17 C 105 13 109 10 114 8',
   'M 107 20 C 111 17 114 14 119 12',
 ]
-const WAVE = 'M 14 95 C 22 89 30 101 38 95 C 46 89 54 101 62 95 C 70 89 78 101 86 95 C 94 89 102 101 110 95'
+const BACK_STRIKE = 'M 13 15 C 42 33 74 60 108 84'
 const DOLLAR_S = 'M 121 -4 C 115 -10 104 -7 106 -1 C 108 5 122 5 122 13 C 122 21 108 21 104 15'
 const DOLLAR_BAR = 'M 113 -12 L 113 23'
+const CLOCK = 'M 114 -9 C 121 -8 125 -2 123.5 4 C 122 11 115 14 109 12.5 C 102 11 99 4 101 -2 C 103 -8 109 -11 117 -8'
+const CLOCK_HANDS = 'M 112 -4 L 112 2.6 L 116.6 5'
 const QUESTION = 'M 104 -2 C 104 -13 122 -13 122 -2 C 122 6 112 8 112 16'
 const QUESTION_DOT = 'M 112 23 L 112.4 23.6'
 const TAG = 'M 98 -8 L 115 -8 L 121 2 L 115 12 L 98 12 Z'
@@ -114,6 +123,10 @@ const TAG_HOLE = 'M 102.4 2 a 1.8 1.8 0 1 0 3.6 0 a 1.8 1.8 0 1 0 -3.6 0'
   --pen-dur: 110ms;
   stroke-width: calc(var(--pen-width, 2.2) * 0.55);
   animation-delay: 250ms;
+}
+
+.back {
+  animation-delay: 300ms;
 }
 
 .second {

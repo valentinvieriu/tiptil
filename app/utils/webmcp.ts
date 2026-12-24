@@ -1,11 +1,14 @@
 import type { DomainResult } from '~/composables/domain/types'
 import {
+  RESULT_TONES,
   TONE_LABELS,
   TONE_MEANING,
   describeResult,
+  getExpiryDate,
+  getForSaleOffer,
+  getRegistryNote,
   getResultAction,
   getResultTone,
-  getSoldAsName,
   getUnsureCause,
   type RdapSupportState,
   type ResultTone,
@@ -52,11 +55,11 @@ export interface WebMcpHost {
   snapshot: () => PageSnapshot
   /** Starts a search as a link would. Resolves once the check has started or failed to. */
   applyRequest: (request: UrlRequest) => Promise<void>
-  /** Asks the registries about these free names, through the usual consent step. */
+  /** Asks the registries about these names, through the usual consent step. */
   requestVerify: (domains: string[]) => VerifyRequest
   /** Resolves once the page knows which registries offer a lookup (or at the timeout). */
   registrySupportReady: () => Promise<void>
-  /** Domains the registry step can take now: free, not asked yet, registry offers lookups. */
+  /** Domains the registry step can take now: free or unsure, not answered yet, registry offers lookups. */
   verifiable: () => Promise<string[]>
   /** Resolves with the state once it leaves every state in `busy`, or at the timeout. */
   waitWhile: (busy: CheckState[], timeoutMs: number) => Promise<CheckState>
@@ -64,7 +67,6 @@ export interface WebMcpHost {
 }
 
 const GROUP_VALUES = ['popular', 'country', 'modern', 'all'] as const
-const STATUS_VALUES = Object.keys(TONE_MEANING) as ResultTone[]
 
 const CHECK_TIMEOUT_MS = 90_000
 // The visitor reads the notice before agreeing; give them time.
@@ -72,7 +74,7 @@ const CONSENT_TIMEOUT_MS = 120_000
 const VERIFY_TIMEOUT_MS = 60_000
 
 const DNS_CAVEAT =
-  'Results come from public DNS, asked from this browser. "free" means DNS strongly suggests nobody registered the name; it does not prove it. "confirmed" means the registry (RDAP) has no record either. The registrar gives the final answer at checkout.'
+  'Results come from public DNS, asked from this browser. "free" means DNS strongly suggests nobody registered the name; it does not prove it, because a registration that expired or was switched off can look the same. "confirmed" means the registry (RDAP) has no record either, but the name can still be reserved or cost more than normal. The registrar gives the final answer at checkout.'
 
 /** Turns tool input into the same request a link would make. */
 export const buildToolRequest = (input: { name?: unknown; tlds?: unknown; groups?: unknown }): UrlRequest => {
@@ -98,9 +100,18 @@ export interface ResultSummary {
   reason: string
   // Only for "unclear": why DNS could not decide.
   unsure_cause?: ReturnType<typeof getUnsureCause>
-  // The name a third-level-only registry actually sells (lumen.com.br).
-  sold_as?: string
-  registry?: { lookup: RdapSupportState; answer?: string }
+  registry?: {
+    lookup: RdapSupportState
+    answer?: string
+    // Only for "expiring", and "taken" on hold.
+    phase?: string
+    // A day, such as "2026-12-03".
+    expiry_date?: string
+    // The registry's own words, for "reserved".
+    note?: string
+  }
+  // The owner's own words and link, for "forsale". Not checked by tiptil.
+  for_sale?: { price?: string; text?: string; url?: string }
   next_step?: { label: string; url: string }
 }
 
@@ -113,15 +124,23 @@ export const summarizeResult = (result: DomainResult, rdapSupport: RdapSupportSt
     label: TONE_LABELS[status],
     reason: describeResult(result, rdapSupport),
   }
-  if (status === 'unclear') {
-    summary.unsure_cause = getUnsureCause(result)
-    const soldAs = getSoldAsName(result)
-    if (soldAs) summary.sold_as = soldAs
+  if (status === 'unclear') summary.unsure_cause = getUnsureCause(result)
+
+  const verification = result.rdapVerification
+  if (status === 'free' || status === 'unclear' || verification) {
+    const expiry = getExpiryDate(result)?.toISOString().slice(0, 10)
+    const note = getRegistryNote(result)
+    summary.registry = {
+      lookup: rdapSupport,
+      ...(verification ? { answer: verification.status } : {}),
+      ...(verification?.phase ? { phase: verification.phase } : {}),
+      ...(expiry ? { expiry_date: expiry } : {}),
+      ...(note ? { note } : {}),
+    }
   }
-  if (status === 'free' || status === 'confirmed' || result.rdapVerification) {
-    summary.registry = { lookup: rdapSupport }
-    if (result.rdapVerification) summary.registry.answer = result.rdapVerification.status
-  }
+
+  const offer = getForSaleOffer(result)
+  if (offer) summary.for_sale = offer
   if (action.href) summary.next_step = { label: action.label, url: action.href }
   return summary
 }
@@ -177,8 +196,9 @@ export const buildReport = (
   }
 
   // Free names first, then the ones worth a look, then the rest.
-  const order: ResultTone[] = ['confirmed', 'free', 'premium', 'unclear', 'parked', 'taken', 'error']
-  results.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || a.domain.localeCompare(b.domain))
+  results.sort(
+    (a, b) => RESULT_TONES.indexOf(a.status) - RESULT_TONES.indexOf(b.status) || a.domain.localeCompare(b.domain),
+  )
 
   const present = Object.keys(counts) as ResultTone[]
   return {
@@ -225,6 +245,8 @@ const stringList = (description: string, items: Record<string, unknown> = { type
   description,
 })
 
+// Results can hold text that a domain owner or a registry wrote (for_sale,
+// registry.note), so every tool marks its content as untrusted.
 export const createTools = (host: WebMcpHost): WebMcpTool[] => [
   {
     name: 'check_domains',
@@ -234,7 +256,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       'Give a name ("lumen") with endings and/or groups, or a full domain ("lumen.ai") alone. ' +
       'With a bare name and no endings, the endings the visitor selected last time are used. ' +
       'Replaces the search on the page and waits for the results (up to 90 seconds). ' +
-      'DNS suggests but cannot prove a domain is free; use verify_with_registry to confirm free names.',
+      'DNS suggests but cannot prove a domain is free; use verify_with_registry to confirm names.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -243,7 +265,9 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
           description:
             'A name such as "lumen", or a full domain such as "lumen.ai". Letters a to z, digits and hyphens, 2 to 63 characters.',
         },
-        tlds: stringList('Endings to check, with or without the dot: ["com", ".io", "dev"].'),
+        tlds: stringList(
+          'Endings to check, with or without the dot: ["com", ".io", "co.uk"]. Where a registry sells names one level down, "br" checks com.br.',
+        ),
         groups: stringList('Groups of endings: popular (18), country (105), modern (20), or all.', {
           type: 'string',
           enum: GROUP_VALUES,
@@ -252,13 +276,13 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       required: ['name'],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
     execute: async input => {
       const request = buildToolRequest(input)
       if (!request.name) return reply({ state: 'invalid', note: 'Give a name, such as "lumen" or "lumen.ai".' }, true)
       await host.applyRequest(request)
       await host.waitWhile(['checking'], CHECK_TIMEOUT_MS)
-      // So each free name says whether its registry can confirm it.
+      // So each free or unsure name says whether its registry can answer for it.
       await host.registrySupportReady()
       const report = buildReport(host.snapshot())
       return reply(report, report.state === 'invalid' || report.state === 'error')
@@ -275,37 +299,38 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       properties: {
         statuses: stringList(
           'Return only these statuses, such as ["free", "confirmed"]. Counts always cover every result.',
-          { type: 'string', enum: STATUS_VALUES },
+          { type: 'string', enum: [...RESULT_TONES] },
         ),
       },
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true, untrustedContentHint: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
     execute: async input => {
       const statuses = Array.isArray(input.statuses)
-        ? input.statuses.filter((status): status is ResultTone => STATUS_VALUES.includes(status as ResultTone))
+        ? input.statuses.filter((status): status is ResultTone => RESULT_TONES.includes(status as ResultTone))
         : undefined
       return reply(buildReport(host.snapshot(), { statuses }))
     },
   },
   {
     name: 'verify_with_registry',
-    title: 'Confirm free names with the registry',
+    title: 'Confirm names with the registry',
     description:
-      'Ask the registries (RDAP) whether names that DNS shows as free are really unregistered. ' +
+      'Ask the registries (RDAP) whether names that DNS shows as free, or cannot decide ("unclear"), are really unregistered. ' +
       'This leaves the browser: the registry can log the name, the IP address and the time, so the page asks the visitor to agree first ' +
-      '(once per device) and waits up to 2 minutes for them. Only free names whose registry offers lookups can be asked. ' +
-      'A free name becomes "confirmed" or "taken"; some registries cannot answer, which leaves it "unclear".',
+      '(once per device) and waits up to 2 minutes for them. Only free and unclear names whose registry offers lookups can be asked. ' +
+      'A name becomes "confirmed", "taken", "expiring" (its registration ended, but it is not free yet) or "reserved" (the registry does not sell it). ' +
+      'If a registry does not answer, the name keeps its DNS status, and you can ask again.',
     inputSchema: {
       type: 'object',
       properties: {
         domains: stringList(
-          'Free domains to confirm, such as ["lumen.io"]. Leave out to ask about every free name on the page.',
+          'Free or unclear domains to ask about, such as ["lumen.io"]. Leave out to ask about every such name on the page.',
         ),
       },
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: false, untrustedContentHint: false },
+    annotations: { readOnlyHint: false, untrustedContentHint: true },
     execute: async (input, client) => {
       const asked = Array.isArray(input.domains)
         ? input.domains
@@ -324,7 +349,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       if (request.status === 'nothing-to-verify') {
         return reply({
           ...buildReport(host.snapshot(), { domains: asked.length ? asked : undefined }),
-          note: 'No free name here can be asked: each is already confirmed, is not free, or its registry offers no lookup from a browser.',
+          note: 'No name here can be asked: DNS or the registry already settled each one, or its registry offers no lookup from a browser.',
         })
       }
 
@@ -359,7 +384,8 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
         ...(skipped.length
           ? {
               not_asked: skipped,
-              not_asked_note: 'Not free on the page, already confirmed, or the registry offers no lookup.',
+              not_asked_note:
+                'Not on the page, already settled by DNS or the registry, or the registry offers no lookup.',
             }
           : {}),
       })
