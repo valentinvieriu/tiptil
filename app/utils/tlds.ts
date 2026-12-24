@@ -19,6 +19,9 @@ export const popularTLDs = [
   '.xyz',
 ]
 
+// Where a registry sells only names one level down, the ending listed here is
+// the one it sells: .com.br, not .br. The pairs are in THIRD_LEVEL_ONLY_TLDS
+// (config/appConfig.ts), which also maps old links and typed names.
 export const countryTLDs = [
   '.de',
   '.cn',
@@ -26,7 +29,7 @@ export const countryTLDs = [
   '.nl',
   '.ru',
   '.eu',
-  '.br',
+  '.com.br',
   '.au',
   '.it',
   '.pl',
@@ -56,10 +59,10 @@ export const countryTLDs = [
   '.hu',
   '.sk',
   '.cl',
-  '.il',
+  '.co.il',
   '.nz',
   '.th',
-  '.za',
+  '.co.za',
   '.my',
   '.ar',
   '.id',
@@ -87,7 +90,7 @@ export const countryTLDs = [
   '.ke',
   '.bd',
   '.tn',
-  '.gh',
+  '.com.gh',
   '.ng',
   '.ae',
   '.sa',
@@ -96,7 +99,7 @@ export const countryTLDs = [
   '.kw',
   '.bh',
   '.jo',
-  '.lb',
+  '.com.lb',
   '.sy',
   '.am',
   '.ge',
@@ -104,11 +107,11 @@ export const countryTLDs = [
   '.uz',
   '.mn',
   '.bt',
-  '.np',
+  '.com.np',
   '.af',
-  '.kh',
+  '.com.kh',
   '.la',
-  '.mm',
+  '.com.mm',
   '.kg',
   '.tj',
   '.tm',
@@ -116,13 +119,13 @@ export const countryTLDs = [
   '.iq',
   '.dz',
   '.ly',
-  '.ye',
+  '.com.ye',
   '.sd',
   '.ao',
-  '.zm',
-  '.zw',
-  '.mz',
-  '.bw',
+  '.co.zm',
+  '.co.zw',
+  '.co.mz',
+  '.co.bw',
   '.na',
   '.mg',
 ]
@@ -151,6 +154,12 @@ export const customTLDs = [
   // ... Add all custom TLDs here
 ]
 
+// Endings that Namecheap sells, so a free name can link straight to its
+// checkout. Checked 2026-12-24 against the list its search page loads
+// (namecheap.com/domains/tlds.ashx, 574 endings): every ending below is in it,
+// and no other ending that tiptil offers is. Its "full TLD list" page shows only
+// about 50 rows, so do not copy from there. For an ending it does not sell, such
+// as .com.br, its search page says "Unsupported TLD".
 export const namecheapTLDs = [
   '.com',
   '.org',
@@ -201,4 +210,26 @@ export const namecheapTLDs = [
   '.icu',
   '.design',
   '.art',
+  '.blog',
+  '.site',
+  '.fr',
+  '.es',
+  '.ch',
+  '.sg',
+  '.my',
+  '.si',
+  '.la',
+  '.ninja',
+  '.beer',
+  '.pizza',
+  '.cool',
+  '.fashion',
+  '.fitness',
+  '.guru',
+  '.photography',
+  '.studio',
+  '.today',
+  '.zone',
+  '.rocks',
+  '.social',
 ]

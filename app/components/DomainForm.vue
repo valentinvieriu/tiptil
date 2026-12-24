@@ -163,9 +163,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ALL_TLDS, GROUP_LETTERS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
+import { GROUP_LETTERS, TLD_GROUPS, compareTlds, type TldGroup } from '~/utils/resultPresentation'
 import { popularTLDs } from '~/utils/tlds'
-import { parseDomainInput } from '~/utils/domainInput'
+import { parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
 
 const props = defineProps<{
   checking: boolean
@@ -199,9 +199,7 @@ const orderedSelection = computed(() => [...selected.value].sort(compareTlds))
 
 const parsed = computed(() => parseDomainInput(domain.value))
 
-const knownSuffix = computed(() =>
-  parsed.value.suffix && ALL_TLDS.includes(parsed.value.suffix) ? parsed.value.suffix : '',
-)
+const knownSuffix = computed(() => toKnownEnding(parsed.value.suffix) ?? '')
 
 const addsSuffix = computed(() => Boolean(knownSuffix.value) && !selectedSet.value.has(knownSuffix.value))
 const displayCount = computed(() => selectedCount.value + (addsSuffix.value ? 1 : 0))
@@ -399,11 +397,8 @@ const handleGlobalKeydown = (event: KeyboardEvent) => {
 
 onMounted(() => {
   try {
-    const stored = JSON.parse(localStorage.getItem(ENDINGS_KEY) ?? 'null')
-    if (Array.isArray(stored)) {
-      const known = stored.filter((tld): tld is string => typeof tld === 'string' && ALL_TLDS.includes(tld))
-      if (known.length > 0) selected.value = known
-    }
+    const stored = readStoredEndings(localStorage.getItem(ENDINGS_KEY))
+    if (stored) selected.value = stored
   } catch {
     // Keep the default selection.
   }

@@ -1,4 +1,4 @@
-import { parseDomainInput } from './domainInput'
+import { parseDomainInput, toKnownEnding } from './domainInput'
 import { ALL_TLDS, TLD_GROUPS, compareTlds, type TldGroupKey } from './resultPresentation'
 
 /*
@@ -16,8 +16,9 @@ export type ResultFilter = 'all' | TldGroupKey
 export interface UrlRequest {
   // The name as given; the form validates it like typed input.
   name?: string
-  // Known endings to check, with a leading dot, in curated order. Undefined
-  // means the link did not choose endings, so the visitor's selection stays.
+  // Known endings to check, with a leading dot, in curated order; "br" in a
+  // link gives ".com.br". Undefined means the link did not choose endings, so
+  // the visitor's selection stays.
   tlds?: string[]
   // Endings and groups tiptil does not know, as display text.
   ignored: string[]
@@ -59,7 +60,6 @@ export const URL_PARAM_KEYS = [
 
 const GROUP_KEYS = new Set<string>(TLD_GROUPS.map(group => group.key))
 const RESULT_FILTERS = new Set<string>(['all', ...GROUP_KEYS])
-const KNOWN_TLDS = new Set(ALL_TLDS)
 const MAX_SEARCH_LENGTH = 100
 
 /** True for a fragment that carries a search, not a plain anchor like #saved. */
@@ -103,8 +103,6 @@ const parseFlag = (value: string | undefined): boolean | undefined => {
   return undefined
 }
 
-const toEnding = (value: string) => `.${value.replace(/^\.+/, '')}`
-
 export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
   const ignored: string[] = []
   const name = first(params, 'name', 'q', 'domain')?.trim() || undefined
@@ -127,9 +125,9 @@ export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
     })
 
     endings?.forEach(value => {
-      const ending = toEnding(value)
-      if (KNOWN_TLDS.has(ending)) chosen.add(ending)
-      else ignored.push(ending)
+      const ending = toKnownEnding(value)
+      if (ending) chosen.add(ending)
+      else ignored.push(`.${value.replace(/^\.+/, '')}`)
     })
 
     tlds = Array.from(chosen).sort(compareTlds)
@@ -138,8 +136,9 @@ export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
     // ending the visitor happened to select last time.
     const { suffix } = parseDomainInput(name)
     if (suffix) {
-      if (KNOWN_TLDS.has(suffix)) {
-        tlds = [suffix]
+      const ending = toKnownEnding(suffix)
+      if (ending) {
+        tlds = [ending]
       } else {
         tlds = []
         ignored.push(suffix)
