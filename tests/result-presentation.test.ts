@@ -14,6 +14,7 @@ import {
   TONE_LABELS,
   TONE_MEANING,
   compareTlds,
+  describeRegistryStop,
   describeResult,
   getEvidenceFacts,
   getForSaleOffer,
@@ -113,12 +114,31 @@ test('a free row whose lookup failed stays likely free and says that the registr
   const failed = makeResult({ rdapVerification: rdap('error', { errorMessage: 'Failed to fetch' }) })
   assert.equal(getResultTone(failed), 'free')
   assert.equal(TONE_LABELS[getResultTone(failed)], 'likely free')
-  assert.equal(describeResult(failed, 'supported'), 'The registry did not answer. Ask again.')
+  assert.equal(
+    describeResult(failed, 'supported'),
+    'The registry did not answer. It may limit requests. Ask again later.',
+  )
   assert.equal(isRoutineResult(failed, 'supported'), false, 'the row must show it')
-  assert.equal(fact(failed, 'Registry (RDAP)')!.detail, 'No answer. Ask again')
+  assert.equal(fact(failed, 'Registry (RDAP)')!.detail, 'No answer. Ask again later')
 
   const limited = makeResult({ rdapVerification: rdap('rate_limited') })
   assert.match(describeResult(limited, 'supported'), /too many requests/)
+})
+
+test('a stopped batch says which names were left out, and that they did not change', () => {
+  const one = describeRegistryStop(1, ['lumen.me'])
+  assert.equal(one.title, 'A registry did not answer, so tiptil stopped asking it.')
+  assert.equal(
+    one.body,
+    'It may limit how many requests you can send. tiptil did not ask about 1 domain (.me). Its result has not changed. Ask again later.',
+  )
+
+  const many = describeRegistryStop(
+    2,
+    ['.me', '.ai', '.info', '.live', '.studio'].map(tld => `lumen${tld}`),
+  )
+  assert.match(many.title, /^2 registries did not answer/)
+  assert.match(many.body, /about 5 domains \(\.me, \.ai, \.info and 2 more\)\. Their results have not changed/)
 })
 
 test('a free row without a registry lookup points to the registrar', () => {
@@ -148,7 +168,7 @@ test('unsure rows say what DNS said', () => {
     'The DNS services gave different answers.',
   )
   assert.equal(describeResult(unsure({ evidence: [] })), 'The DNS answers do not show if this domain is free.')
-  assert.equal(describeResult(unsure({ rdapVerification: rdap('error') })), 'The registry did not answer. Ask again.')
+  assert.match(describeResult(unsure({ rdapVerification: rdap('error') })), /^The registry did not answer\./)
 })
 
 test('the unsure cause comes from the check, and a failed check can be run again', () => {
@@ -167,13 +187,23 @@ test('the unsure cause comes from the check, and a failed check can be run again
 test('expiring names explain their phase, show the date and promise nothing', () => {
   const redemption = found({ phase: 'redemption', expiresAt: '2026-12-03T10:00:00Z' })
   assert.match(describeResult(redemption), /only the old owner can get it back/)
+  assert.match(getResultMeaning(redemption), /not about to become free/)
   assert.match(getResultMeaning(redemption), /tiptil cannot tell if or when/)
-  assert.equal(fact(redemption, 'Expiry date at the registry')!.detail, '3 December 2026')
+  assert.equal(
+    fact(redemption, 'Registration end date')!.detail,
+    '3 December 2026. This is not the day it becomes free.',
+  )
+  assert.equal(
+    fact(found({ expiresAt: '2027-12-03T10:00:00Z' }), 'Registration end date')!.detail,
+    '3 December 2027',
+    'a name that is simply registered needs no such remark',
+  )
 
   const pending = found({ phase: 'pending-delete', expiresAt: 'soon', domainStatuses: ['pending delete'] })
-  assert.match(describeResult(pending), /about to delete it/)
-  assert.match(getResultMeaning(pending), /tiptil cannot tell when/)
-  assert.equal(fact(pending, 'Expiry date at the registry'), undefined, 'an unreadable date is left out')
+  assert.match(describeResult(pending), /can no longer get it back.*within days/)
+  assert.match(getResultMeaning(pending), /can no longer get it back.*anyone can register it/)
+  assert.match(getResultMeaning(pending), /tiptil cannot tell the exact time/)
+  assert.equal(fact(pending, 'Registration end date'), undefined, 'an unreadable date is left out')
   assert.equal(fact(pending, 'Status at the registry')!.detail, 'pending delete')
 })
 

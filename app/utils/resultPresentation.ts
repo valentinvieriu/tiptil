@@ -159,7 +159,7 @@ export const TONE_HINTS: Record<ResultTone, string> = {
   free: 'Public DNS has no record of it.',
   confirmed: 'The registry has no record of it either.',
   unclear: 'DNS cannot tell. The registry or a registrar can.',
-  expiring: 'It is not free yet, but it may become free soon.',
+  expiring: 'Its registration ended, but nobody else can register it yet.',
   forsale: 'Someone owns it and says that it is for sale.',
   parked: 'Someone registered it but does not use it. It is often for sale.',
   taken: 'Someone registered it.',
@@ -179,7 +179,7 @@ export const TONE_MEANING: Record<ResultTone, string> = {
   unclear:
     'DNS cannot tell if this domain is free. The registry can tell you, if it offers a lookup. A registrar can also tell you. Each of them sees the domain when you ask.',
   expiring:
-    'The registration of this domain ended, but the domain is not free yet. The registry still holds it. It may become free soon, but tiptil cannot tell when.',
+    'The registration of this domain ended, but nobody else can register it yet. The registry still holds it, for the old owner or until it deletes it. tiptil cannot tell if or when the domain becomes free.',
   forsale:
     'Someone owns this domain and says in DNS that it is for sale. The price, the text and the link come from the owner. tiptil did not check them.',
   parked:
@@ -209,8 +209,8 @@ export const getResultMeaning = (result: DomainResult, rdapSupport: RdapSupportS
   }
   if (tone === 'expiring') {
     return result.rdapVerification?.phase === 'pending-delete'
-      ? 'The registration of this domain ended, and the registry is about to delete the domain (pending delete). After that, anyone can register it. tiptil cannot tell when this happens, and other people can wait for the same domain.'
-      : 'The registration of this domain ended. The registry holds it for a time (redemption), and only the old owner can still get it back. If the old owner does not, the registry deletes it, and then anyone can register it. tiptil cannot tell if or when this happens.'
+      ? 'The registration of this domain ended, and the old owner can no longer get it back (pending delete). The registry normally deletes such a domain within days, and then anyone can register it. tiptil cannot tell the exact time, and other people can wait for the same domain.'
+      : 'The registration of this domain ended, and the registry holds the domain for the old owner (redemption). Only the old owner can get it back now, usually for up to about 30 days. The domain is not about to become free. If the old owner does not want it, the registry deletes it later. tiptil cannot tell if or when this happens.'
   }
   if (tone === 'taken' && rdapStatusOf(result) === 'found') {
     return result.rdapVerification?.phase === 'on-hold'
@@ -222,6 +222,24 @@ export const getResultMeaning = (result: DomainResult, rdapSupport: RdapSupportS
 
 export const joinNames = (names: string[]) =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+
+/** What to say when a batch left a registry server alone after it failed. */
+export const describeRegistryStop = (servers: number, notAsked: string[]) => {
+  const endings = Array.from(new Set(notAsked.map(getDomainTld)))
+  // Three names show which endings; a long list would hide the message.
+  const listed = endings.length > 4 ? [...endings.slice(0, 3), `${endings.length - 3} more`] : endings
+  const isOne = notAsked.length === 1
+  return {
+    title:
+      servers > 1
+        ? `${servers} registries did not answer, so tiptil stopped asking them.`
+        : 'A registry did not answer, so tiptil stopped asking it.',
+    body:
+      `${servers > 1 ? 'They' : 'It'} may limit how many requests you can send. ` +
+      `tiptil did not ask about ${notAsked.length} ${isOne ? 'domain' : 'domains'} (${joinNames(listed)}). ` +
+      `${isOne ? 'Its result has' : 'Their results have'} not changed. Ask again later.`,
+  }
+}
 
 // The DNS services that gave one of these answers, in the order tiptil asked.
 const providersSaying = (result: DomainResult, ...outcomes: DnsOutcome[]) =>
@@ -267,9 +285,10 @@ export const describeResult = (result: DomainResult, rdapSupport: RdapSupportSta
   if (tone === 'free' || tone === 'unclear') {
     // The registry's silence changes nothing about the DNS answer.
     if (rdapStatusOf(result) === 'rate_limited') {
-      return 'The registry got too many requests and did not answer. Ask again in a minute.'
+      return 'The registry got too many requests and did not answer. Ask again later.'
     }
-    if (rdapStatusOf(result) === 'error') return 'The registry did not answer. Ask again.'
+    // A block looks the same as a lost connection to a browser.
+    if (rdapStatusOf(result) === 'error') return 'The registry did not answer. It may limit requests. Ask again later.'
   }
 
   switch (tone) {
@@ -286,8 +305,8 @@ export const describeResult = (result: DomainResult, rdapSupport: RdapSupportSta
       return describeUnsure(result)
     case 'expiring':
       return result.rdapVerification?.phase === 'pending-delete'
-        ? 'Its registration ended. The registry is about to delete it.'
-        : 'Its registration ended. For now, only the old owner can get it back.'
+        ? 'The old owner can no longer get it back. The registry normally deletes it within days.'
+        : 'Its registration ended, but only the old owner can get it back now.'
     case 'forsale':
       return 'The owner says that it is for sale.'
     case 'parked':
@@ -475,7 +494,7 @@ const getRegistryFact = (result: DomainResult, rdapSupport: RdapSupportState): E
     case 'rate_limited':
       return { term, detail: 'No answer: too many requests. Ask again later', emphasis: 'warn' }
     case 'error':
-      return { term, detail: 'No answer. Ask again', emphasis: 'warn' }
+      return { term, detail: 'No answer. Ask again later', emphasis: 'warn' }
     default:
       break
   }
@@ -541,7 +560,10 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
       year: 'numeric',
       timeZone: 'UTC',
     })
-    facts.push({ term: 'Expiry date at the registry', detail })
+    facts.push({
+      term: 'Registration end date',
+      detail: getResultTone(result) === 'expiring' ? `${detail}. This is not the day it becomes free.` : detail,
+    })
   }
   const note = getRegistryNote(result)
   if (note) facts.push({ term: 'Text from the registry', detail: note })
