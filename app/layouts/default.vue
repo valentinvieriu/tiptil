@@ -33,9 +33,9 @@
   --tt-radius: 6px;
   --tt-radius-stamp: 3px;
 
-  --tt-display: "Archivo Variable", "Arial Narrow", "Roboto Condensed", sans-serif;
-  --tt-text: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --tt-mono: "Red Hat Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --tt-display: 'Archivo Variable', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  --tt-text: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --tt-mono: 'Red Hat Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 /* Dark theme: the same catalog printed on ink-soaked charcoal stock. */
@@ -167,12 +167,17 @@ b {
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition: box-shadow 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition:
+    box-shadow 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .tt-btn:hover:not(:disabled),
-.tt-btn[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-ink);
+.tt-btn[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 2px var(--tt-paper),
+    inset 0 0 0 3.5px var(--tt-ink);
 }
 
 .tt-btn:disabled {
@@ -208,7 +213,9 @@ b {
 }
 
 .tt-btn-sm:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tt-paper),
+    inset 0 0 0 2.5px var(--tt-ink);
 }
 
 .tt-btn-ink.tt-btn-sm:hover:not(:disabled) {
@@ -237,11 +244,13 @@ b {
   text-underline-offset: 4px;
   white-space: nowrap;
   cursor: pointer;
-  transition: text-decoration-color 140ms ease, color 140ms ease;
+  transition:
+    text-decoration-color 140ms ease,
+    color 140ms ease;
 }
 
 .tt-link:hover:not(:disabled),
-.tt-link[aria-expanded="true"] {
+.tt-link[aria-expanded='true'] {
   text-decoration-color: var(--tt-ink);
 }
 
@@ -260,7 +269,9 @@ b {
 }
 
 @keyframes tt-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

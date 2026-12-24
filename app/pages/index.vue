@@ -27,11 +27,13 @@
       <section class="index-col" aria-labelledby="page-title">
         <h1 id="page-title" class="tt-display">Is your name still free?</h1>
         <p class="lede">
-          Type a name, and tiptil checks it with each ending that you choose, such as .com or .io.
-          The checks run in your browser, so registrars (the companies that sell domains) do not see your search.
+          Type a name, and tiptil checks it with each ending that you choose, such as .com or .io. The checks run in
+          your browser, so registrars (the companies that sell domains) do not see your search.
         </p>
         <p v-if="linkIgnored.length" class="notice link-notice" role="status">
-          This link asked for {{ joinNames(linkIgnored) }}. tiptil does not check {{ linkIgnored.length === 1 ? 'it' : 'them' }}, so {{ linkIgnored.length === 1 ? 'it was' : 'they were' }} left out.
+          This link asked for {{ joinNames(linkIgnored) }}. tiptil does not check
+          {{ linkIgnored.length === 1 ? 'it' : 'them' }}, so
+          {{ linkIgnored.length === 1 ? 'it was' : 'they were' }} left out.
         </p>
         <DomainForm
           ref="formRef"
@@ -64,18 +66,27 @@
               <i v-for="step in stripSteps" :key="step.index" :class="{ on: step.on, latest: step.latest }"></i>
             </span>
             <span class="strip-text">
-              Checking {{ progressDone }} of {{ progressTotal }}<template v-if="counts.free"> · {{ counts.free }} free so far</template>
+              Checking {{ progressDone }} of {{ progressTotal
+              }}<template v-if="counts.free"> · {{ counts.free }} free so far</template>
             </span>
           </template>
           <template v-else>
             <span v-if="filtersActive" class="strip-filtered">filtered</span>
             <template v-for="item in tally" :key="item.key">
-              <button v-if="item.count > 0" type="button" class="tally" :class="item.key" @click="jumpTo(`group-${item.key}`)">
+              <button
+                v-if="item.count > 0"
+                type="button"
+                class="tally"
+                :class="item.key"
+                @click="jumpTo(`group-${item.key}`)"
+              >
                 <b>{{ item.count }}</b> {{ item.label }}
               </button>
               <span v-else class="tally idle" :class="item.key"><b>{{ item.count }}</b> {{ item.label }}</span>
             </template>
-            <button v-if="filtersActive" type="button" class="tt-link strip-clear" @click="clearResultFilters">clear filter</button>
+            <button v-if="filtersActive" type="button" class="tt-link strip-clear" @click="clearResultFilters">
+              clear filter
+            </button>
           </template>
         </div>
         <p class="visually-hidden" role="status">{{ finalAnnouncement }}</p>
@@ -87,7 +98,10 @@
           </div>
 
           <div v-else-if="wasCancelled && skippedCount > 0" class="notice">
-            <p><strong>You stopped the check.</strong> tiptil did not check {{ skippedCount }} {{ skippedCount === 1 ? 'domain' : 'domains' }}.</p>
+            <p>
+              <strong>You stopped the check.</strong> tiptil did not check {{ skippedCount }}
+              {{ skippedCount === 1 ? 'domain' : 'domains' }}.
+            </p>
             <button type="button" class="tt-link" @click="rerunRequested">check the rest</button>
           </div>
 
@@ -99,7 +113,9 @@
           </div>
 
           <details v-if="progress.errors && progress.errors.length" class="notice warn">
-            <summary>{{ progress.errors.length }} {{ progress.errors.length === 1 ? 'error' : 'errors' }} during the check</summary>
+            <summary>
+              {{ progress.errors.length }} {{ progress.errors.length === 1 ? 'error' : 'errors' }} during the check
+            </summary>
             <ul>
               <li v-for="(error, index) in progress.errors" :key="index">{{ error }}</li>
             </ul>
@@ -112,8 +128,18 @@
           <div v-if="showToolbar" class="toolbar">
             <label class="toolbar-filter">
               <span class="visually-hidden">Filter results by ending</span>
-              <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
-              <input v-model="resultSearch" type="search" class="mono" placeholder="Filter, for example .de" autocomplete="off" spellcheck="false" />
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="M10.5 10.5L14 14" />
+              </svg>
+              <input
+                v-model="resultSearch"
+                type="search"
+                class="mono"
+                placeholder="Filter, for example .de"
+                autocomplete="off"
+                spellcheck="false"
+              />
             </label>
             <div v-if="tldFilterOptions.length > 2" class="segmented" role="group" aria-label="Filter by group">
               <button
@@ -126,9 +152,7 @@
                 {{ option.label }} <span>{{ option.count }}</span>
               </button>
             </div>
-            <button v-if="filtersActive" type="button" class="tt-link" @click="clearResultFilters">
-              clear filter
-            </button>
+            <button v-if="filtersActive" type="button" class="tt-link" @click="clearResultFilters">clear filter</button>
           </div>
 
           <p v-if="filtersActive && filteredResultsCount === 0" class="empty-filter">
@@ -173,14 +197,22 @@
               <div>
                 <p id="consent-batch-title" class="consent-title tt-display">ask the registries?</p>
                 <p id="consent-batch-body" class="consent-body">
-                  Your browser sends {{ pendingRdapDomainCount }} {{ pendingRdapDomainCount === 1 ? 'domain' : 'domains' }}
+                  Your browser sends {{ pendingRdapDomainCount }}
+                  {{ pendingRdapDomainCount === 1 ? 'domain' : 'domains' }}
                   to the registry of each ending (RDAP). A registry is the company that runs an ending, such as .com.
-                  Each registry can record the domain, your IP address, and the time.
-                  If you agree, tiptil will not ask again on this device.
+                  Each registry can record the domain, your IP address, and the time. If you agree, tiptil will not ask
+                  again on this device.
                 </p>
               </div>
               <div class="consent-actions">
-                <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" data-consent-confirm @click="confirmRdapPrivacy">ask the registries</button>
+                <button
+                  type="button"
+                  class="tt-btn tt-btn-ink tt-btn-sm"
+                  data-consent-confirm
+                  @click="confirmRdapPrivacy"
+                >
+                  ask the registries
+                </button>
                 <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
               </div>
             </div>
@@ -209,13 +241,20 @@
                   <div>
                     <p class="consent-title tt-display">ask the {{ splitDomain(result.domain).tld }} registry?</p>
                     <p class="consent-body">
-                      Your browser sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP), the company that runs
-                      {{ splitDomain(result.domain).tld }}. The registry can record the domain, your IP address, and the time.
-                      If you agree, tiptil will not ask again on this device.
+                      Your browser sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP), the
+                      company that runs {{ splitDomain(result.domain).tld }}. The registry can record the domain, your
+                      IP address, and the time. If you agree, tiptil will not ask again on this device.
                     </p>
                   </div>
                   <div class="consent-actions">
-                    <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" data-consent-confirm @click="confirmRdapPrivacy">ask the registry</button>
+                    <button
+                      type="button"
+                      class="tt-btn tt-btn-ink tt-btn-sm"
+                      data-consent-confirm
+                      @click="confirmRdapPrivacy"
+                    >
+                      ask the registry
+                    </button>
                     <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
                   </div>
                 </div>
@@ -252,8 +291,13 @@
               <div class="subhead">
                 <h4 class="subhead-title">no answer</h4>
                 <span class="subhead-count">{{ unsureSplit['no-answer'].length }}</span>
-                <p class="subhead-note">The DNS services did not answer for these domains. Check them again. This is as private as the first check.</p>
-                <button type="button" class="tt-link" :disabled="isChecking" @click="rerunRequested">check these again</button>
+                <p class="subhead-note">
+                  The DNS services did not answer for these domains. Check them again. This is as private as the first
+                  check.
+                </p>
+                <button type="button" class="tt-link" :disabled="isChecking" @click="rerunRequested">
+                  check these again
+                </button>
               </div>
               <div class="rows">
                 <DomainResult
@@ -277,7 +321,10 @@
               <div class="subhead">
                 <h4 class="subhead-title">DNS cannot tell</h4>
                 <span class="subhead-count">{{ unsureSplit['cannot-tell'].length }}</span>
-                <p class="subhead-note">DNS cannot tell if these domains are free. A registrar can tell you, but the registrar will see the domain.</p>
+                <p class="subhead-note">
+                  DNS cannot tell if these domains are free. A registrar can tell you, but the registrar will see the
+                  domain.
+                </p>
               </div>
               <div class="rows">
                 <DomainResult
@@ -301,7 +348,10 @@
               <div class="subhead">
                 <h4 class="subhead-title">not sold at this level</h4>
                 <span class="subhead-count">{{ unsureSplit['not-sold-here'].length }}</span>
-                <p class="subhead-note">These registries sell names one level down, such as {{ notSoldExample }}. tiptil does not check those endings.</p>
+                <p class="subhead-note">
+                  These registries sell names one level down, such as {{ notSoldExample }}. tiptil does not check those
+                  endings.
+                </p>
               </div>
               <div class="rows compact-rows">
                 <DomainResult
@@ -346,7 +396,10 @@
               <h3 id="group-taken" class="group-title tt-display">taken</h3>
               <span class="count">{{ lists.taken.length }}</span>
               <span class="group-note">
-                <template v-if="parkedCount">{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked, so they come first.</template>
+                <template v-if="parkedCount"
+                  >{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked, so they come
+                  first.</template
+                >
               </span>
               <button
                 type="button"
@@ -368,20 +421,20 @@
               @click="showTaken = true"
             >
               <span v-if="takenSplit.parked.length" class="peek-label" aria-hidden="true">parked</span>
-              <span
-                v-for="result in takenSplit.parked"
-                :key="result.domain"
-                class="mono parked"
-                aria-hidden="true"
-              >{{ splitDomain(result.domain).tld }}</span>
-              <span v-if="takenSplit.parked.length && takenSplit.rest.length" class="peek-label" aria-hidden="true">taken</span>
+              <span v-for="result in takenSplit.parked" :key="result.domain" class="mono parked" aria-hidden="true">{{
+                splitDomain(result.domain).tld
+              }}</span>
+              <span v-if="takenSplit.parked.length && takenSplit.rest.length" class="peek-label" aria-hidden="true"
+                >taken</span
+              >
               <span
                 v-for="result in takenSplit.rest"
                 :key="result.domain"
                 class="mono"
                 :class="getResultTone(result)"
                 aria-hidden="true"
-              >{{ splitDomain(result.domain).tld }}</span>
+                >{{ splitDomain(result.domain).tld }}</span
+              >
             </button>
 
             <div v-else id="taken-rows">
@@ -455,24 +508,24 @@
               <span class="how-n" aria-hidden="true">1</span>
               <div>
                 <strong>Your browser asks DNS directly.</strong>
-                DNS is the address book of the internet. Your browser asks {{ providerNamesText }} if each domain is in it.
-                Your search does not go through tiptil.
+                DNS is the address book of the internet. Your browser asks {{ providerNamesText }} if each domain is in
+                it. Your search does not go through tiptil.
               </div>
             </li>
             <li>
               <span class="how-n" aria-hidden="true">2</span>
               <div>
                 <strong>No record usually means free.</strong>
-                If nobody registered a domain, it has no DNS records. But DNS cannot prove that a domain is free.
-                For this reason, tiptil says “likely free” and checks these domains a second time.
+                If nobody registered a domain, it has no DNS records. But DNS cannot prove that a domain is free. For
+                this reason, tiptil says “likely free” and checks these domains a second time.
               </div>
             </li>
             <li>
               <span class="how-n" aria-hidden="true">3</span>
               <div>
                 <strong>You decide when to ask the registry.</strong>
-                A registry is the company that runs an ending, such as .com. Its lookup (RDAP) gives a more certain answer.
-                But the lookup sends the domain to the registry, so tiptil asks you first.
+                A registry is the company that runs an ending, such as .com. Its lookup (RDAP) gives a more certain
+                answer. But the lookup sends the domain to the registry, so tiptil asks you first.
               </div>
             </li>
           </ol>
@@ -483,9 +536,8 @@
     <footer class="imprint">
       <TiptilMark class="imprint-mark" />
       <p>
-        The checks go from your browser to {{ providerNamesText }} DNS, not through tiptil.
-        A registry sees a domain only when you ask it.
-        A registrar sees a domain only when you open its link.
+        The checks go from your browser to {{ providerNamesText }} DNS, not through tiptil. A registry sees a domain
+        only when you ask it. A registrar sees a domain only when you open its link.
       </p>
     </footer>
   </div>
@@ -495,7 +547,13 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useDomainCheck, CheckStage, DomainAvailabilityStatus } from '~/composables/useDomainCheck'
 import { useShortlist } from '~/composables/useShortlist'
-import { canRequestRdapVerification, getRdapRootTld, getRdapSupportForRootTlds, type DomainResult, type RdapSupport } from '~/composables/domain'
+import {
+  canRequestRdapVerification,
+  getRdapRootTld,
+  getRdapSupportForRootTlds,
+  type DomainResult,
+  type RdapSupport,
+} from '~/composables/domain'
 import { ACTIVE_DOH_PROVIDER_KEYS, PROVIDERS } from '~/config/appConfig'
 import {
   compareTlds,
@@ -512,18 +570,26 @@ import {
 import { getThirdLevelOnlyZone } from '~/composables/domain/tld'
 import { splitParkedFirst, splitUnsureByCause } from '~/utils/resultGroups'
 import type DomainForm from '~/components/DomainForm.vue'
-import { URL_PARAM_KEYS, buildUrlHash, isStateHash, parseUrlRequest, readUrlParams, type UrlRequest } from '~/utils/urlState'
+import {
+  URL_PARAM_KEYS,
+  buildUrlHash,
+  isStateHash,
+  parseUrlRequest,
+  readUrlParams,
+  type UrlRequest,
+} from '~/utils/urlState'
 import { registerWebMcpTools, type CheckState, type WebMcpHost } from '~/utils/webmcp'
 
 const { checkDomains, verifyDomainWithRdap, groupedResults, progress, isChecking, cancelCheck } = useDomainCheck()
-const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } = useShortlist()
+const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } =
+  useShortlist()
 const results = groupedResults
 const wasCancelled = ref(false)
 type TldFilter = 'all' | TldGroupKey
-type RdapIntent = { type: 'single' | 'batch', domains: string[] }
+type RdapIntent = { type: 'single' | 'batch'; domains: string[] }
 
 const formRef = ref<InstanceType<typeof DomainForm> | null>(null)
-const requested = ref<{ label: string, tlds: string[] } | null>(null)
+const requested = ref<{ label: string; tlds: string[] } | null>(null)
 const checkError = ref('')
 const resultSearch = ref('')
 const tldFilter = ref<TldFilter>('all')
@@ -564,7 +630,7 @@ const toggleTheme = () => {
 }
 
 // What the form holds right now, so the catalog is printed before a check.
-const draft = ref<{ label: string, tlds: string[] }>({ label: '', tlds: [] })
+const draft = ref<{ label: string; tlds: string[] }>({ label: '', tlds: [] })
 
 onMounted(() => {
   isNight.value = document.documentElement.classList.contains('night')
@@ -579,17 +645,23 @@ onUnmounted(() => {
   clearTimeout(highlightTimer)
 })
 
-watch(() => progress.value.stage, (newStage) => {
-  if (newStage === CheckStage.CANCELLED) {
-    wasCancelled.value = true
-  }
-})
+watch(
+  () => progress.value.stage,
+  newStage => {
+    if (newStage === CheckStage.CANCELLED) {
+      wasCancelled.value = true
+    }
+  },
+)
 
-watch(() => isChecking.value, (newValue) => {
-  if (newValue === true) {
-    wasCancelled.value = false
-  }
-})
+watch(
+  () => isChecking.value,
+  newValue => {
+    if (newValue === true) {
+      wasCancelled.value = false
+    }
+  },
+)
 
 const allResults = computed<DomainResult[]>(() => [
   ...results.value.available,
@@ -607,16 +679,18 @@ watch(allResults, list => {
 })
 
 const resultRootTlds = computed(() =>
-  Array.from(new Set(
-    allResults.value
-      .map(result => getRdapRootTld(result.domain))
-      .filter((rootTld): rootTld is string => Boolean(rootTld))
-  )).sort()
+  Array.from(
+    new Set(
+      allResults.value
+        .map(result => getRdapRootTld(result.domain))
+        .filter((rootTld): rootTld is string => Boolean(rootTld)),
+    ),
+  ).sort(),
 )
 
 const resultRootTldKey = computed(() => resultRootTlds.value.join(','))
 
-watch(resultRootTldKey, async (rootTldKey) => {
+watch(resultRootTldKey, async rootTldKey => {
   const rootTlds = rootTldKey ? rootTldKey.split(',') : []
 
   if (rootTlds.length === 0) {
@@ -638,7 +712,7 @@ watch(resultRootTldKey, async (rootTldKey) => {
   // A failed bootstrap fetch says nothing about the TLD; leave it unknown so
   // the next result change asks again instead of hiding RDAP for the session.
   const definitiveSupport = Object.fromEntries(
-    Object.entries(supportByRootTld).filter(([, support]) => !support.retryable)
+    Object.entries(supportByRootTld).filter(([, support]) => !support.retryable),
   )
   rdapSupportByRootTld.value = {
     ...rdapSupportByRootTld.value,
@@ -691,7 +765,9 @@ const shownLabel = computed(() => requested.value?.label ?? (draft.value.label |
 const endingCodes = computed(() => getEndingCodes(boardEntries.value))
 
 const progressTotal = computed(() => boardEntries.value.length)
-const progressDone = computed(() => boardEntries.value.filter(entry => entry.tone !== 'pending' && entry.tone !== 'skipped').length)
+const progressDone = computed(
+  () => boardEntries.value.filter(entry => entry.tone !== 'pending' && entry.tone !== 'skipped').length,
+)
 
 // Footsteps for the pinned strip; long scans share one step between several
 // endings so the strip stays a walk, not a wall.
@@ -712,7 +788,12 @@ const skippedCount = computed(() => boardEntries.value.filter(entry => entry.ton
 // The pinned tally: filtered counts while a result filter is active.
 const tally = computed(() => {
   const source = filtersActive.value
-    ? { free: lists.value.free.length, unclear: lists.value.unclear.length, premium: lists.value.premium.length, taken: lists.value.taken.length }
+    ? {
+        free: lists.value.free.length,
+        unclear: lists.value.unclear.length,
+        premium: lists.value.premium.length,
+        taken: lists.value.taken.length,
+      }
     : counts.value
   return [
     { key: 'free', label: 'free', count: source.free },
@@ -748,9 +829,11 @@ const failedProviders = computed(() => {
   if (checked.length < 3) return []
 
   const failures = new Map<string, number>()
-  checked.forEach(result => result.providerStatuses?.forEach(provider => {
-    if (!provider.ok) failures.set(provider.name, (failures.get(provider.name) ?? 0) + 1)
-  }))
+  checked.forEach(result =>
+    result.providerStatuses?.forEach(provider => {
+      if (!provider.ok) failures.set(provider.name, (failures.get(provider.name) ?? 0) + 1)
+    }),
+  )
 
   return Array.from(failures)
     .filter(([, count]) => count / checked.length >= 0.5)
@@ -768,9 +851,8 @@ const filteredResults = computed(() => {
 
   return allResults.value
     .filter(result => {
-      const matchesSearch = !query ||
-        result.domain.toLowerCase().includes(query) ||
-        getDomainTld(result.domain).startsWith(tldQuery)
+      const matchesSearch =
+        !query || result.domain.toLowerCase().includes(query) || getDomainTld(result.domain).startsWith(tldQuery)
 
       return matchesSearch && matchesTldFilter(result, tldFilter.value)
     })
@@ -783,9 +865,9 @@ const filteredGroups = computed(() => ({
   available: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.AVAILABLE),
   premium: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.PREMIUM),
   notAvailable: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.REGISTERED),
-  other: filteredResults.value.filter(result =>
-    result.status === DomainAvailabilityStatus.INDETERMINATE ||
-    result.status === DomainAvailabilityStatus.ERROR
+  other: filteredResults.value.filter(
+    result =>
+      result.status === DomainAvailabilityStatus.INDETERMINATE || result.status === DomainAvailabilityStatus.ERROR,
   ),
 }))
 
@@ -819,8 +901,9 @@ const notSoldExample = computed(() => {
 
 const variations = computed(() => {
   const label = requested.value?.label ?? ''
-  return [`get${label}`, `${label}hq`, `${label}app`, `try${label}`, `${label}-co`]
-    .filter(candidate => candidate.length <= 63)
+  return [`get${label}`, `${label}hq`, `${label}app`, `try${label}`, `${label}-co`].filter(
+    candidate => candidate.length <= 63,
+  )
 })
 
 const showToolbar = computed(() => boardEntries.value.length > TOOLBAR_THRESHOLD)
@@ -832,8 +915,7 @@ const getRdapSupport = (result: DomainResult) => {
   return rootTld ? rdapSupportByRootTld.value[rootTld] : undefined
 }
 
-const isRdapSupported = (result: DomainResult) =>
-  getRdapSupport(result)?.supported === true
+const isRdapSupported = (result: DomainResult) => getRdapSupport(result)?.supported === true
 
 const getRdapSupportState = (result: DomainResult) => {
   const support = getRdapSupport(result)
@@ -846,17 +928,15 @@ const getRdapSupportState = (result: DomainResult) => {
 }
 
 const rdapCandidateResults = computed(() =>
-  filteredGroups.value.available.filter(result =>
-    !result.rdapVerification &&
-    isRdapSupported(result)
-  )
+  filteredGroups.value.available.filter(result => !result.rdapVerification && isRdapSupported(result)),
 )
 
-const rdapUnsupportedCandidateCount = computed(() =>
-  filteredGroups.value.available.filter(result => {
-    const support = getRdapSupport(result)
-    return !result.rdapVerification && support && !support.supported
-  }).length
+const rdapUnsupportedCandidateCount = computed(
+  () =>
+    filteredGroups.value.available.filter(result => {
+      const support = getRdapSupport(result)
+      return !result.rdapVerification && support && !support.supported
+    }).length,
 )
 
 const pendingRdapDomainCount = computed(() => pendingRdapIntent.value?.domains.length ?? 0)
@@ -866,11 +946,10 @@ const rdapGroupActionLabel = computed(() => {
   return `ask the registries about all ${rdapCandidateResults.value.length}`
 })
 
-const countTldGroup = (filter: TldFilter) =>
-  allResults.value.filter(result => matchesTldFilter(result, filter)).length
+const countTldGroup = (filter: TldFilter) => allResults.value.filter(result => matchesTldFilter(result, filter)).length
 
-const tldFilterOptions = computed<Array<{ value: TldFilter, label: string, count: number }>>(() => {
-  const options: Array<{ value: TldFilter, label: string, count: number }> = [
+const tldFilterOptions = computed<Array<{ value: TldFilter; label: string; count: number }>>(() => {
+  const options: Array<{ value: TldFilter; label: string; count: number }> = [
     { value: 'all', label: 'all', count: totalResults.value },
     { value: 'popular', label: 'popular', count: countTldGroup('popular') },
     { value: 'country', label: 'country', count: countTldGroup('country') },
@@ -879,10 +958,7 @@ const tldFilterOptions = computed<Array<{ value: TldFilter, label: string, count
   return options.filter(option => option.value === 'all' || option.count > 0 || tldFilter.value === option.value)
 })
 
-const filtersActive = computed(() =>
-  resultSearch.value.trim().length > 0 ||
-  tldFilter.value !== 'all'
-)
+const filtersActive = computed(() => resultSearch.value.trim().length > 0 || tldFilter.value !== 'all')
 
 const clearResultFilters = () => {
   resultSearch.value = ''
@@ -913,7 +989,9 @@ const focusDomain = async (domain: string) => {
   element.focus({ preventScroll: true })
   highlightedDomain.value = domain
   clearTimeout(highlightTimer)
-  highlightTimer = setTimeout(() => { highlightedDomain.value = '' }, 1800)
+  highlightTimer = setTimeout(() => {
+    highlightedDomain.value = ''
+  }, 1800)
 }
 
 const handleToggleSave = (domain: string) => {
@@ -923,15 +1001,12 @@ const handleToggleSave = (domain: string) => {
 }
 
 const canVerifyRdap = (result: DomainResult) =>
-  !isChecking.value &&
-  canRequestRdapVerification(result) &&
-  isRdapSupported(result)
+  !isChecking.value && canRequestRdapVerification(result) && isRdapSupported(result)
 
 const isRdapPending = (domain: string) => rdapPendingDomains.value.has(domain)
 
 const isRdapPrivacyPromptFor = (domain: string) =>
-  pendingRdapIntent.value?.type === 'single' &&
-  pendingRdapIntent.value.domains.includes(domain)
+  pendingRdapIntent.value?.type === 'single' && pendingRdapIntent.value.domains.includes(domain)
 
 const setRdapPending = (domain: string, pending: boolean) => {
   const nextPendingDomains = new Set(rdapPendingDomains.value)
@@ -946,11 +1021,10 @@ const setRdapPending = (domain: string, pending: boolean) => {
 }
 
 const runRdapIntent = async (intent: RdapIntent) => {
-  const queue = Array.from(new Set(intent.domains))
-    .filter(domain => {
-      const result = allResults.value.find(candidate => candidate.domain === domain)
-      return result && canVerifyRdap(result) && !isRdapPending(domain)
-    })
+  const queue = Array.from(new Set(intent.domains)).filter(domain => {
+    const result = allResults.value.find(candidate => candidate.domain === domain)
+    return result && canVerifyRdap(result) && !isRdapPending(domain)
+  })
 
   if (queue.length === 0) return
 
@@ -1006,7 +1080,7 @@ const handleVerifyRdap = (domain: string) => {
 const handleVerifyAllRdap = () => {
   requestRdapVerification({
     type: 'batch',
-    domains: rdapCandidateResults.value.map(result => result.domain)
+    domains: rdapCandidateResults.value.map(result => result.domain),
   })
 }
 
@@ -1058,7 +1132,7 @@ const runCheck = async (label: string, tlds: string[]) => {
   }
 }
 
-const handleSubmit = async (data: { domain: string, tlds: string[] }) => {
+const handleSubmit = async (data: { domain: string; tlds: string[] }) => {
   linkInvalid.value = false
   if (!applyingLink) linkIgnored.value = []
   const label = data.domain.trim().toLowerCase()
@@ -1147,13 +1221,15 @@ const writeHash = (hash: string) => {
 }
 
 watch(
-  () => requested.value && buildUrlHash({
-    label: requested.value.label,
-    tlds: requested.value.tlds,
-    search: resultSearch.value,
-    filter: tldFilter.value,
-    taken: showTaken.value,
-  }),
+  () =>
+    requested.value &&
+    buildUrlHash({
+      label: requested.value.label,
+      tlds: requested.value.tlds,
+      search: resultSearch.value,
+      filter: tldFilter.value,
+      taken: showTaken.value,
+    }),
   hash => {
     if (!hash || !linkReady) return
     clearTimeout(hashWriteTimer)
@@ -1205,20 +1281,21 @@ onUnmounted(() => {
 // run the same search and read the same results as the visitor. The tools
 // (utils/webmcp.ts) drive this page, so the registry step keeps its consent.
 
-const until = (done: () => boolean, timeoutMs: number) => new Promise<void>(resolve => {
-  if (done()) return resolve()
-  let stop = () => {}
-  const timer = setTimeout(() => {
-    stop()
-    resolve()
-  }, timeoutMs)
-  stop = watch(done, value => {
-    if (!value) return
-    clearTimeout(timer)
-    stop()
-    resolve()
+const until = (done: () => boolean, timeoutMs: number) =>
+  new Promise<void>(resolve => {
+    if (done()) return resolve()
+    let stop = () => {}
+    const timer = setTimeout(() => {
+      stop()
+      resolve()
+    }, timeoutMs)
+    stop = watch(done, value => {
+      if (!value) return
+      clearTimeout(timer)
+      stop()
+      resolve()
+    })
   })
-})
 
 const webMcpHost: WebMcpHost = {
   snapshot: () => ({
@@ -1374,8 +1451,8 @@ onUnmounted(() => unregisterWebMcp())
   display: grid;
   grid-template-columns: minmax(290px, 1fr) minmax(0, 1.9fr) minmax(280px, 0.95fr);
   grid-template-areas:
-    "index catalog map"
-    "side catalog map";
+    'index catalog map'
+    'side catalog map';
   grid-template-rows: auto 1fr;
   column-gap: 30px;
   padding: 34px 0 64px;
@@ -1493,7 +1570,7 @@ button.tally:hover {
 }
 
 /* A jumped-to heading must not hide under the pinned strip. */
-.results h3[id^="group-"] {
+.results h3[id^='group-'] {
   scroll-margin-top: 72px;
 }
 
@@ -1511,8 +1588,12 @@ button.tally:hover {
   transition: background-color 300ms ease;
 }
 
-.strip-steps i:nth-child(odd) { transform: translateY(-2px) rotate(-12deg); }
-.strip-steps i:nth-child(even) { transform: translateY(2px) rotate(12deg); }
+.strip-steps i:nth-child(odd) {
+  transform: translateY(-2px) rotate(-12deg);
+}
+.strip-steps i:nth-child(even) {
+  transform: translateY(2px) rotate(12deg);
+}
 
 .strip-steps i.on {
   background: var(--tt-ink-2);
@@ -1725,12 +1806,12 @@ details.notice ul {
   font-variant-numeric: tabular-nums;
 }
 
-.segmented button[aria-pressed="true"] {
+.segmented button[aria-pressed='true'] {
   color: var(--tt-paper);
   background: var(--tt-ink);
 }
 
-.segmented button[aria-pressed="true"] span {
+.segmented button[aria-pressed='true'] span {
   color: var(--tt-paper);
   opacity: 0.7;
 }
@@ -1966,7 +2047,9 @@ details.notice ul {
 }
 
 .variation:hover {
-  box-shadow: inset 0 0 0 1.5px var(--tt-paper-hi), inset 0 0 0 2.5px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tt-paper-hi),
+    inset 0 0 0 2.5px var(--tt-ink);
 }
 
 /* How it works: numbered boxes, as in a catalog's visitor notes. */
@@ -2046,10 +2129,10 @@ details.notice ul {
   .spread {
     grid-template-columns: minmax(280px, 1fr) minmax(0, 1.8fr);
     grid-template-areas:
-      "index catalog"
-      "progress catalog"
-      "saved catalog"
-      "side catalog";
+      'index catalog'
+      'progress catalog'
+      'saved catalog'
+      'side catalog';
     grid-template-rows: auto auto auto 1fr;
   }
 
@@ -2090,11 +2173,11 @@ details.notice ul {
   .spread {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "index"
-      "catalog"
-      "progress"
-      "saved"
-      "side";
+      'index'
+      'catalog'
+      'progress'
+      'saved'
+      'side';
     grid-template-rows: none;
     padding-top: 24px;
   }

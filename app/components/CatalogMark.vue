@@ -41,15 +41,18 @@
 <script setup lang="ts">
 import type { BoardTone } from '~/utils/resultPresentation'
 
-withDefaults(defineProps<{
-  tone: BoardTone
-  variant?: number
-  // Marks in the key and headings are printed, not drawn live.
-  still?: boolean
-}>(), {
-  variant: 0,
-  still: false,
-})
+withDefaults(
+  defineProps<{
+    tone: BoardTone
+    variant?: number
+    // Marks in the key and headings are printed, not drawn live.
+    still?: boolean
+  }>(),
+  {
+    variant: 0,
+    still: false,
+  },
+)
 
 // Three hand-drawn loops, so a page of circled names doesn't look stamped.
 const LOOPS = [
@@ -129,7 +132,11 @@ const TAG_HOLE = 'M 102.4 2 a 1.8 1.8 0 1 0 3.6 0 a 1.8 1.8 0 1 0 -3.6 0'
 
 /* The one authored motion: a pen stroke, drawn once. */
 @keyframes pen-draw {
-  from { stroke-dashoffset: 1; }
-  to { stroke-dashoffset: 0; }
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 </style>

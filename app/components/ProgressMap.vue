@@ -2,9 +2,7 @@
   <section class="progress-map tt-panel" aria-labelledby="progress-title">
     <header class="map-head">
       <h2 id="progress-title" class="map-title tt-caps">Progress</h2>
-      <span v-if="checking && walk.group" class="map-current tt-caps">
-        Now checking: {{ walk.group.label }}
-      </span>
+      <span v-if="checking && walk.group" class="map-current tt-caps"> Now checking: {{ walk.group.label }} </span>
     </header>
 
     <!--
@@ -48,7 +46,10 @@
           :d="`M ${table.x + 7} ${table.y + 3} l 4 4 l -4 4 l -4 -4 z`"
         />
         <template v-else-if="table.tone === 'taken' || table.tone === 'parked'">
-          <path class="table-strike" :d="`M ${table.x + 2.5} ${table.y + TABLE - 2} Q ${table.x + 6} ${table.y + 6.5} ${table.x + TABLE - 2} ${table.y + 2.5}`" />
+          <path
+            class="table-strike"
+            :d="`M ${table.x + 2.5} ${table.y + TABLE - 2} Q ${table.x + 6} ${table.y + 6.5} ${table.x + TABLE - 2} ${table.y + 2.5}`"
+          />
           <circle v-if="table.tone === 'parked'" class="table-tag" :cx="table.x + TABLE + 1" :cy="table.y - 1" r="2" />
         </template>
       </g>
@@ -61,7 +62,9 @@
           :class="{ latest: print.latest }"
           :transform="`translate(${print.x.toFixed(1)} ${print.y.toFixed(1)}) rotate(${print.angle.toFixed(1)}) scale(0.72)`"
         >
-          <path d="M 0 -5.4 C 1.9 -5.4 2.5 -3 2.3 -1.2 C 2.1 0.6 1.3 1.4 0 1.4 C -1.3 1.4 -2.1 0.6 -2.3 -1.2 C -2.5 -3 -1.9 -5.4 0 -5.4 Z" />
+          <path
+            d="M 0 -5.4 C 1.9 -5.4 2.5 -3 2.3 -1.2 C 2.1 0.6 1.3 1.4 0 1.4 C -1.3 1.4 -2.1 0.6 -2.3 -1.2 C -2.5 -3 -1.9 -5.4 0 -5.4 Z"
+          />
           <ellipse cx="0" cy="3.9" rx="1.6" ry="1.8" />
         </g>
       </g>
@@ -119,12 +122,22 @@ const GROUP_GAP = 12
 const STRIDE = 11
 const FOOT_OFFSET = 2.8
 
-interface Table { domain: string, tone: BoardTone, x: number, y: number }
-interface Aisle { y: number, from: number, to: number, letter: string }
+interface Table {
+  domain: string
+  tone: BoardTone
+  x: number
+  y: number
+}
+interface Aisle {
+  y: number
+  from: number
+  to: number
+  letter: string
+}
 
 const layout = computed(() => {
   const cols = props.entries.length <= 24 ? 6 : props.entries.length <= 60 ? 9 : 12
-  const byLetter = new Map<string, { letter: string, label: string, entries: BoardEntry[] }>()
+  const byLetter = new Map<string, { letter: string; label: string; entries: BoardEntry[] }>()
   props.entries.forEach(entry => {
     const letter = getGroupLetter(entry.group)
     if (!byLetter.has(letter)) {
@@ -136,7 +149,7 @@ const layout = computed(() => {
 
   const tables: Table[] = []
   const aisles: Aisle[] = []
-  const groups: Array<{ letter: string, label: string, count: number, y: number }> = []
+  const groups: Array<{ letter: string; label: string; count: number; y: number }> = []
   let y = 5
 
   Array.from(byLetter.values())
@@ -180,7 +193,10 @@ const layout = computed(() => {
 const route = computed(() => {
   const points: Array<[number, number]> = []
   layout.value.aisles.forEach((aisle, index) => {
-    const ends: Array<[number, number]> = [[aisle.from, aisle.y], [aisle.to, aisle.y]]
+    const ends: Array<[number, number]> = [
+      [aisle.from, aisle.y],
+      [aisle.to, aisle.y],
+    ]
     points.push(...(index % 2 === 0 ? ends : ends.reverse()))
   })
   return points
@@ -306,7 +322,9 @@ const walk = computed(() => {
   fill: var(--tt-paper-hi);
   stroke: var(--tt-ink);
   stroke-width: 1.2;
-  transition: stroke 300ms ease, fill 300ms ease;
+  transition:
+    stroke 300ms ease,
+    fill 300ms ease;
 }
 
 .pending .table-box {
@@ -369,7 +387,9 @@ const walk = computed(() => {
 }
 
 @keyframes print-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 
 .group-legend {

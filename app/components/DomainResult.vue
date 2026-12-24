@@ -53,13 +53,7 @@
           {{ rdapLabel }}
         </button>
 
-        <button
-          type="button"
-          class="tt-link"
-          :aria-expanded="open"
-          :aria-controls="panelId"
-          @click="open = !open"
-        >
+        <button type="button" class="tt-link" :aria-expanded="open" :aria-controls="panelId" @click="open = !open">
           why?
         </button>
 
@@ -155,11 +149,14 @@ const log = computed(() => formatReasonLog(props.result))
 
 // Rows stay quiet: the circled stamp and the blue ending carry a free name,
 // so Register is a boxed outline and the check button keeps the only ink fill.
-const actionClass = computed(() => ({
-  primary: 'tt-btn tt-btn-sm register',
-  secondary: 'tt-btn tt-btn-sm',
-  quiet: 'tt-link',
-}[action.value.emphasis]))
+const actionClass = computed(
+  () =>
+    ({
+      primary: 'tt-btn tt-btn-sm register',
+      secondary: 'tt-btn tt-btn-sm',
+      quiet: 'tt-link',
+    })[action.value.emphasis],
+)
 
 const rdapLabel = computed(() => {
   if (props.rdapChecking) return 'asking the registry…'
@@ -173,7 +170,9 @@ const rdapLabel = computed(() => {
   position: relative;
   border-bottom: 1px solid var(--tt-hair);
   scroll-margin: 120px;
-  transition: background-color 400ms ease, box-shadow 400ms ease;
+  transition:
+    background-color 400ms ease,
+    box-shadow 400ms ease;
 }
 
 .result:focus {
@@ -182,11 +181,17 @@ const rdapLabel = computed(() => {
 
 .result.free,
 .result.confirmed,
-.result.premium { --tone: var(--tt-biro); }
+.result.premium {
+  --tone: var(--tt-biro);
+}
 .result.unclear,
-.result.error { --tone: var(--tt-ink); }
+.result.error {
+  --tone: var(--tt-ink);
+}
 .result.parked,
-.result.taken { --tone: var(--tt-ink-3); }
+.result.taken {
+  --tone: var(--tt-ink-3);
+}
 
 /* Arriving from the catalog: the row is ringed in biro for a moment. */
 .result.highlighted {
@@ -235,11 +240,11 @@ const rdapLabel = computed(() => {
 }
 
 /* Saved is a mark by your own hand, so it takes the biro. */
-.save[aria-pressed="true"] {
+.save[aria-pressed='true'] {
   color: var(--tt-biro);
 }
 
-.save[aria-pressed="true"] svg {
+.save[aria-pressed='true'] svg {
   fill: currentColor;
 }
 
@@ -435,9 +440,17 @@ const rdapLabel = computed(() => {
   overflow-wrap: anywhere;
 }
 
-.fact dd.good { color: var(--tt-biro); font-weight: 600; }
-.fact dd.bad { color: var(--tt-red-ink); font-weight: 600; }
-.fact dd.warn { font-weight: 600; }
+.fact dd.good {
+  color: var(--tt-biro);
+  font-weight: 600;
+}
+.fact dd.bad {
+  color: var(--tt-red-ink);
+  font-weight: 600;
+}
+.fact dd.warn {
+  font-weight: 600;
+}
 
 .log {
   margin-top: 16px;
@@ -482,7 +495,7 @@ const rdapLabel = computed(() => {
 }
 
 .log li.sub::before {
-  content: "↳ ";
+  content: '↳ ';
 }
 
 /* Touch: a 44px hit area around the star and the caption links, drawn
@@ -495,7 +508,7 @@ const rdapLabel = computed(() => {
 
   .save::after,
   .actions .tt-link::after {
-    content: "";
+    content: '';
     position: absolute;
     inset: 50% auto auto 50%;
     width: max(100%, 44px);

@@ -5,12 +5,7 @@
         Saved
         <span v-if="items.length" class="saved-count">{{ items.length }}</span>
       </h2>
-      <button
-        v-if="items.length"
-        type="button"
-        class="tt-link"
-        @click="copyList"
-      >
+      <button v-if="items.length" type="button" class="tt-link" @click="copyList">
         {{ copied ? 'copied' : 'copy list' }}
       </button>
     </header>
@@ -24,7 +19,8 @@
         <span class="saved-dot" aria-hidden="true"></span>
         <span class="saved-main">
           <span class="saved-name mono">
-            <span class="saved-label">{{ splitDomain(item.domain).label }}</span><strong>{{ splitDomain(item.domain).tld }}</strong>
+            <span class="saved-label">{{ splitDomain(item.domain).label }}</span
+            ><strong>{{ splitDomain(item.domain).tld }}</strong>
           </span>
           <span class="saved-tone">{{ TONE_LABELS[item.tone] }}</span>
         </span>
@@ -85,7 +81,9 @@ const copyList = async () => {
     await navigator.clipboard.writeText(props.items.map(item => item.domain).join('\n'))
     copied.value = true
     clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => { copied.value = false }, 1600)
+    copiedTimer = setTimeout(() => {
+      copied.value = false
+    }, 1600)
   } catch {
     copied.value = false
   }
@@ -96,7 +94,9 @@ const handleClear = () => {
   if (!confirmingClear.value) {
     confirmingClear.value = true
     clearTimeout(clearTimer)
-    clearTimer = setTimeout(() => { confirmingClear.value = false }, 3000)
+    clearTimer = setTimeout(() => {
+      confirmingClear.value = false
+    }, 3000)
     return
   }
 
@@ -178,7 +178,9 @@ const handleClear = () => {
 }
 
 .saved-item.confirmed .saved-dot {
-  box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-biro);
+  box-shadow:
+    inset 0 0 0 2px var(--tt-paper),
+    inset 0 0 0 3.5px var(--tt-biro);
 }
 
 .saved-item.premium .saved-dot {

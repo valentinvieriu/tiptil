@@ -26,15 +26,22 @@ export interface TldGroup {
 export const TLD_GROUPS: TldGroup[] = [
   { key: 'popular', label: 'Popular', blurb: 'The endings most people try first.', tlds: popularTLDs },
   { key: 'country', label: 'Country', blurb: 'Country endings, such as .de, .uk, and .jp.', tlds: countryTLDs },
-  { key: 'modern', label: 'Modern', blurb: 'Newer endings for a topic or a brand, such as .fun and .pizza.', tlds: customTLDs },
+  {
+    key: 'modern',
+    label: 'Modern',
+    blurb: 'Newer endings for a topic or a brand, such as .fun and .pizza.',
+    tlds: customTLDs,
+  },
 ]
 
 const tldOrder = new Map<string, number>()
 const tldGroupByTld = new Map<string, TldGroupKey>()
-TLD_GROUPS.forEach(group => group.tlds.forEach(tld => {
-  if (!tldOrder.has(tld)) tldOrder.set(tld, tldOrder.size)
-  if (!tldGroupByTld.has(tld)) tldGroupByTld.set(tld, group.key)
-}))
+TLD_GROUPS.forEach(group =>
+  group.tlds.forEach(tld => {
+    if (!tldOrder.has(tld)) tldOrder.set(tld, tldOrder.size)
+    if (!tldGroupByTld.has(tld)) tldGroupByTld.set(tld, group.key)
+  }),
+)
 
 export const ALL_TLDS = Array.from(tldOrder.keys())
 
@@ -66,7 +73,7 @@ export const getEndingCodes = (entries: BoardEntry[]) => {
   return codes
 }
 
-export const splitDomain = (domain: string): { label: string, tld: string } => {
+export const splitDomain = (domain: string): { label: string; tld: string } => {
   const resolved = resolveTld(domain)
   if (!resolved) return { label: domain, tld: '' }
   const tld = `.${resolved}`
@@ -110,7 +117,8 @@ export const getUnsureCause = (result: DomainResult): UnsureCause => {
   if (
     getThirdLevelOnlyZone(result.domain) ||
     result.confidenceReasons.some(reason => reason.includes('only sells third-level names'))
-  ) return 'not-sold-here'
+  )
+    return 'not-sold-here'
   if (result.wildcardDetected) return 'cannot-tell'
   if (getResultTone(result) === 'error' || result.providerStatuses?.some(provider => !provider.ok)) return 'no-answer'
   return 'cannot-tell'
@@ -143,10 +151,14 @@ export const TONE_HINTS: Record<ResultTone, string> = {
 // What the tone means in practice, shown when the evidence panel opens.
 export const TONE_MEANING: Record<ResultTone, string> = {
   free: 'DNS shows that this domain is very likely not registered. But DNS cannot prove it. The registrar gives the final answer when you buy the domain.',
-  confirmed: 'The registry has no record of this domain, so you can very likely register it. But at checkout, the registrar can still show that the domain is reserved or premium.',
-  unclear: 'DNS did not give a reliable answer for this domain. Ask a registrar if the domain is free. The registrar will see the domain when you ask.',
-  premium: 'The domain is probably free, but it costs more than a normal domain. The registry or a reseller sets this price.',
-  parked: 'Someone registered this domain but uses it only for a parking page, a placeholder page that often shows ads. Parked domains are often for sale, usually for more than the price of a new domain.',
+  confirmed:
+    'The registry has no record of this domain, so you can very likely register it. But at checkout, the registrar can still show that the domain is reserved or premium.',
+  unclear:
+    'DNS did not give a reliable answer for this domain. Ask a registrar if the domain is free. The registrar will see the domain when you ask.',
+  premium:
+    'The domain is probably free, but it costs more than a normal domain. The registry or a reseller sets this price.',
+  parked:
+    'Someone registered this domain but uses it only for a parking page, a placeholder page that often shows ads. Parked domains are often for sale, usually for more than the price of a new domain.',
   taken: 'Someone registered this domain and set it up in DNS.',
   error: 'The check failed before it got an answer. If you run the check again, it usually works.',
 }
@@ -183,11 +195,13 @@ const joinNames = (names: string[]) => {
 }
 
 // Sorted so the sentence doesn't flip with each domain's primary resolver.
-const providerNames = (result: DomainResult) =>
-  (result.providerStatuses ?? []).map(provider => provider.name).sort()
+const providerNames = (result: DomainResult) => (result.providerStatuses ?? []).map(provider => provider.name).sort()
 
 const failedProviderNames = (result: DomainResult) =>
-  (result.providerStatuses ?? []).filter(provider => !provider.ok).map(provider => provider.name).sort()
+  (result.providerStatuses ?? [])
+    .filter(provider => !provider.ok)
+    .map(provider => provider.name)
+    .sort()
 
 /**
  * True when a row's reason would just repeat its group's explanation (a clean
@@ -235,15 +249,19 @@ export const describeResult = (result: DomainResult, rdapSupport: RdapSupportSta
     case 'premium':
       return 'Its DNS records mark it as premium or for sale. The price is higher than normal.'
     case 'error':
-      return result.errorMessage ? `The check failed: ${result.errorMessage}` : 'The check failed before it got an answer.'
+      return result.errorMessage
+        ? `The check failed: ${result.errorMessage}`
+        : 'The check failed before it got an answer.'
     case 'unclear':
     default:
       break
   }
 
-  if (rdap === 'rate_limited') return 'The registry got too many requests and refused the lookup. Ask again in a minute.'
+  if (rdap === 'rate_limited')
+    return 'The registry got too many requests and refused the lookup. Ask again in a minute.'
   if (rdap === 'error') return 'The registry lookup failed. Ask again.'
-  if (rdap === 'unsupported') return `DNS showed the domain as free, but the ${tld} registry offers no lookup to confirm it.`
+  if (rdap === 'unsupported')
+    return `DNS showed the domain as free, but the ${tld} registry offers no lookup to confirm it.`
 
   const zone = getThirdLevelOnlyZone(result.domain)
   if (zone || hasReason(result, 'only sells third-level names')) {
@@ -288,8 +306,12 @@ const hostOf = (href: string) => {
 export const getResultAction = (result: DomainResult): ResultAction => {
   const tone = getResultTone(result)
 
-  const make = (label: string, href: string, emphasis: ResultAction['emphasis']): ResultAction =>
-    ({ label, href, host: hostOf(href), emphasis })
+  const make = (label: string, href: string, emphasis: ResultAction['emphasis']): ResultAction => ({
+    label,
+    href,
+    host: hostOf(href),
+    emphasis,
+  })
 
   switch (tone) {
     case 'free':
@@ -355,18 +377,20 @@ export const parseResolverAnswers = (reasons: string[]): ResolverAnswer[] => {
     byName.set(name, list)
   })
 
-  return Array.from(byName.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([name, texts]): ResolverAnswer => {
-    const errors = texts.filter(text => text.startsWith('Error - '))
-    const statuses = texts.filter(text => !text.startsWith('Error - '))
-    const has = (fragment: string) => statuses.some(text => text.startsWith(fragment))
+  return Array.from(byName.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, texts]): ResolverAnswer => {
+      const errors = texts.filter(text => text.startsWith('Error - '))
+      const statuses = texts.filter(text => !text.startsWith('Error - '))
+      const has = (fragment: string) => statuses.some(text => text.startsWith(fragment))
 
-    if (has('No Error')) return { name, summary: 'found the name', ok: true }
-    if (has('Non-Existent Domain')) return { name, summary: 'no such domain', ok: true }
-    if (has('Server Failure')) return { name, summary: 'server failure', ok: false }
-    if (statuses.length > 0) return { name, summary: 'gave an unusual answer', ok: false }
-    const timedOut = errors.some(text => /time(d)?[ -]?out|abort/i.test(text))
-    return { name, summary: timedOut ? 'no answer (timed out)' : 'no answer', ok: false }
-  })
+      if (has('No Error')) return { name, summary: 'found the name', ok: true }
+      if (has('Non-Existent Domain')) return { name, summary: 'no such domain', ok: true }
+      if (has('Server Failure')) return { name, summary: 'server failure', ok: false }
+      if (statuses.length > 0) return { name, summary: 'gave an unusual answer', ok: false }
+      const timedOut = errors.some(text => /time(d)?[ -]?out|abort/i.test(text))
+      return { name, summary: timedOut ? 'no answer (timed out)' : 'no answer', ok: false }
+    })
 }
 
 export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): EvidenceFact[] => {
@@ -402,9 +426,14 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
   if (tone === 'taken' || tone === 'parked' || tone === 'premium') {
     facts.push({
       term: 'Parking',
-      detail: result.isParkedByNs && result.isParkedByTxt
-        ? 'Parking nameservers and TXT notice'
-        : result.isParkedByNs ? 'Parking nameservers' : result.isParkedByTxt ? 'Parking TXT notice' : 'Not found',
+      detail:
+        result.isParkedByNs && result.isParkedByTxt
+          ? 'Parking nameservers and TXT notice'
+          : result.isParkedByNs
+            ? 'Parking nameservers'
+            : result.isParkedByTxt
+              ? 'Parking TXT notice'
+              : 'Not found',
       emphasis: isParked(result) ? 'warn' : undefined,
     })
   }
@@ -415,7 +444,10 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
   if (rdapStatus && RDAP_FACT[rdapStatus]) {
     facts.push(RDAP_FACT[rdapStatus])
   } else if (result.status !== DomainAvailabilityStatus.AVAILABLE) {
-    facts.push({ term: 'Registry (RDAP)', detail: 'Not asked. tiptil asks the registry only about names that look free.' })
+    facts.push({
+      term: 'Registry (RDAP)',
+      detail: 'Not asked. tiptil asks the registry only about names that look free.',
+    })
   } else {
     const detail = {
       checking: 'Finding out if the registry offers a lookup…',

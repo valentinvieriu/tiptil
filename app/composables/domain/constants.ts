@@ -49,5 +49,5 @@ export const DNS_STATUS_MESSAGES: Record<number, string> = {
   [DNS_STATUS_BADMODE]: 'Bad TKEY Mode',
   [DNS_STATUS_BADNAME]: 'Duplicate key name',
   [DNS_STATUS_BADALG]: 'Algorithm not supported',
-  [DNS_STATUS_BADTRUNC]: 'Bad Truncation'
-}; 
+  [DNS_STATUS_BADTRUNC]: 'Bad Truncation',
+}

@@ -4,8 +4,8 @@ import { DomainAvailabilityStatus, type DomainResult } from './types'
 // is intentionally not handled here: the form regex blocks non-ASCII labels.
 export const normalizeCheckRequest = (
   domainName: string,
-  selectedTLDs: string[]
-): { normalizedDomain: string, sortedTLDs: string[] } => ({
+  selectedTLDs: string[],
+): { normalizedDomain: string; sortedTLDs: string[] } => ({
   normalizedDomain: domainName.trim().toLowerCase(),
   sortedTLDs: Array.from(new Set(selectedTLDs.map(tld => tld.toLowerCase()))).sort(),
 })
@@ -25,7 +25,7 @@ const cloneResult = (result: DomainResult): DomainResult => JSON.parse(JSON.stri
  * then popular + country) only re-check the domains that are new or stale.
  */
 export const createResultCache = (ttlMs: number, now: () => number = Date.now) => {
-  const entries = new Map<string, { result: DomainResult, storedAt: number }>()
+  const entries = new Map<string, { result: DomainResult; storedAt: number }>()
 
   return {
     get(domain: string): DomainResult | undefined {

@@ -1,49 +1,56 @@
 // DNS Provider Configuration
 export interface ProviderConfig {
-  name: string;
-  baseUrl: string;
-  headers: Record<string, string>;
+  name: string
+  baseUrl: string
+  headers: Record<string, string>
 }
 
 export const PROVIDERS = {
-  'cloudflare': {
+  cloudflare: {
     name: 'Cloudflare',
     baseUrl: 'https://cloudflare-dns.com/dns-query',
-    headers: { 'Accept': 'application/dns-json' }
+    headers: { Accept: 'application/dns-json' },
   },
   // Quad9 answers NXDOMAIN for names on its threat-blocking lists, so an
   // NXDOMAIN from it is not pure registry evidence. Keep it out of the active
   // set unless the interpretation layer learns to discount that.
-  'quad9': {
+  quad9: {
     name: 'Quad9',
     baseUrl: 'https://dns.quad9.net/dns-query',
-    headers: { 'Accept': 'application/dns-json' }
+    headers: { Accept: 'application/dns-json' },
   },
-  'google': {
+  google: {
     name: 'Google',
     baseUrl: 'https://dns.google/resolve',
-    headers: { 'Accept': 'application/dns-json' }
-  }
-} satisfies Record<string, ProviderConfig>;
+    headers: { Accept: 'application/dns-json' },
+  },
+} satisfies Record<string, ProviderConfig>
 
-export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const;
-export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key]);
+export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const
+export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key])
 
 // Timeout and retry settings
-export const TIMEOUT_MS = 5000; // 5 seconds timeout
-export const MAX_RETRIES = 1; // Maximum number of retries for transient network/timeout errors
-export const INITIAL_RETRY_DELAY_MS = 250; // Initial delay before retrying
-export const MAX_RETRY_DELAY_MS = 2000; // Maximum delay for retries
-export const DNS_QUERY_TIMEOUT_MS = 2500;
-export const DNS_QUERY_RETRIES = 1;
-export const CONFIRMATION_TIMEOUT_MS = 3000;
-export const CONFIRMATION_RETRIES = 1;
+export const TIMEOUT_MS = 5000 // 5 seconds timeout
+export const MAX_RETRIES = 1 // Maximum number of retries for transient network/timeout errors
+export const INITIAL_RETRY_DELAY_MS = 250 // Initial delay before retrying
+export const MAX_RETRY_DELAY_MS = 2000 // Maximum delay for retries
+export const DNS_QUERY_TIMEOUT_MS = 2500
+export const DNS_QUERY_RETRIES = 1
+export const CONFIRMATION_TIMEOUT_MS = 3000
+export const CONFIRMATION_RETRIES = 1
 
 // Known TLDs that frequently use wildcards
 export const KNOWN_WILDCARD_TLDS = new Set([
-  '.tk', '.ml', '.ga', '.cf', '.gq', // Freenom TLDs
-  '.to', '.cc', '.ws', '.pw', // Several others known to use wildcards
-]);
+  '.tk',
+  '.ml',
+  '.ga',
+  '.cf',
+  '.gq', // Freenom TLDs
+  '.to',
+  '.cc',
+  '.ws',
+  '.pw', // Several others known to use wildcards
+])
 
 // ccTLD registries that sell (almost) only third-level names such as com.br
 // or co.za. A second-level label directly under them is NXDOMAIN in DNS and
@@ -53,10 +60,22 @@ export const KNOWN_WILDCARD_TLDS = new Set([
 // these, versus 7-10 for open ccTLDs.
 // Maps each such TLD to the zone where names are actually sold.
 export const THIRD_LEVEL_ONLY_TLDS: Record<string, string> = {
-  bd: 'com.bd', br: 'com.br', bw: 'co.bw', eg: 'com.eg', gh: 'com.gh',
-  il: 'co.il', kh: 'com.kh', lb: 'com.lb', mm: 'com.mm', mz: 'co.mz',
-  np: 'com.np', ye: 'com.ye', za: 'co.za', zm: 'co.zm', zw: 'co.zw',
-};
+  bd: 'com.bd',
+  br: 'com.br',
+  bw: 'co.bw',
+  eg: 'com.eg',
+  gh: 'com.gh',
+  il: 'co.il',
+  kh: 'com.kh',
+  lb: 'com.lb',
+  mm: 'com.mm',
+  mz: 'co.mz',
+  np: 'com.np',
+  ye: 'com.ye',
+  za: 'co.za',
+  zm: 'co.zm',
+  zw: 'co.zw',
+}
 
 // RDAP servers listed in the IANA bootstrap that a browser cannot use, because
 // they omit the CORS header (Access-Control-Allow-Origin) on "not found"
@@ -68,5 +87,16 @@ export const THIRD_LEVEL_ONLY_TLDS: Record<string, string> = {
 // zm answered 404 without the header (fi and most others do send it on 200).
 // mg redirects to plain http, na answers 403, and ng timed out.
 export const RDAP_BROWSER_BLOCKED_TLDS = new Set([
-  'ar', 'cx', 'fi', 'ke', 'lb', 'ly', 'mg', 'na', 'ng', 'sd', 'uz', 'zm',
-]);
+  'ar',
+  'cx',
+  'fi',
+  'ke',
+  'lb',
+  'ly',
+  'mg',
+  'na',
+  'ng',
+  'sd',
+  'uz',
+  'zm',
+])

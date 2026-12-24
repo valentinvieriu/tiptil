@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 
 import checkDomainAvailability from '~/composables/domain/checker'
@@ -12,12 +12,8 @@ import {
   DNS_RECORD_TYPE_TXT,
   DNS_STATUS_NOERROR,
   DNS_STATUS_NXDOMAIN,
-  DNS_STATUS_SERVFAIL,
 } from '~/composables/domain/constants'
-import {
-  DomainAvailabilityStatus,
-  ErrorCategory,
-} from '~/composables/domain/types'
+import { DomainAvailabilityStatus, ErrorCategory } from '~/composables/domain/types'
 import { ACTIVE_DOH_PROVIDERS } from '~/config/appConfig'
 import type { DnsResponse } from '~/utils/DohResolver'
 
@@ -27,10 +23,7 @@ interface DnsRequest {
   type: number
 }
 
-type MockDnsHandler = (
-  request: DnsRequest,
-  init?: RequestInit
-) => DnsResponse | Error | Promise<DnsResponse | Error>
+type MockDnsHandler = (request: DnsRequest, init?: RequestInit) => DnsResponse | Error | Promise<DnsResponse | Error>
 
 const activeProviders = ACTIVE_DOH_PROVIDERS.map(provider => ({
   name: provider.name,
@@ -49,23 +42,29 @@ const baseResponse = (status: number, overrides: Partial<DnsResponse> = {}): Dns
   ...overrides,
 })
 
-const exactNsResponse = (domain: string): DnsResponse => baseResponse(DNS_STATUS_NOERROR, {
-  Answer: [{
-    name: `${domain}.`,
-    type: DNS_RECORD_TYPE_NS,
-    TTL: 300,
-    data: 'ns1.example.net.',
-  }],
-})
+const exactNsResponse = (domain: string): DnsResponse =>
+  baseResponse(DNS_STATUS_NOERROR, {
+    Answer: [
+      {
+        name: `${domain}.`,
+        type: DNS_RECORD_TYPE_NS,
+        TTL: 300,
+        data: 'ns1.example.net.',
+      },
+    ],
+  })
 
-const authorityOnlySoaResponse = (): DnsResponse => baseResponse(DNS_STATUS_NOERROR, {
-  Authority: [{
-    name: 'test.',
-    type: DNS_RECORD_TYPE_SOA,
-    TTL: 300,
-    data: 'ns1.test. hostmaster.test. 1 7200 3600 1209600 3600',
-  }],
-})
+const authorityOnlySoaResponse = (): DnsResponse =>
+  baseResponse(DNS_STATUS_NOERROR, {
+    Authority: [
+      {
+        name: 'test.',
+        type: DNS_RECORD_TYPE_SOA,
+        TTL: 300,
+        data: 'ns1.test. hostmaster.test. 1 7200 3600 1209600 3600',
+      },
+    ],
+  })
 
 const timeoutError = (provider = 'https://dns.example/dns-query') =>
   new Error(`DoH request to ${provider} timed out after 2500ms`)
@@ -74,12 +73,11 @@ const withMockedFetch = async <T>(handler: MockDnsHandler, run: () => Promise<T>
   const originalFetch = globalThis.fetch
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input))
+    const url = new URL(String(input instanceof Request ? input.url : input))
     const domain = url.searchParams.get('name') || ''
     const type = Number(url.searchParams.get('type'))
-    const provider = activeProviders.find(candidate =>
-      `${url.origin}${url.pathname}` === candidate.baseUrl
-    )?.name || url.hostname
+    const provider =
+      activeProviders.find(candidate => `${url.origin}${url.pathname}` === candidate.baseUrl)?.name || url.hostname
 
     const response = await handler({ provider, domain, type }, init)
 
@@ -92,9 +90,7 @@ const withMockedFetch = async <T>(handler: MockDnsHandler, run: () => Promise<T>
       status: 200,
       statusText: 'OK',
       headers: {
-        get: (name: string) => name.toLowerCase() === 'content-type'
-          ? 'application/dns-json'
-          : null,
+        get: (name: string) => (name.toLowerCase() === 'content-type' ? 'application/dns-json' : null),
       },
       json: async () => response,
     } as Response
@@ -110,10 +106,13 @@ const withMockedFetch = async <T>(handler: MockDnsHandler, run: () => Promise<T>
 test('returns available when both active providers confirm NXDOMAIN', async () => {
   const requestedTypes: number[] = []
 
-  const result = await withMockedFetch(({ type }) => {
-    requestedTypes.push(type)
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability('available-example.test', activeProviders))
+  const result = await withMockedFetch(
+    ({ type }) => {
+      requestedTypes.push(type)
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability('available-example.test', activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.AVAILABLE)
   assert.equal(result.error, false)
@@ -127,13 +126,16 @@ test('returns available when both active providers confirm NXDOMAIN', async () =
 test('returns indeterminate promptly when one provider times out and one returns NXDOMAIN', async () => {
   const startedAt = performance.now()
 
-  const result = await withMockedFetch(({ provider }) => {
-    if (provider === 'Google') {
-      return timeoutError()
-    }
+  const result = await withMockedFetch(
+    ({ provider }) => {
+      if (provider === 'Google') {
+        return timeoutError()
+      }
 
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability('mixed-timeout.test', activeProviders))
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability('mixed-timeout.test', activeProviders),
+  )
 
   const durationMs = performance.now() - startedAt
 
@@ -145,17 +147,20 @@ test('returns indeterminate promptly when one provider times out and one returns
 test('returns registered when exact NS or SOA evidence exists', async () => {
   const domain = 'registered-example.test'
 
-  const result = await withMockedFetch(({ domain: requestedDomain, type }) => {
-    if (requestedDomain !== domain) {
+  const result = await withMockedFetch(
+    ({ domain: requestedDomain, type }) => {
+      if (requestedDomain !== domain) {
+        return baseResponse(DNS_STATUS_NXDOMAIN)
+      }
+
+      if (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA) {
+        return exactNsResponse(domain)
+      }
+
       return baseResponse(DNS_STATUS_NXDOMAIN)
-    }
-
-    if (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA) {
-      return exactNsResponse(domain)
-    }
-
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.REGISTERED)
   assert.equal(result.error, false)
@@ -164,17 +169,20 @@ test('returns registered when exact NS or SOA evidence exists', async () => {
 test('treats NOERROR authority-only SOA/NODATA as indeterminate', async () => {
   const domain = 'nodata-example.test'
 
-  const result = await withMockedFetch(({ domain: requestedDomain, provider, type }) => {
-    if (type === DNS_RECORD_TYPE_A || requestedDomain !== domain) {
+  const result = await withMockedFetch(
+    ({ domain: requestedDomain, provider, type }) => {
+      if (type === DNS_RECORD_TYPE_A || requestedDomain !== domain) {
+        return baseResponse(DNS_STATUS_NXDOMAIN)
+      }
+
+      if (provider === 'Cloudflare') {
+        return authorityOnlySoaResponse()
+      }
+
       return baseResponse(DNS_STATUS_NXDOMAIN)
-    }
-
-    if (provider === 'Cloudflare') {
-      return authorityOnlySoaResponse()
-    }
-
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
   assert.equal(result.error, false)
@@ -193,12 +201,15 @@ test('classifies fetch failures by provider health category', () => {
 test('queries SOA exactly once per provider when every primary answer is NXDOMAIN', async () => {
   const soaRequestsByProvider = new Map<string, number>()
 
-  const result = await withMockedFetch(({ provider, type }) => {
-    if (type === DNS_RECORD_TYPE_SOA) {
-      soaRequestsByProvider.set(provider, (soaRequestsByProvider.get(provider) ?? 0) + 1)
-    }
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability('soa-coverage.test', activeProviders))
+  const result = await withMockedFetch(
+    ({ provider, type }) => {
+      if (type === DNS_RECORD_TYPE_SOA) {
+        soaRequestsByProvider.set(provider, (soaRequestsByProvider.get(provider) ?? 0) + 1)
+      }
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability('soa-coverage.test', activeProviders),
+  )
 
   // SOA goes to every provider in the primary phase; confirmation reuses those
   // answers instead of asking the same resolver caches again.
@@ -210,26 +221,31 @@ test('queries SOA exactly once per provider when every primary answer is NXDOMAI
 test('wildcard signal survives sibling probe failure', async () => {
   const domain = 'partial-probe-wildcard.test'
 
-  const result = await withMockedFetch(({ domain: requestedDomain, provider, type }) => {
-    if (requestedDomain.endsWith(`.${domain}`)) {
-      // A probes succeed and indicate wildcard. AAAA probes time out.
-      // Pre-fix this combination caused Promise.all to reject the entire
-      // wildcard check, throwing away the positive A signal.
-      if (type === DNS_RECORD_TYPE_A) {
-        return baseResponse(DNS_STATUS_NOERROR, {
-          Answer: [{
-            name: `${requestedDomain}.`,
-            type: DNS_RECORD_TYPE_A,
-            TTL: 60,
-            data: '203.0.113.7',
-          }],
-        })
+  const result = await withMockedFetch(
+    ({ domain: requestedDomain, type }) => {
+      if (requestedDomain.endsWith(`.${domain}`)) {
+        // A probes succeed and indicate wildcard. AAAA probes time out.
+        // Pre-fix this combination caused Promise.all to reject the entire
+        // wildcard check, throwing away the positive A signal.
+        if (type === DNS_RECORD_TYPE_A) {
+          return baseResponse(DNS_STATUS_NOERROR, {
+            Answer: [
+              {
+                name: `${requestedDomain}.`,
+                type: DNS_RECORD_TYPE_A,
+                TTL: 60,
+                data: '203.0.113.7',
+              },
+            ],
+          })
+        }
+        return timeoutError()
       }
-      return timeoutError()
-    }
 
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.wildcardDetected, true, 'wildcard should be detected from the A probe even when AAAA fails')
   assert.notEqual(result.status, DomainAvailabilityStatus.AVAILABLE)
@@ -238,31 +254,36 @@ test('wildcard signal survives sibling probe failure', async () => {
 test('detects an AAAA-only wildcard zone', async () => {
   const domain = 'aaaa-wildcard.test'
 
-  const result = await withMockedFetch(({ domain: requestedDomain, type }) => {
-    // AAAA probes against the random wildcard subdomain return an AAAA answer
-    // even though A returns nothing.
-    if (requestedDomain.endsWith(`.${domain}`) && type === DNS_RECORD_TYPE_AAAA) {
-      return baseResponse(DNS_STATUS_NOERROR, {
-        Answer: [{
-          name: `${requestedDomain}.`,
-          type: DNS_RECORD_TYPE_AAAA,
-          TTL: 60,
-          data: '2001:db8::1',
-        }],
-      })
-    }
-    if (requestedDomain.endsWith(`.${domain}`) && type === DNS_RECORD_TYPE_A) {
-      return baseResponse(DNS_STATUS_NXDOMAIN)
-    }
+  const result = await withMockedFetch(
+    ({ domain: requestedDomain, type }) => {
+      // AAAA probes against the random wildcard subdomain return an AAAA answer
+      // even though A returns nothing.
+      if (requestedDomain.endsWith(`.${domain}`) && type === DNS_RECORD_TYPE_AAAA) {
+        return baseResponse(DNS_STATUS_NOERROR, {
+          Answer: [
+            {
+              name: `${requestedDomain}.`,
+              type: DNS_RECORD_TYPE_AAAA,
+              TTL: 60,
+              data: '2001:db8::1',
+            },
+          ],
+        })
+      }
+      if (requestedDomain.endsWith(`.${domain}`) && type === DNS_RECORD_TYPE_A) {
+        return baseResponse(DNS_STATUS_NXDOMAIN)
+      }
 
-    // Apex queries: NS/SOA/TXT all NXDOMAIN — the only thing that previously
-    // would have made this look like the apex is registered is the wildcard.
-    if (requestedDomain === domain) {
-      return baseResponse(DNS_STATUS_NXDOMAIN)
-    }
+      // Apex queries: NS/SOA/TXT all NXDOMAIN — the only thing that previously
+      // would have made this look like the apex is registered is the wildcard.
+      if (requestedDomain === domain) {
+        return baseResponse(DNS_STATUS_NXDOMAIN)
+      }
 
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   // Wildcard detected → wildcardDetected true; final status must NOT be
   // AVAILABLE because wildcard makes availability inference unsafe.
@@ -271,12 +292,15 @@ test('detects an AAAA-only wildcard zone', async () => {
 })
 
 test('exposes structured providerStatuses (ok flag per provider)', async () => {
-  const result = await withMockedFetch(({ provider }) => {
-    if (provider === 'Google') {
-      return timeoutError()
-    }
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability('mixed-status.test', activeProviders))
+  const result = await withMockedFetch(
+    ({ provider }) => {
+      if (provider === 'Google') {
+        return timeoutError()
+      }
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability('mixed-status.test', activeProviders),
+  )
 
   assert.ok(result.providerStatuses, 'providerStatuses should be set on the result')
   const cloudflare = result.providerStatuses!.find(s => s.name === 'Cloudflare')
@@ -301,22 +325,25 @@ test('confirmation timeout resolves to indeterminate', async () => {
   const domain = 'confirmation-timeout.test'
   const soaCallsByProvider = new Map<string, number>()
 
-  const result = await withMockedFetch(({ provider, domain: requestedDomain, type }) => {
-    if (requestedDomain !== domain) {
-      return baseResponse(DNS_STATUS_NXDOMAIN)
-    }
-
-    if (type === DNS_RECORD_TYPE_SOA) {
-      const count = soaCallsByProvider.get(provider) ?? 0
-      soaCallsByProvider.set(provider, count + 1)
-
-      if (provider === 'Google' || count > 0) {
-        return timeoutError()
+  const result = await withMockedFetch(
+    ({ provider, domain: requestedDomain, type }) => {
+      if (requestedDomain !== domain) {
+        return baseResponse(DNS_STATUS_NXDOMAIN)
       }
-    }
 
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+      if (type === DNS_RECORD_TYPE_SOA) {
+        const count = soaCallsByProvider.get(provider) ?? 0
+        soaCallsByProvider.set(provider, count + 1)
+
+        if (provider === 'Google' || count > 0) {
+          return timeoutError()
+        }
+      }
+
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
   assert.equal(result.error, false)
@@ -328,7 +355,7 @@ test('second-level names under third-level-only ccTLDs are never reported availa
   // *and* 404 in RDAP, yet cannot be registered.
   const result = await withMockedFetch(
     () => baseResponse(DNS_STATUS_NXDOMAIN),
-    () => checkDomainAvailability('tiptil.br', activeProviders)
+    () => checkDomainAvailability('tiptil.br', activeProviders),
   )
 
   assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
@@ -338,12 +365,15 @@ test('second-level names under third-level-only ccTLDs are never reported availa
 test('registered names under third-level-only ccTLDs are still registered', async () => {
   const domain = 'google.br'
 
-  const result = await withMockedFetch(({ domain: requestedDomain, type }) => {
-    if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
-      return exactNsResponse(domain)
-    }
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+  const result = await withMockedFetch(
+    ({ domain: requestedDomain, type }) => {
+      if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
+        return exactNsResponse(domain)
+      }
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.REGISTERED)
 })
@@ -352,35 +382,44 @@ test('registered domains skip the wildcard probe entirely', async () => {
   const domain = 'registered-no-probe.test'
   const requestedNames: string[] = []
 
-  await withMockedFetch(({ domain: requestedDomain, type }) => {
-    requestedNames.push(requestedDomain)
-    if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
-      return exactNsResponse(domain)
-    }
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+  await withMockedFetch(
+    ({ domain: requestedDomain, type }) => {
+      requestedNames.push(requestedDomain)
+      if (requestedDomain === domain && (type === DNS_RECORD_TYPE_NS || type === DNS_RECORD_TYPE_SOA)) {
+        return exactNsResponse(domain)
+      }
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
-  assert.deepEqual(requestedNames.filter(name => name !== domain), [])
+  assert.deepEqual(
+    requestedNames.filter(name => name !== domain),
+    [],
+  )
 })
 
 test('confirmation re-queries only providers whose primary SOA answer is missing', async () => {
   const domain = 'gap-fill.test'
   const soaCallsByProvider = new Map<string, number>()
 
-  const result = await withMockedFetch(({ provider, domain: requestedDomain, type }) => {
-    if (requestedDomain === domain && type === DNS_RECORD_TYPE_SOA) {
-      const count = (soaCallsByProvider.get(provider) ?? 0) + 1
-      soaCallsByProvider.set(provider, count)
+  const result = await withMockedFetch(
+    ({ provider, domain: requestedDomain, type }) => {
+      if (requestedDomain === domain && type === DNS_RECORD_TYPE_SOA) {
+        const count = (soaCallsByProvider.get(provider) ?? 0) + 1
+        soaCallsByProvider.set(provider, count)
 
-      // Google's primary SOA query fails on both attempts (initial + retry),
-      // then answers during confirmation.
-      if (provider === 'Google' && count <= 2) {
-        return timeoutError()
+        // Google's primary SOA query fails on both attempts (initial + retry),
+        // then answers during confirmation.
+        if (provider === 'Google' && count <= 2) {
+          return timeoutError()
+        }
       }
-    }
 
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.AVAILABLE)
   assert.equal(soaCallsByProvider.get('Cloudflare'), 1, 'Cloudflare already answered SOA NXDOMAIN; do not ask again')
@@ -390,12 +429,15 @@ test('confirmation re-queries only providers whose primary SOA answer is missing
 test('a resolver that also returned NOERROR for the apex cannot vote available', async () => {
   const domain = 'mixed-nodata.test'
 
-  const result = await withMockedFetch(({ provider, domain: requestedDomain, type }) => {
-    if (requestedDomain === domain && provider === 'Cloudflare' && type === DNS_RECORD_TYPE_SOA) {
-      return authorityOnlySoaResponse()
-    }
-    return baseResponse(DNS_STATUS_NXDOMAIN)
-  }, () => checkDomainAvailability(domain, activeProviders))
+  const result = await withMockedFetch(
+    ({ provider, domain: requestedDomain, type }) => {
+      if (requestedDomain === domain && provider === 'Cloudflare' && type === DNS_RECORD_TYPE_SOA) {
+        return authorityOnlySoaResponse()
+      }
+      return baseResponse(DNS_STATUS_NXDOMAIN)
+    },
+    () => checkDomainAvailability(domain, activeProviders),
+  )
 
   assert.equal(result.status, DomainAvailabilityStatus.INDETERMINATE)
 })

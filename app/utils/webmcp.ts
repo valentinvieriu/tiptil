@@ -22,7 +22,14 @@ import { parseUrlRequest, type UrlRequest } from './urlState'
  */
 
 export type CheckState =
-  'idle' | 'checking' | 'verifying' | 'awaiting-consent' | 'done' | 'cancelled' | 'error' | 'invalid'
+  | 'idle'
+  | 'checking'
+  | 'verifying'
+  | 'awaiting-consent'
+  | 'done'
+  | 'cancelled'
+  | 'error'
+  | 'invalid'
 
 export interface PageSnapshot {
   state: CheckState
@@ -37,7 +44,7 @@ export interface PageSnapshot {
 }
 
 export type VerifyRequest =
-  | { status: 'started' | 'awaiting-consent', domains: string[] }
+  | { status: 'started' | 'awaiting-consent'; domains: string[] }
   | { status: 'nothing-to-verify' }
 
 /** What the page lends the tools. Implemented in pages/index.vue. */
@@ -68,7 +75,7 @@ const DNS_CAVEAT =
   'Results come from public DNS, asked from this browser. "free" means DNS strongly suggests nobody registered the name; it does not prove it. "confirmed" means the registry (RDAP) has no record either. The registrar gives the final answer at checkout.'
 
 /** Turns tool input into the same request a link would make. */
-export const buildToolRequest = (input: { name?: unknown, tlds?: unknown, groups?: unknown }): UrlRequest => {
+export const buildToolRequest = (input: { name?: unknown; tlds?: unknown; groups?: unknown }): UrlRequest => {
   const params = new URLSearchParams()
   if (typeof input.name === 'string') params.set('name', input.name)
   const join = (value: unknown) =>
@@ -93,8 +100,8 @@ export interface ResultSummary {
   unsure_cause?: ReturnType<typeof getUnsureCause>
   // The name a third-level-only registry actually sells (lumen.com.br).
   sold_as?: string
-  registry?: { lookup: RdapSupportState, answer?: string }
-  next_step?: { label: string, url: string }
+  registry?: { lookup: RdapSupportState; answer?: string }
+  next_step?: { label: string; url: string }
 }
 
 export const summarizeResult = (result: DomainResult, rdapSupport: RdapSupportState): ResultSummary => {
@@ -144,7 +151,10 @@ export interface Report {
   caveat?: string
 }
 
-export const buildReport = (snapshot: PageSnapshot, options: { statuses?: ResultTone[], domains?: string[] } = {}): Report => {
+export const buildReport = (
+  snapshot: PageSnapshot,
+  options: { statuses?: ResultTone[]; domains?: string[] } = {},
+): Report => {
   // Results still on the page belong to the previous search, not this request.
   if (snapshot.state === 'invalid') {
     return {
@@ -173,7 +183,8 @@ export const buildReport = (snapshot: PageSnapshot, options: { statuses?: Result
   const present = Object.keys(counts) as ResultTone[]
   return {
     state: snapshot.state,
-    note: snapshot.state === 'error' && snapshot.checkError
+    note:
+      snapshot.state === 'error' && snapshot.checkError
         ? `${STATE_NOTES.error} ${snapshot.checkError}`
         : STATE_NOTES[snapshot.state],
     ...(snapshot.label ? { name: snapshot.label } : {}),
@@ -204,12 +215,15 @@ export interface WebMcpTool {
   title?: string
   description: string
   inputSchema: Record<string, unknown>
-  annotations?: { readOnlyHint?: boolean, untrustedContentHint?: boolean }
+  annotations?: { readOnlyHint?: boolean; untrustedContentHint?: boolean }
   execute: (input: Record<string, unknown>, client?: ToolClient) => Promise<ToolResult>
 }
 
-const stringList = (description: string, items: Record<string, unknown> = { type: 'string' }) =>
-  ({ type: 'array', items, description })
+const stringList = (description: string, items: Record<string, unknown> = { type: 'string' }) => ({
+  type: 'array',
+  items,
+  description,
+})
 
 export const createTools = (host: WebMcpHost): WebMcpTool[] => [
   {
@@ -224,9 +238,16 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     inputSchema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: 'A name such as "lumen", or a full domain such as "lumen.ai". Letters a to z, digits and hyphens, 2 to 63 characters.' },
+        name: {
+          type: 'string',
+          description:
+            'A name such as "lumen", or a full domain such as "lumen.ai". Letters a to z, digits and hyphens, 2 to 63 characters.',
+        },
         tlds: stringList('Endings to check, with or without the dot: ["com", ".io", "dev"].'),
-        groups: stringList('Groups of endings: popular (18), country (105), modern (20), or all.', { type: 'string', enum: GROUP_VALUES }),
+        groups: stringList('Groups of endings: popular (18), country (105), modern (20), or all.', {
+          type: 'string',
+          enum: GROUP_VALUES,
+        }),
       },
       required: ['name'],
       additionalProperties: false,
@@ -252,7 +273,10 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     inputSchema: {
       type: 'object',
       properties: {
-        statuses: stringList('Return only these statuses, such as ["free", "confirmed"]. Counts always cover every result.', { type: 'string', enum: STATUS_VALUES }),
+        statuses: stringList(
+          'Return only these statuses, such as ["free", "confirmed"]. Counts always cover every result.',
+          { type: 'string', enum: STATUS_VALUES },
+        ),
       },
       additionalProperties: false,
     },
@@ -275,14 +299,18 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     inputSchema: {
       type: 'object',
       properties: {
-        domains: stringList('Free domains to confirm, such as ["lumen.io"]. Leave out to ask about every free name on the page.'),
+        domains: stringList(
+          'Free domains to confirm, such as ["lumen.io"]. Leave out to ask about every free name on the page.',
+        ),
       },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, untrustedContentHint: false },
     execute: async (input, client) => {
       const asked = Array.isArray(input.domains)
-        ? input.domains.filter((domain): domain is string => typeof domain === 'string').map(domain => domain.trim().toLowerCase())
+        ? input.domains
+            .filter((domain): domain is string => typeof domain === 'string')
+            .map(domain => domain.trim().toLowerCase())
         : []
       const state = host.snapshot().state
       if (state === 'checking' || state === 'idle' || state === 'invalid') {
@@ -309,17 +337,31 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
           await waitForConsent()
         }
         if (host.snapshot().state === 'awaiting-consent') {
-          return reply({ state: 'awaiting-consent', note: 'The visitor has not answered the registry notice yet. Call get_results later.' })
+          return reply({
+            state: 'awaiting-consent',
+            note: 'The visitor has not answered the registry notice yet. Call get_results later.',
+          })
         }
         if (!host.hasRegistryConsent()) {
-          return reply({ state: host.snapshot().state, note: 'The visitor did not agree to the registry lookups. No registry was contacted.' }, true)
+          return reply(
+            {
+              state: host.snapshot().state,
+              note: 'The visitor did not agree to the registry lookups. No registry was contacted.',
+            },
+            true,
+          )
         }
       }
 
       await host.waitWhile(['verifying'], VERIFY_TIMEOUT_MS)
       return reply({
         ...buildReport(host.snapshot(), { domains: request.domains }),
-        ...(skipped.length ? { not_asked: skipped, not_asked_note: 'Not free on the page, already confirmed, or the registry offers no lookup.' } : {}),
+        ...(skipped.length
+          ? {
+              not_asked: skipped,
+              not_asked_note: 'Not free on the page, already confirmed, or the registry offers no lookup.',
+            }
+          : {}),
       })
     },
   },
@@ -361,7 +403,9 @@ export const registerWebMcpTools = (
   onStatus: (status: WebMcpStatus) => void = () => {},
 ): (() => void) => {
   // Chrome exposes document.modelContext; earlier drafts used navigator.
-  const where = scope as { document?: { modelContext?: ModelContext }, navigator?: { modelContext?: ModelContext } } | undefined
+  const where = scope as
+    | { document?: { modelContext?: ModelContext }; navigator?: { modelContext?: ModelContext } }
+    | undefined
   const modelContext = where?.document?.modelContext ?? where?.navigator?.modelContext
   if (!modelContext) {
     onStatus('unsupported')
@@ -427,7 +471,7 @@ export const registerWebMcpTools = (
     const count = ok.filter(Boolean).length
     onStatus(count === tools.length ? 'registered' : count > 0 ? 'partial' : 'failed')
   }
-  if (outcomes.some(isThenable)) void Promise.all(outcomes).then(report)
+  if (outcomes.some(isThenable)) void Promise.all(outcomes.map(outcome => Promise.resolve(outcome))).then(report)
   else report(outcomes as boolean[])
 
   return () => {

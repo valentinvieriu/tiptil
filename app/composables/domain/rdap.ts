@@ -1,8 +1,4 @@
-import {
-  DomainAvailabilityStatus,
-  type DomainResult,
-  type RdapVerification,
-} from './types'
+import { DomainAvailabilityStatus, type DomainResult, type RdapVerification } from './types'
 import { generateLink } from './utils'
 import { RDAP_BROWSER_BLOCKED_TLDS } from '~/config/appConfig'
 
@@ -36,7 +32,7 @@ const nowIso = (): string => new Date().toISOString()
 
 export const getRdapRootTld = (domain: string): string | null => {
   const labels = domain.toLowerCase().replace(/\.$/, '').split('.').filter(Boolean)
-  return labels.length > 1 ? labels.at(-1) ?? null : null
+  return labels.length > 1 ? (labels.at(-1) ?? null) : null
 }
 
 export const resetRdapBootstrapCacheForTests = () => {
@@ -54,7 +50,7 @@ const fetchBootstrap = async (signal?: AbortSignal): Promise<RdapBootstrap> => {
           throw new Error(`RDAP bootstrap failed with HTTP ${response.status}`)
         }
 
-        return await response.json() as RdapBootstrap
+        return (await response.json()) as RdapBootstrap
       })
       .catch(error => {
         bootstrapPromise = null
@@ -65,8 +61,7 @@ const fetchBootstrap = async (signal?: AbortSignal): Promise<RdapBootstrap> => {
   return bootstrapPromise
 }
 
-const browserBlockedMessage = (rootTld: string) =>
-  `The .${rootTld} registry does not allow lookups from a browser.`
+const browserBlockedMessage = (rootTld: string) => `The .${rootTld} registry does not allow lookups from a browser.`
 
 export const resolveRdapBaseUrl = (bootstrap: RdapBootstrap, rootTld: string): string | null => {
   const normalizedTld = rootTld.toLowerCase().replace(/^\.+/, '')
@@ -89,54 +84,56 @@ export const buildRdapDomainUrl = (baseUrl: string, domain: string): string => {
 
 export const getRdapSupportForRootTlds = async (
   rootTlds: string[],
-  options: { signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal } = {},
 ): Promise<Record<string, RdapSupport>> => {
-  const normalizedRootTlds = Array.from(new Set(
-    rootTlds
-      .map(tld => tld.toLowerCase().replace(/^\.+/, '').trim())
-      .filter(Boolean)
-  ))
+  const normalizedRootTlds = Array.from(
+    new Set(rootTlds.map(tld => tld.toLowerCase().replace(/^\.+/, '').trim()).filter(Boolean)),
+  )
 
   if (normalizedRootTlds.length === 0) return {}
 
   try {
     const bootstrap = await fetchBootstrap(options.signal)
 
-    return Object.fromEntries(normalizedRootTlds.map(rootTld => {
-      if (RDAP_BROWSER_BLOCKED_TLDS.has(rootTld)) {
-        return [rootTld, { rootTld, supported: false, errorMessage: browserBlockedMessage(rootTld) }]
-      }
-
-      const baseUrl = resolveRdapBaseUrl(bootstrap, rootTld)
-
-      return [
-        rootTld,
-        {
-          rootTld,
-          supported: Boolean(baseUrl),
-          baseUrl: baseUrl ?? undefined,
-          errorMessage: baseUrl ? undefined : `No RDAP bootstrap service found for .${rootTld}.`,
+    return Object.fromEntries(
+      normalizedRootTlds.map(rootTld => {
+        if (RDAP_BROWSER_BLOCKED_TLDS.has(rootTld)) {
+          return [rootTld, { rootTld, supported: false, errorMessage: browserBlockedMessage(rootTld) }]
         }
-      ]
-    }))
+
+        const baseUrl = resolveRdapBaseUrl(bootstrap, rootTld)
+
+        return [
+          rootTld,
+          {
+            rootTld,
+            supported: Boolean(baseUrl),
+            baseUrl: baseUrl ?? undefined,
+            errorMessage: baseUrl ? undefined : `No RDAP bootstrap service found for .${rootTld}.`,
+          },
+        ]
+      }),
+    )
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error)
 
-    return Object.fromEntries(normalizedRootTlds.map(rootTld => [
-      rootTld,
-      {
+    return Object.fromEntries(
+      normalizedRootTlds.map(rootTld => [
         rootTld,
-        supported: false,
-        errorMessage: `RDAP bootstrap unavailable: ${errorMessage}`,
-        retryable: true,
-      }
-    ]))
+        {
+          rootTld,
+          supported: false,
+          errorMessage: `RDAP bootstrap unavailable: ${errorMessage}`,
+          retryable: true,
+        },
+      ]),
+    )
   }
 }
 
 export const checkRdapDomain = async (
   domain: string,
-  options: { signal?: AbortSignal } = {}
+  options: { signal?: AbortSignal } = {},
 ): Promise<RdapVerification> => {
   const checkedAt = nowIso()
   const rootTld = getRdapRootTld(domain)
@@ -203,7 +200,7 @@ export const checkRdapDomain = async (
       }
     }
 
-    const data = await response.json() as RdapDomainResponse
+    const data = (await response.json()) as RdapDomainResponse
     const ldhName = data.ldhName?.toLowerCase().replace(/\.$/, '')
 
     // Some servers wrap errors in a 200 response body.
@@ -260,10 +257,7 @@ export const canRequestRdapVerification = (result: DomainResult): boolean =>
     ? isTransientRdapFailure(result.rdapVerification)
     : result.status === DomainAvailabilityStatus.AVAILABLE
 
-export const applyRdapVerification = (
-  result: DomainResult,
-  verification: RdapVerification
-): DomainResult => {
+export const applyRdapVerification = (result: DomainResult, verification: RdapVerification): DomainResult => {
   let status = result.status
   const confidenceReasons = [...result.confidenceReasons]
 
@@ -274,11 +268,15 @@ export const applyRdapVerification = (
       break
     case 'not_found':
       status = DomainAvailabilityStatus.AVAILABLE
-      confidenceReasons.push('RDAP did not find a registration object. DNS availability signal remains likely; registrar verification is still recommended.')
+      confidenceReasons.push(
+        'RDAP did not find a registration object. DNS availability signal remains likely; registrar verification is still recommended.',
+      )
       break
     case 'unsupported':
       status = DomainAvailabilityStatus.INDETERMINATE
-      confidenceReasons.push(`RDAP verification is unsupported for this TLD${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate.`)
+      confidenceReasons.push(
+        `RDAP verification is unsupported for this TLD${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate.`,
+      )
       break
     case 'rate_limited':
       status = DomainAvailabilityStatus.INDETERMINATE
@@ -287,7 +285,9 @@ export const applyRdapVerification = (
     case 'error':
     default:
       status = DomainAvailabilityStatus.INDETERMINATE
-      confidenceReasons.push(`RDAP verification failed${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate until it is retried.`)
+      confidenceReasons.push(
+        `RDAP verification failed${verification.errorMessage ? `: ${verification.errorMessage}` : ''}. Marking as indeterminate until it is retried.`,
+      )
       break
   }
 

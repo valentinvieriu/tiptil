@@ -17,7 +17,7 @@ const MAX_RECENT = 6
 const readJson = <T>(key: string, fallback: T): T => {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as T : fallback
+    return raw ? (JSON.parse(raw) as T) : fallback
   } catch {
     return fallback
   }
@@ -73,7 +73,7 @@ export const useShortlist = () => {
     const index = saved.value.findIndex(item => item.domain === domain)
     if (index === -1) return
     const current = saved.value[index]
-    if (!current || current.tone === tone && current.href === href) return
+    if (!current || (current.tone === tone && current.href === href)) return
     saved.value.splice(index, 1, { ...current, tone, href })
   }
 

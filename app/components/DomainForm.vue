@@ -2,7 +2,10 @@
   <form class="search-form" novalidate @submit.prevent="handleSubmit">
     <div class="field" :class="{ invalid: Boolean(visibleError) }">
       <label for="domain" class="visually-hidden">Name to check, without an ending</label>
-      <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5L14 14" /></svg>
+      <svg class="field-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="M10.5 10.5L14 14" />
+      </svg>
       <input
         id="domain"
         ref="inputEl"
@@ -19,23 +22,12 @@
         :aria-invalid="Boolean(visibleError)"
         aria-describedby="domain-note"
       />
-      <span
-        v-if="showSuffix"
-        class="field-suffix"
-        :style="{ '--chars': suffixOffset }"
-        aria-hidden="true"
-      >
+      <span v-if="showSuffix" class="field-suffix" :style="{ '--chars': suffixOffset }" aria-hidden="true">
         <span class="mono">{{ orderedSelection[0] }}</span>
         <span v-if="displayCount > 1" class="suffix-more">+{{ displayCount - 1 }}</span>
       </span>
       <kbd v-if="!domain" class="field-kbd" aria-hidden="true">/</kbd>
-      <button
-        v-else-if="!checking"
-        type="button"
-        class="field-clear"
-        aria-label="Clear name"
-        @click="clearDomain"
-      >
+      <button v-else-if="!checking" type="button" class="field-clear" aria-label="Clear name" @click="clearDomain">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
       </button>
     </div>
@@ -46,7 +38,9 @@
         <template v-if="visibleError.suggestions.length">
           Try
           <template v-for="(suggestion, index) in visibleError.suggestions" :key="suggestion">
-            <button type="button" class="inline-suggestion mono" @click="useSuggestion(suggestion)">{{ suggestion }}</button>{{ index < visibleError.suggestions.length - 1 ? ' or ' : '.' }}
+            <button type="button" class="inline-suggestion mono" @click="useSuggestion(suggestion)">
+              {{ suggestion }}</button
+            >{{ index < visibleError.suggestions.length - 1 ? ' or ' : '.' }}
           </template>
         </template>
       </template>
@@ -114,9 +108,7 @@
           spellcheck="false"
         />
         <span class="picker-summary">{{ selectedCount }} selected</span>
-        <button type="button" class="tt-link" :disabled="selectedCount === 0" @click="selected = []">
-          clear all
-        </button>
+        <button type="button" class="tt-link" :disabled="selectedCount === 0" @click="selected = []">clear all</button>
       </div>
 
       <div class="picker-groups">
@@ -148,7 +140,8 @@
     </div>
 
     <p v-if="displayCount > LARGE_SCAN" class="scope-note">
-      A check of {{ displayCount }} endings takes some time. Results show as they arrive. You can stop the check at any time.
+      A check of {{ displayCount }} endings takes some time. Results show as they arrive. You can stop the check at any
+      time.
     </p>
 
     <div v-if="recent.length" class="recent">
@@ -180,11 +173,11 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  submit: [payload: { domain: string, tlds: string[] }]
+  submit: [payload: { domain: string; tlds: string[] }]
   cancel: []
   clearRecent: []
   // The label and endings as typed, so the page can print the catalog before a check.
-  draft: [payload: { label: string, tlds: string[] }]
+  draft: [payload: { label: string; tlds: string[] }]
 }>()
 
 const ENDINGS_KEY = 'tiptil:endings'
@@ -207,7 +200,7 @@ const orderedSelection = computed(() => [...selected.value].sort(compareTlds))
 const parsed = computed(() => parseDomainInput(domain.value))
 
 const knownSuffix = computed(() =>
-  parsed.value.suffix && ALL_TLDS.includes(parsed.value.suffix) ? parsed.value.suffix : ''
+  parsed.value.suffix && ALL_TLDS.includes(parsed.value.suffix) ? parsed.value.suffix : '',
 )
 
 const addsSuffix = computed(() => Boolean(knownSuffix.value) && !selectedSet.value.has(knownSuffix.value))
@@ -234,7 +227,7 @@ const validation = computed<Validation | null>(() => {
     }
   }
 
-  if (/[^\x00-\x7f]/.test(label)) {
+  if (/\P{ASCII}/u.test(label)) {
     return { message: 'tiptil cannot check accented or non-Latin letters yet.', suggestions: [] }
   }
 
@@ -287,12 +280,13 @@ watch(
   { immediate: true },
 )
 
-const showSuffix = computed(() =>
-  selectedCount.value > 0 &&
-  !parsed.value.suffix &&
-  !parsed.value.rewritten &&
-  !validation.value &&
-  suffixOffset.value <= SUFFIX_MAX_CHARS
+const showSuffix = computed(
+  () =>
+    selectedCount.value > 0 &&
+    !parsed.value.suffix &&
+    !parsed.value.rewritten &&
+    !validation.value &&
+    suffixOffset.value <= SUFFIX_MAX_CHARS,
 )
 
 const groupSelectedCount = (group: TldGroup) => group.tlds.filter(tld => selectedSet.value.has(tld)).length
@@ -315,20 +309,16 @@ const setGroup = (group: TldGroup, on: boolean) => {
 const toggleGroup = (group: TldGroup) => setGroup(group, groupState(group) !== 'all')
 
 const toggleTld = (tld: string) => {
-  selected.value = selectedSet.value.has(tld)
-    ? selected.value.filter(item => item !== tld)
-    : [...selected.value, tld]
+  selected.value = selectedSet.value.has(tld) ? selected.value.filter(item => item !== tld) : [...selected.value, tld]
 }
 
 const pickerGroups = computed(() => {
   const query = tldQuery.value.trim().toLowerCase().replace(/^\.+/, '')
 
-  return TLD_GROUPS
-    .map(group => ({
-      ...group,
-      visible: query ? group.tlds.filter(tld => tld.slice(1).includes(query)) : group.tlds,
-    }))
-    .filter(group => group.visible.length > 0)
+  return TLD_GROUPS.map(group => ({
+    ...group,
+    visible: query ? group.tlds.filter(tld => tld.slice(1).includes(query)) : group.tlds,
+  })).filter(group => group.visible.length > 0)
 })
 
 // Returns whether a check was started.
@@ -363,7 +353,7 @@ let skipPersist = false
  * the same parsing and validation as typed input, so a bad name shows the
  * usual error instead of starting a check. Returns whether a check started.
  */
-const load = (request: { name?: string, tlds?: string[], submit: boolean }): boolean => {
+const load = (request: { name?: string; tlds?: string[]; submit: boolean }): boolean => {
   if (request.tlds) {
     const next = [...request.tlds]
     const unchanged = next.length === selected.value.length && next.every(tld => selectedSet.value.has(tld))
@@ -482,7 +472,9 @@ defineExpose({ runLabel, load, errorMessage })
 
 .field-input:focus {
   outline: none;
-  box-shadow: inset 0 0 0 1.5px var(--tt-paper-hi), inset 0 0 0 3px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tt-paper-hi),
+    inset 0 0 0 3px var(--tt-ink);
 }
 
 .field-input:focus-visible {
@@ -667,7 +659,10 @@ defineExpose({ runLabel, load, errorMessage })
   letter-spacing: 0.02em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .preset-letter {
@@ -690,7 +685,9 @@ defineExpose({ runLabel, load, errorMessage })
 }
 
 .preset:hover {
-  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tt-paper),
+    inset 0 0 0 2.5px var(--tt-ink);
 }
 
 .preset.all {
@@ -716,7 +713,9 @@ defineExpose({ runLabel, load, errorMessage })
 
 /* Half picked: a second line inside, like a pressed box. */
 .preset.some {
-  box-shadow: inset 0 0 0 1.5px var(--tt-paper), inset 0 0 0 2.5px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tt-paper),
+    inset 0 0 0 2.5px var(--tt-ink);
 }
 
 .picker {
@@ -810,7 +809,10 @@ defineExpose({ runLabel, load, errorMessage })
   background: transparent;
   font-size: 0.8rem;
   cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 }
 
 .tld-chip:hover {
@@ -818,7 +820,7 @@ defineExpose({ runLabel, load, errorMessage })
   color: var(--tt-ink);
 }
 
-.tld-chip[aria-pressed="true"] {
+.tld-chip[aria-pressed='true'] {
   border-color: var(--tt-ink);
   color: var(--tt-paper);
   background: var(--tt-ink);
@@ -849,7 +851,9 @@ defineExpose({ runLabel, load, errorMessage })
 }
 
 .recent-chip:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1.2px var(--tt-paper), inset 0 0 0 2.2px var(--tt-ink);
+  box-shadow:
+    inset 0 0 0 1.2px var(--tt-paper),
+    inset 0 0 0 2.2px var(--tt-ink);
 }
 
 .recent-chip:disabled {

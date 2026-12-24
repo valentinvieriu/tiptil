@@ -41,8 +41,20 @@ export interface UrlView {
 
 // Every parameter the page reads, aliases included.
 export const URL_PARAM_KEYS = [
-  'name', 'q', 'domain', 'groups', 'group', 'tlds', 'tld', 'endings',
-  'search', 'filter', 'taken', 'verify', 'rdap', 'run',
+  'name',
+  'q',
+  'domain',
+  'groups',
+  'group',
+  'tlds',
+  'tld',
+  'endings',
+  'search',
+  'filter',
+  'taken',
+  'verify',
+  'rdap',
+  'run',
 ] as const
 
 const GROUP_KEYS = new Set<string>(TLD_GROUPS.map(group => group.key))
@@ -136,7 +148,7 @@ export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
   }
 
   const filterValue = first(params, 'filter')?.trim().toLowerCase()
-  const filter = filterValue && RESULT_FILTERS.has(filterValue) ? filterValue as ResultFilter : undefined
+  const filter = filterValue && RESULT_FILTERS.has(filterValue) ? (filterValue as ResultFilter) : undefined
   if (filterValue && !filter) ignored.push(`filter “${filterValue}”`)
 
   const search = first(params, 'search')?.trim().slice(0, MAX_SEARCH_LENGTH) || undefined
@@ -174,7 +186,13 @@ export const buildUrlHash = (view: UrlView): string => {
   const parts: Array<[string, string]> = [['name', view.label]]
   if (groups.length) parts.push(['groups', groups.join(',')])
   if (remaining.size) {
-    parts.push(['tlds', Array.from(remaining).sort(compareTlds).map(tld => tld.replace(/^\./, '')).join(',')])
+    parts.push([
+      'tlds',
+      Array.from(remaining)
+        .sort(compareTlds)
+        .map(tld => tld.replace(/^\./, ''))
+        .join(','),
+    ])
   }
   if (view.search?.trim()) parts.push(['search', view.search.trim()])
   if (view.filter && view.filter !== 'all') parts.push(['filter', view.filter])

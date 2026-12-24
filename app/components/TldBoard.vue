@@ -27,7 +27,9 @@
             type="button"
             class="cell-btn"
             :disabled="idle || entry.tone === 'pending' || entry.tone === 'skipped'"
-            :aria-label="idle ? `${entry.domain}, ${entry.code}` : `${entry.domain}, ${entry.code}: ${TONE_LABELS[entry.tone]}`"
+            :aria-label="
+              idle ? `${entry.domain}, ${entry.code}` : `${entry.domain}, ${entry.code}: ${TONE_LABELS[entry.tone]}`
+            "
             :title="idle ? entry.domain : `${entry.domain}: ${TONE_LABELS[entry.tone]}`"
             @click="emit('select', entry.domain)"
           >
@@ -43,7 +45,9 @@
             </span>
             <span class="cell-cap" aria-hidden="true">
               <span class="cell-code">{{ entry.code }}</span>
-              <span v-if="!idle && !packed && entry.tone !== 'pending'" class="cell-state">{{ TONE_LABELS[entry.tone] }}</span>
+              <span v-if="!idle && !packed && entry.tone !== 'pending'" class="cell-state">{{
+                TONE_LABELS[entry.tone]
+              }}</span>
             </span>
           </button>
         </li>
@@ -53,8 +57,8 @@
     <section v-if="idle" class="key-guide" aria-labelledby="key-guide-title">
       <h3 id="key-guide-title" class="key-guide-title tt-caps">What the marks mean</h3>
       <p class="key-guide-intro">
-        Each box is one ending. During a check, tiptil circles the free endings and
-        crosses out the taken ones. Click a marked box to go to its result.
+        Each box is one ending. During a check, tiptil circles the free endings and crosses out the taken ones. Click a
+        marked box to go to its result.
       </p>
       <ul class="key-guide-list" role="list">
         <li v-for="tone in GUIDE_TONES" :key="tone" class="key-guide-item">
@@ -105,7 +109,7 @@ const packed = computed(() => props.entries.length > PACKED_AFTER)
 
 const groups = computed(() => {
   const codes = getEndingCodes(props.entries)
-  const byLetter = new Map<string, { letter: string, label: string, entries: Array<BoardEntry & { code: string }> }>()
+  const byLetter = new Map<string, { letter: string; label: string; entries: Array<BoardEntry & { code: string }> }>()
 
   props.entries.forEach(entry => {
     const letter = getGroupLetter(entry.group)
@@ -136,8 +140,7 @@ const fit = (tld: string) => {
   return 12
 }
 
-const variantOf = (tld: string) =>
-  Array.from(tld).reduce((sum, char) => sum + char.charCodeAt(0), 0)
+const variantOf = (tld: string) => Array.from(tld).reduce((sum, char) => sum + char.charCodeAt(0), 0)
 </script>
 
 <style scoped>
@@ -217,7 +220,10 @@ const variantOf = (tld: string) =>
   border-radius: var(--tt-radius-stamp);
   background-color: var(--tt-paper-hi);
   container-type: inline-size;
-  transition: border-color 300ms ease, background-color 300ms ease, outline-color 140ms ease;
+  transition:
+    border-color 300ms ease,
+    background-color 300ms ease,
+    outline-color 140ms ease;
 }
 
 .cell-btn:not(:disabled):hover .stamp {

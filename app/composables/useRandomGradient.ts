@@ -20,4 +20,3 @@ export function useRandomGradient() {
 
   return { gradientStyle }
 }
-

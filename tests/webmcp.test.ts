@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 
 import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
@@ -20,7 +20,10 @@ const makeResult = (overrides: Partial<DomainResult> = {}): DomainResult => ({
   confidenceReasons: [],
   isParkedByNs: false,
   isParkedByTxt: false,
-  providerStatuses: [{ name: 'Google', ok: true }, { name: 'Cloudflare', ok: true }],
+  providerStatuses: [
+    { name: 'Google', ok: true },
+    { name: 'Cloudflare', ok: true },
+  ],
   ...overrides,
 })
 
@@ -43,7 +46,9 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
   let state: CheckState = 'done'
   const host: WebMcpHost = {
     snapshot: () => snapshot({ state }),
-    applyRequest: async request => { calls.push(`apply:${request.name}`) },
+    applyRequest: async request => {
+      calls.push(`apply:${request.name}`)
+    },
     requestVerify: domains => {
       calls.push(`verify:${domains.join(',')}`)
       state = 'awaiting-consent'
@@ -61,7 +66,7 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
   return { host, calls }
 }
 
-const parse = <T,>(result: T) => result as Record<string, any>
+const parse = <T>(result: T) => result as Record<string, any>
 
 test('tool input becomes the same request a link makes', () => {
   const request = buildToolRequest({ name: 'Lumen', tlds: ['com', '.io', 'notreal'], groups: ['modern'] })
@@ -78,7 +83,10 @@ test('tool input becomes the same request a link makes', () => {
 
 test('the report lists free names first and explains unsure ones', () => {
   const report = buildReport(snapshot())
-  assert.deepEqual(report.results!.map(result => result.domain), ['lumen.io', 'lumen.br', 'lumen.com'])
+  assert.deepEqual(
+    report.results!.map(result => result.domain),
+    ['lumen.io', 'lumen.br', 'lumen.com'],
+  )
   assert.deepEqual(report.counts, { taken: 1, free: 1, unclear: 1 })
 
   const [free, unsure] = report.results!
@@ -87,13 +95,16 @@ test('the report lists free names first and explains unsure ones', () => {
   assert.equal(free!.next_step!.label, 'register')
   assert.equal(unsure!.unsure_cause, 'not-sold-here')
   assert.equal(unsure!.sold_as, 'lumen.com.br')
-  assert.ok(report.statuses!.free && !('premium' in report.statuses), 'only statuses present are explained')
+  assert.ok(report.statuses!.free && !('premium' in report.statuses!), 'only statuses present are explained')
   assert.match(report.caveat!, /does not prove it/)
 })
 
 test('the report can be narrowed by status without changing the counts', () => {
   const report = buildReport(snapshot(), { statuses: ['free'] })
-  assert.deepEqual(report.results!.map(result => result.domain), ['lumen.io'])
+  assert.deepEqual(
+    report.results!.map(result => result.domain),
+    ['lumen.io'],
+  )
   assert.equal(report.checked, 3)
 })
 
@@ -119,12 +130,15 @@ test('verify_with_registry waits for consent and reports a refusal', async () =>
   const { host, calls } = fakeHost()
   const tool = createTools(host).find(candidate => candidate.name === 'verify_with_registry')!
   let interaction = false
-  const result = await tool.execute({ domains: ['lumen.io', 'lumen.com'] }, {
-    requestUserInteraction: async callback => {
-      interaction = true
-      return callback()
+  const result = await tool.execute(
+    { domains: ['lumen.io', 'lumen.com'] },
+    {
+      requestUserInteraction: async callback => {
+        interaction = true
+        return callback()
+      },
     },
-  })
+  )
   assert.deepEqual(calls, ['verify:lumen.io'], 'only free, askable names go to the page')
   assert.ok(interaction, 'the browser is told the visitor must act')
   assert.equal(result.ok, false)
@@ -145,7 +159,10 @@ test('verify_with_registry reports consent given and names not asked', async () 
   const tool = createTools(host).find(candidate => candidate.name === 'verify_with_registry')!
   const report = parse(await tool.execute({ domains: ['lumen.io', 'lumen.com'] }))
   assert.equal(report.state, 'done')
-  assert.deepEqual(report.results.map((result: { domain: string }) => result.domain), ['lumen.io'])
+  assert.deepEqual(
+    report.results.map((result: { domain: string }) => result.domain),
+    ['lumen.io'],
+  )
   assert.deepEqual(report.not_asked, ['lumen.com'])
 })
 
@@ -177,8 +194,20 @@ test('tools register with registerTool and are removed on cleanup', () => {
 test('document.modelContext, as Chrome has it, wins over navigator', () => {
   const used: string[] = []
   registerWebMcpTools(fakeHost().host, {
-    document: { modelContext: { registerTool: async () => { used.push('document') } } },
-    navigator: { modelContext: { registerTool: async () => { used.push('navigator') } } },
+    document: {
+      modelContext: {
+        registerTool: async () => {
+          used.push('document')
+        },
+      },
+    },
+    navigator: {
+      modelContext: {
+        registerTool: async () => {
+          used.push('navigator')
+        },
+      },
+    },
   })
   assert.deepEqual([...new Set(used)], ['document'])
 })
@@ -187,7 +216,16 @@ test('tools register with provideContext where that is the API', () => {
   let tools: Array<{ name: string }> = []
   let cleared = false
   const cleanup = registerWebMcpTools(fakeHost().host, {
-    navigator: { modelContext: { provideContext: (context: { tools: Array<{ name: string }> }) => { tools = context.tools }, clearContext: () => { cleared = true } } },
+    navigator: {
+      modelContext: {
+        provideContext: (context: { tools: Array<{ name: string }> }) => {
+          tools = context.tools
+        },
+        clearContext: () => {
+          cleared = true
+        },
+      },
+    },
   })
   assert.equal(tools.length, 3)
   cleanup()
@@ -205,16 +243,20 @@ test('one failing tool does not stop the others, and the status says so', () => 
   const warn = console.warn
   console.warn = () => {}
   try {
-    registerWebMcpTools(fakeHost().host, {
-      document: {
-        modelContext: {
-          registerTool: (tool: { name: string }) => {
-            if (tool.name === 'get_results') throw new TypeError('bad schema')
-            registered.push(tool.name)
+    registerWebMcpTools(
+      fakeHost().host,
+      {
+        document: {
+          modelContext: {
+            registerTool: (tool: { name: string }) => {
+              if (tool.name === 'get_results') throw new TypeError('bad schema')
+              registered.push(tool.name)
+            },
           },
         },
       },
-    }, status => statuses.push(status))
+      status => statuses.push(status),
+    )
   } finally {
     console.warn = warn
   }
@@ -227,9 +269,19 @@ test('an async registerTool that rejects is caught and reported', async () => {
   const warn = console.warn
   console.warn = () => {}
   try {
-    registerWebMcpTools(fakeHost().host, {
-      document: { modelContext: { registerTool: async () => { throw new Error('denied') } } },
-    }, status => statuses.push(status))
+    registerWebMcpTools(
+      fakeHost().host,
+      {
+        document: {
+          modelContext: {
+            registerTool: async () => {
+              throw new Error('denied')
+            },
+          },
+        },
+      },
+      status => statuses.push(status),
+    )
     await new Promise(resolve => setTimeout(resolve, 0))
   } finally {
     console.warn = warn

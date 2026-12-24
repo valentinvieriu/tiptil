@@ -6,7 +6,9 @@
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
-    "test": "node --import ./tests/register-loader.mjs --test tests/domain-interpretation.test.ts tests/domain-checker.test.ts tests/rdap.test.ts tests/result-presentation.test.ts tests/url-state.test.ts tests/result-groups.test.ts tests/webmcp.test.ts",
+    "test": "vp test",
+    "check": "vp check",
+    "typecheck": "nuxt typecheck",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
     "deploy": "npm run build && wrangler deploy",
@@ -25,7 +27,11 @@
     "nitro-cloudflare-dev": "^0.2.2",
     "nitropack": "^2.14.0",
     "typescript": "^6.0.3",
+    "vite-plus": "1.12.0",
     "vue-tsc": "^3.4.4",
     "wrangler": "^4.177.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   }
 }

@@ -1,4 +1,4 @@
-import test from 'node:test'
+import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 
 import { buildUrlHash, isStateHash, parseUrlRequest, readUrlParams } from '~/utils/urlState'
@@ -58,7 +58,13 @@ test('the fragment wins over the query string', () => {
 })
 
 test('a written link reads back to the same search', () => {
-  const view = { label: 'lumen', tlds: [...popular, '.de', '.fr'], search: 'a b', filter: 'popular' as const, taken: true }
+  const view = {
+    label: 'lumen',
+    tlds: [...popular, '.de', '.fr'],
+    search: 'a b',
+    filter: 'popular' as const,
+    taken: true,
+  }
   const hash = buildUrlHash(view)
 
   assert.match(hash, /^#name=lumen&groups=popular&tlds=de,fr&/)

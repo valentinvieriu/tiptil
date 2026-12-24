@@ -139,9 +139,7 @@ interface TxtPattern {
 
 const TXT_PATTERNS: Record<'SPF' | 'REGISTRAR' | 'PREMIUM' | 'ACTIVE_USAGE', TxtPattern[]> = {
   // Restrictive SPF policies
-  SPF: [
-    { pattern: /^v=spf1\s+(?!.*[?~+]).*-all$/i, label: 'Restrictive SPF Policy (-all)' },
-  ],
+  SPF: [{ pattern: /^v=spf1\s+(?!.*[?~+]).*-all$/i, label: 'Restrictive SPF Policy (-all)' }],
   // Explicit registrar parking indicators
   REGISTRAR: [
     { pattern: /parkingcrew/i, label: 'ParkingCrew Parking Service' },
@@ -184,7 +182,7 @@ export const analyzeTxtRecordsForParking = (data: DnsResponse): TxtAnalysisResul
   const matchedCategories = new Set<keyof typeof TXT_PATTERNS>()
 
   txtValues.forEach(txtData => {
-    (Object.keys(TXT_PATTERNS) as Array<keyof typeof TXT_PATTERNS>).forEach(category => {
+    ;(Object.keys(TXT_PATTERNS) as Array<keyof typeof TXT_PATTERNS>).forEach(category => {
       TXT_PATTERNS[category].forEach(({ pattern, label }) => {
         if (!pattern.test(txtData)) return
         matchedPatterns.add(label)
@@ -193,9 +191,10 @@ export const analyzeTxtRecordsForParking = (data: DnsResponse): TxtAnalysisResul
     })
   })
 
-  const confidence = Math.min(100,
+  const confidence = Math.min(
+    100,
     (matchedCategories.has('SPF') ? CATEGORY_CONFIDENCE.SPF : 0) +
-    (matchedCategories.has('REGISTRAR') ? CATEGORY_CONFIDENCE.REGISTRAR : 0)
+      (matchedCategories.has('REGISTRAR') ? CATEGORY_CONFIDENCE.REGISTRAR : 0),
   )
 
   return {

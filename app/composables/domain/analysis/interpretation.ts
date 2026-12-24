@@ -6,7 +6,7 @@ import {
   DNS_RECORD_TYPE_NS,
   DNS_RECORD_TYPE_SOA,
   DNS_RECORD_TYPE_TXT,
-  DNS_STATUS_MESSAGES
+  DNS_STATUS_MESSAGES,
 } from '../constants'
 import { recordTypeLabel } from '../dns'
 import {
@@ -14,7 +14,7 @@ import {
   ErrorCategory,
   type DomainResult,
   type ProviderQueryResult,
-  type TxtAnalysisResult
+  type TxtAnalysisResult,
 } from '../types'
 import { isParkingNameserver, analyzeTxtRecordsForParking } from './parking'
 import { generateLink } from '../utils'
@@ -49,16 +49,14 @@ export interface InterpretationInput {
 
 export const normalizeDnsName = (name: string): string => name.toLowerCase().replace(/\.$/, '')
 
-export const hasExactAnswer = (
-  data: DnsResponse,
-  domain: string,
-  recordTypes?: number[]
-): boolean => {
+export const hasExactAnswer = (data: DnsResponse, domain: string, recordTypes?: number[]): boolean => {
   const normalizedDomain = normalizeDnsName(domain)
-  return data.Answer?.some(record => {
-    if (normalizeDnsName(record.name) !== normalizedDomain) return false
-    return recordTypes ? recordTypes.includes(record.type) : true
-  }) ?? false
+  return (
+    data.Answer?.some(record => {
+      if (normalizeDnsName(record.name) !== normalizedDomain) return false
+      return recordTypes ? recordTypes.includes(record.type) : true
+    }) ?? false
+  )
 }
 
 const createEvidence = (provider: string): ProviderEvidence => ({
@@ -96,7 +94,7 @@ function analyzeProviderResponses(
   domain: string,
   providerResults: ProviderQueryResult[],
   primaryProviderNames: string[],
-  reasons: string[]
+  reasons: string[],
 ) {
   const providerEvidence = new Map<string, ProviderEvidence>()
   let primaryErrorCategory: ErrorCategory | undefined
@@ -154,7 +152,10 @@ function analyzeProviderResponses(
     if (data.Status !== DNS_STATUS_NOERROR) {
       evidence.rcodeErrorCount++
       reasons.push(` -> DNS error code ${data.Status}.`)
-      recordFirstError(ErrorCategory.DNS_ERROR, `DNS error ${DNS_STATUS_MESSAGES[data.Status] || data.Status} reported by ${result.provider}`)
+      recordFirstError(
+        ErrorCategory.DNS_ERROR,
+        `DNS error ${DNS_STATUS_MESSAGES[data.Status] || data.Status} reported by ${result.provider}`,
+      )
       return
     }
 
@@ -165,7 +166,9 @@ function analyzeProviderResponses(
       evidence.hasExistenceSignal = true
       reasons.push(' -> Found exact DNS answer for this domain.')
     } else {
-      reasons.push(' -> NOERROR without exact answers (NODATA); the name exists for this resolver, so it cannot count toward availability.')
+      reasons.push(
+        ' -> NOERROR without exact answers (NODATA); the name exists for this resolver, so it cannot count toward availability.',
+      )
     }
 
     if (hasExactAnswer(data, domain, [DNS_RECORD_TYPE_NS, DNS_RECORD_TYPE_SOA])) {
@@ -189,7 +192,9 @@ function analyzeProviderResponses(
       evidence.txtAnalysis = txtAnalysis
 
       if (txtAnalysis.matchedPatterns.length > 0) {
-        reasons.push(` -> Found TXT patterns: [${txtAnalysis.matchedPatterns.join(', ')}] (Confidence: ${txtAnalysis.confidence})`)
+        reasons.push(
+          ` -> Found TXT patterns: [${txtAnalysis.matchedPatterns.join(', ')}] (Confidence: ${txtAnalysis.confidence})`,
+        )
       }
       if (txtAnalysis.hasActiveUsageIndicators) {
         hasActiveUsageIndicators = true
@@ -228,7 +233,9 @@ function analyzeProviderResponses(
     availableProviderVotes: countVotes(evidences, 'available'),
     registeredProviderVotes: countVotes(evidences, 'registered'),
     indeterminateProviderVotes: countVotes(evidences, 'indeterminate'),
-    partialAvailabilityVotes: evidences.filter(evidence => evidence.vote === 'available' && evidence.fetchErrorCount > 0).length,
+    partialAvailabilityVotes: evidences.filter(
+      evidence => evidence.vote === 'available' && evidence.fetchErrorCount > 0,
+    ).length,
     primaryAvailableVotes: countVotes(primaryEvidences, 'available'),
     primaryRegisteredVotes: countVotes(primaryEvidences, 'registered'),
     parkedNsCount: evidences.filter(evidence => evidence.parkedByNs).length,
@@ -250,7 +257,10 @@ function calculateAvailabilityScore(analysis: Analysis, isKnownWildcardTld: bool
   score += analysis.availableProviderVotes * 30
   score += analysis.primaryAvailableVotes * 10
 
-  if (analysis.availableProviderVotes >= analysis.strictAvailabilityThreshold && analysis.distinctProviderResponses > 1) {
+  if (
+    analysis.availableProviderVotes >= analysis.strictAvailabilityThreshold &&
+    analysis.distinctProviderResponses > 1
+  ) {
     score += 15
   }
 
@@ -295,12 +305,14 @@ function determineFinalStatusAndScore(
   registrationScore: number,
   analysis: Analysis,
   isKnownWildcardTld: boolean,
-  reasons: string[]
-): { finalStatus: DomainAvailabilityStatus, confidenceScore: number } {
+  reasons: string[],
+): { finalStatus: DomainAvailabilityStatus; confidenceScore: number } {
   reasons.push(`Availability score: ${availabilityScore}, Registration score: ${registrationScore}`)
 
   if (analysis.hasPremiumTxtSignalConsensus || (analysis.premiumTxtConsensusCount > 0 && registrationScore >= 35)) {
-    reasons.push(`Premium status detected based on DNS evidence. Matched patterns: [${Array.from(analysis.uniquePremiumTxtPatterns).join(', ')}]`)
+    reasons.push(
+      `Premium status detected based on DNS evidence. Matched patterns: [${Array.from(analysis.uniquePremiumTxtPatterns).join(', ')}]`,
+    )
     return {
       finalStatus: DomainAvailabilityStatus.PREMIUM,
       confidenceScore: Math.min(90, Math.max(55, registrationScore - availabilityScore / 2)),
@@ -308,7 +320,9 @@ function determineFinalStatusAndScore(
   }
 
   if (analysis.registeredProviderVotes > 0 && registrationScore >= 35) {
-    reasons.push(`High confidence: ${analysis.registeredProviderVotes}/${analysis.distinctProviderResponses} resolver(s) reported positive existence evidence.`)
+    reasons.push(
+      `High confidence: ${analysis.registeredProviderVotes}/${analysis.distinctProviderResponses} resolver(s) reported positive existence evidence.`,
+    )
     return {
       finalStatus: DomainAvailabilityStatus.REGISTERED,
       confidenceScore: Math.min(95, Math.max(60, registrationScore - availabilityScore)),
@@ -325,19 +339,26 @@ function determineFinalStatusAndScore(
     registrationScore < 25 &&
     !hasBlockingAvailabilityRisk
   ) {
-    reasons.push(`Initial private DNS check suggests availability from ${analysis.availableProviderVotes}/${analysis.distinctProviderResponses} resolver(s). Pending confirmation.`)
+    reasons.push(
+      `Initial private DNS check suggests availability from ${analysis.availableProviderVotes}/${analysis.distinctProviderResponses} resolver(s). Pending confirmation.`,
+    )
     return {
       finalStatus: DomainAvailabilityStatus.PENDING_CONFIRMATION,
       confidenceScore: Math.min(90, Math.max(55, availabilityScore - registrationScore)),
     }
   }
 
-  reasons.push(isKnownWildcardTld
-    ? 'Low confidence: this TLD is known to produce wildcard or registry-level edge cases.'
-    : 'Low confidence: mixed or insufficient private DNS signals for a definitive status.')
+  reasons.push(
+    isKnownWildcardTld
+      ? 'Low confidence: this TLD is known to produce wildcard or registry-level edge cases.'
+      : 'Low confidence: mixed or insufficient private DNS signals for a definitive status.',
+  )
   return {
     finalStatus: DomainAvailabilityStatus.INDETERMINATE,
-    confidenceScore: Math.max(10, Math.min(65, 50 - Math.abs(availabilityScore - registrationScore) + analysis.availableProviderVotes * 5)),
+    confidenceScore: Math.max(
+      10,
+      Math.min(65, 50 - Math.abs(availabilityScore - registrationScore) + analysis.availableProviderVotes * 5),
+    ),
   }
 }
 
@@ -360,7 +381,7 @@ export const interpretCombinedResults = ({
     registrationScore,
     analysis,
     isKnownWildcardTld,
-    reasons
+    reasons,
   )
 
   return {
