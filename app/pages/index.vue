@@ -187,6 +187,10 @@
               @cancel="cancelRdapPrivacy"
             />
 
+            <div v-if="registryNotice" class="notice warn registry-notice">
+              <p><strong>{{ registryNotice.title }}</strong> {{ registryNotice.body }}</p>
+            </div>
+
             <div class="rows">
               <template v-for="result in lists.free" :key="result.domain">
                 <DomainResult
@@ -244,6 +248,10 @@
               @confirm="confirmRdapPrivacy"
               @cancel="cancelRdapPrivacy"
             />
+
+            <div v-if="registryNotice && !lists.free.length" class="notice warn registry-notice">
+              <p><strong>{{ registryNotice.title }}</strong> {{ registryNotice.body }}</p>
+            </div>
 
             <div v-for="part in unsureParts" :key="part.cause" class="subgroup">
               <div class="subhead">
@@ -411,6 +419,7 @@ import {
   canRequestRdapVerification,
   getRdapRootTld,
   getRdapSupportForRootTlds,
+  isTransientRdapFailure,
   type DomainResult,
   type RdapSupport,
 } from '~/composables/domain'
@@ -423,6 +432,7 @@ import {
   getResultAction,
   getResultTone,
   getTldGroupKey,
+  describeRegistryStop,
   hasNoLookup,
   joinNames,
   splitDomain,
@@ -440,6 +450,7 @@ import {
   type ResultGroupKey,
   type TakenTone,
 } from '~/utils/resultGroups'
+import { createRegistryQueue, type AskOutcome } from '~/utils/registryQueue'
 import { popularTLDs } from '~/utils/tlds'
 import type DomainForm from '~/components/DomainForm.vue'
 import {
@@ -470,11 +481,14 @@ let highlightTimer: ReturnType<typeof setTimeout> | undefined
 const rdapPendingDomains = ref<Set<string>>(new Set())
 const rdapPrivacyAcknowledged = ref(false)
 const pendingRdapIntent = ref<RdapIntent | null>(null)
-const isRdapBatchChecking = ref(false)
+// More than one batch can run: an agent can ask while the visitor's runs.
+const rdapBatchCount = ref(0)
+const isRdapBatchChecking = computed(() => rdapBatchCount.value > 0)
+// Set when a registry server failed before the last batch was through with it.
+const registryStop = ref<{ servers: number; notAsked: string[] }>({ servers: 0, notAsked: [] })
 const rdapSupportByRootTld = ref<Record<string, RdapSupport>>({})
 const rdapSupportLoading = ref(false)
 let rdapSupportRequestId = 0
-const RDAP_BATCH_CONCURRENCY = 2
 const RDAP_PRIVACY_ACK_KEY = 'tiptil:rdap-privacy-acknowledged'
 const TOOLBAR_THRESHOLD = 24
 
@@ -516,6 +530,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearTimeout(highlightTimer)
+  searchEnd.abort()
 })
 
 watch(
@@ -599,7 +614,8 @@ const checkState = computed<CheckState>(() => {
   if (isChecking.value) return 'checking'
   if (checkError.value) return 'error'
   if (pendingRdapIntent.value) return 'awaiting-consent'
-  if (pendingLinkVerify.value || rdapPendingDomains.value.size > 0) return 'verifying'
+  // A batch pauses between two questions, so no row need be waiting right now.
+  if (pendingLinkVerify.value || isRdapBatchChecking.value || rdapPendingDomains.value.size > 0) return 'verifying'
   if (wasCancelled.value && skippedCount.value > 0) return 'cancelled'
   return 'done'
 })
@@ -669,11 +685,13 @@ const tally = computed(() => {
   ].filter(item => item.key === 'free' || item.count > 0)
 })
 
-// Said once when the check ends; the running count is not live.
+// Said once when the check ends, and once when a batch of registry lookups
+// ends; the running count is not live.
 const finalAnnouncement = computed(() => {
-  if (!requested.value || isChecking.value) return ''
+  if (!requested.value || isChecking.value || isRdapBatchChecking.value) return ''
   const parts = tally.value.map(item => `${item.count} ${item.label}`)
-  return `Check finished: ${parts.join(', ')}.`
+  const stop = registryNotice.value
+  return [`Check finished: ${parts.join(', ')}.`, stop?.title, stop?.body].filter(Boolean).join(' ')
 })
 
 // Scroll to a heading or panel and focus it. Plain buttons and prevented link
@@ -736,7 +754,7 @@ const unsureParts = computed(() => {
 })
 
 const TAKEN_NOTES: Record<TakenTone, string> = {
-  expiring: 'The registration of these domains ended. They are not free yet, but they may become free soon.',
+  expiring: 'The registration of these domains ended, but nobody else can register them yet.',
   forsale: 'The owners say in DNS that these domains are for sale. tiptil did not check the price or the link.',
   parked: 'Parked domains are often for sale.',
   taken: '',
@@ -830,6 +848,19 @@ const rdapGroupActionLabel = computed(() => {
   return free.length && unclear.length
     ? `ask the registries about ${free.length} free and ${unclear.length} unsure`
     : `ask the registries about all ${rdapCandidateCount.value}`
+})
+
+// The names a stopped batch left out, as long as they can still be asked.
+const notAskedDomains = computed(() =>
+  registryStop.value.notAsked.filter(domain => {
+    const result = resultByDomain.value.get(domain)
+    return result && canVerifyRdap(result)
+  }),
+)
+
+const registryNotice = computed(() => {
+  if (isRdapBatchChecking.value || notAskedDomains.value.length === 0) return null
+  return describeRegistryStop(registryStop.value.servers, notAskedDomains.value)
 })
 
 // What the consent box says will be sent.
@@ -931,45 +962,57 @@ const followMovedRow = (domain: string, groupBefore: ResultGroupKey) => {
   if (stayed) void focusDomain(domain)
 }
 
+// Aborted when a new search starts, so a batch never outlives its search.
+let searchEnd = new AbortController()
+
+const askRegistry = async (domain: string): Promise<AskOutcome> => {
+  // The row can be settled, or gone, by the time its turn comes.
+  const result = resultByDomain.value.get(domain)
+  if (!result || !canVerifyRdap(result)) return 'skipped'
+
+  setRdapPending(domain, true)
+  try {
+    const answered = await verifyDomainWithRdap(domain)
+    return isTransientRdapFailure(answered?.rdapVerification) ? 'failed' : 'answered'
+  } catch (error) {
+    console.error(`[RDAP] Verification failed for ${domain}:`, error)
+    return 'failed'
+  } finally {
+    setRdapPending(domain, false)
+  }
+}
+
+const registryQueue = createRegistryQueue({ ask: askRegistry })
+
 const runRdapIntent = async (intent: RdapIntent) => {
-  const queue = Array.from(new Set(intent.domains)).filter(domain => {
-    const result = allResults.value.find(candidate => candidate.domain === domain)
+  const { signal } = searchEnd
+  const questions = Array.from(new Set(intent.domains)).flatMap(domain => {
+    const result = resultByDomain.value.get(domain)
     return result && canVerifyRdap(result) && !isRdapPending(domain)
+      ? [{ domain, baseUrl: getRdapSupport(result)?.baseUrl, group: getResultGroup(result) }]
+      : []
   })
+  const [first] = questions
+  if (!first) return
 
-  if (queue.length === 0) return
-
-  if (intent.type === 'batch') {
-    isRdapBatchChecking.value = true
+  if (intent.type === 'single') {
+    // A batch can be busy with the same server; the row shows that it waits.
+    setRdapPending(first.domain, true)
+    await registryQueue.run(questions, signal)
+    if (signal.aborted) return
+    setRdapPending(first.domain, false)
+    followMovedRow(first.domain, first.group)
+    return
   }
 
-  try {
-    const workerCount = Math.min(RDAP_BATCH_CONCURRENCY, queue.length)
-    const workers = Array.from({ length: workerCount }, async () => {
-      while (queue.length > 0) {
-        const domain = queue.shift()
-        if (!domain) return
-
-        const before = resultByDomain.value.get(domain)
-        const groupBefore = before && getResultGroup(before)
-        setRdapPending(domain, true)
-
-        try {
-          await verifyDomainWithRdap(domain)
-          if (intent.type === 'single' && groupBefore) followMovedRow(domain, groupBefore)
-        } catch (error) {
-          console.error(`[RDAP] Verification failed for ${domain}:`, error)
-        } finally {
-          setRdapPending(domain, false)
-        }
-      }
-    })
-
-    await Promise.all(workers)
-  } finally {
-    if (intent.type === 'batch') {
-      isRdapBatchChecking.value = false
-    }
+  if (rdapBatchCount.value === 0) registryStop.value = { servers: 0, notAsked: [] }
+  rdapBatchCount.value++
+  const { stopped, notAsked } = await registryQueue.run(questions, signal)
+  if (signal.aborted) return
+  rdapBatchCount.value--
+  registryStop.value = {
+    servers: registryStop.value.servers + stopped.length,
+    notAsked: [...registryStop.value.notAsked, ...notAsked],
   }
 }
 
@@ -1035,8 +1078,11 @@ watch(pendingRdapIntent, async (intent, previous) => {
 const runCheck = async (label: string, tlds: string[]) => {
   checkError.value = ''
   pendingRdapIntent.value = null
+  searchEnd.abort()
+  searchEnd = new AbortController()
   rdapPendingDomains.value = new Set()
-  isRdapBatchChecking.value = false
+  rdapBatchCount.value = 0
+  registryStop.value = { servers: 0, notAsked: [] }
 
   try {
     await checkDomains(label, tlds)
@@ -1217,6 +1263,7 @@ const webMcpHost: WebMcpHost = {
     tlds: requested.value?.tlds ?? [],
     results: allResults.value,
     ignored: linkIgnored.value,
+    notAsked: notAskedDomains.value,
     invalidReason: linkInvalid.value
       ? formRef.value?.errorMessage || 'None of the endings given is one tiptil checks.'
       : undefined,
@@ -1617,6 +1664,10 @@ button.tally:hover {
 
 .notice.danger strong {
   color: var(--tt-red-ink);
+}
+
+.notice.registry-notice {
+  margin: 14px 0;
 }
 
 details.notice {

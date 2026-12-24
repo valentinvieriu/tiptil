@@ -34,6 +34,7 @@ const snapshot = (overrides: Partial<PageSnapshot> = {}): PageSnapshot => ({
     makeResult({ domain: 'lumen.ph', status: DomainAvailabilityStatus.INDETERMINATE, unsureReason: 'cannot-tell' }),
   ],
   ignored: [],
+  notAsked: [],
   rdapSupport: () => 'supported',
   ...overrides,
 })
@@ -218,6 +219,22 @@ test('verify_with_registry reports consent given and names not asked', async () 
     ['lumen.io'],
   )
   assert.deepEqual(report.not_asked, ['lumen.com'])
+})
+
+test('a stopped batch is reported, with the names that were not asked', async () => {
+  const { host } = fakeHost({ snapshot: () => snapshot({ notAsked: ['lumen.io'] }) })
+  for (const name of ['get_results', 'verify_with_registry']) {
+    const tool = createTools({ ...host, requestVerify: domains => ({ status: 'started', domains }) }).find(
+      candidate => candidate.name === name,
+    )!
+    const report = parse(await tool.execute({}))
+    assert.deepEqual(report.registry_stopped.not_asked, ['lumen.io'])
+    assert.match(report.registry_stopped.note, /Do not ask again at once/)
+    const row = report.results.find((result: { domain: string }) => result.domain === 'lumen.io')
+    assert.equal(row.status, 'free', 'it keeps its DNS status')
+    assert.equal(row.registry.answer, undefined, 'and is not marked as failed')
+  }
+  assert.equal(buildReport(snapshot()).registry_stopped, undefined)
 })
 
 test('verify_with_registry needs a finished check', async () => {

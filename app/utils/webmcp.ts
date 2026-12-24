@@ -40,6 +40,8 @@ export interface PageSnapshot {
   tlds: string[]
   results: DomainResult[]
   ignored: string[]
+  // Names the last registry batch left out, because their registry did not answer.
+  notAsked: string[]
   // Why the last request could not start a check.
   invalidReason?: string
   checkError?: string
@@ -156,6 +158,9 @@ const STATE_NOTES: Record<CheckState, string> = {
   invalid: 'The request could not start a check.',
 }
 
+const REGISTRY_STOPPED_NOTE =
+  'A registry did not answer, so the page stopped asking it. It may limit requests, and can block an address for a day. These names were not asked and keep their status. Do not ask again at once.'
+
 export interface Report {
   state: CheckState
   note: string
@@ -165,6 +170,8 @@ export interface Report {
   counts?: Partial<Record<ResultTone, number>>
   results?: ResultSummary[]
   ignored?: string[]
+  // Set when a registry failed before every name was asked.
+  registry_stopped?: { not_asked: string[]; note: string }
   // What each status in the results means.
   statuses?: Partial<Record<ResultTone, string>>
   caveat?: string
@@ -213,6 +220,9 @@ export const buildReport = (
     counts,
     results,
     ...(snapshot.ignored.length ? { ignored: snapshot.ignored } : {}),
+    ...(snapshot.notAsked.length
+      ? { registry_stopped: { not_asked: snapshot.notAsked, note: REGISTRY_STOPPED_NOTE } }
+      : {}),
     statuses: Object.fromEntries(present.map(status => [status, TONE_MEANING[status]])),
     caveat: DNS_CAVEAT,
   }
@@ -320,7 +330,8 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       'This leaves the browser: the registry can log the name, the IP address and the time, so the page asks the visitor to agree first ' +
       '(once per device) and waits up to 2 minutes for them. Only free and unclear names whose registry offers lookups can be asked. ' +
       'A name becomes "confirmed", "taken", "expiring" (its registration ended, but it is not free yet) or "reserved" (the registry does not sell it). ' +
-      'If a registry does not answer, the name keeps its DNS status, and you can ask again.',
+      'The page asks each registry server about one name at a time, so many names take a while: call get_results while state is "verifying". ' +
+      'If a registry does not answer, the name keeps its DNS status, and the page asks that registry no more in this batch. It may limit requests, so ask again later, not at once.',
     inputSchema: {
       type: 'object',
       properties: {
