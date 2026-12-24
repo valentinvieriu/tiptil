@@ -334,6 +334,7 @@ test('saved rows from an older version are read safely', () => {
       ['lumen.cc', 'free'],
     ],
   )
+  assert.equal(saved[1]!.href, 'https://domainr.com/lumen.tv', 'dan.com closed')
   assert.equal(saved[2]!.href, '')
   assert.deepEqual(readSavedDomains({ not: 'a list' }), [])
 })

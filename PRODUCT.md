@@ -28,11 +28,11 @@ The name is Romanian for "on tiptoe": quietly, without making a sound.
 
 ## Operating Context
 
-- Core flow: type a name → choose TLD groups (popular, country, modern) → results arrive per ending → results are grouped as free, unsure, premium and taken, with parked names flagged → the visitor can confirm free names with the registry (RDAP, after consent) → register through a registrar link, or save the name to a shortlist.
+- Core flow: type a name → choose TLD groups (popular, country, modern) → results arrive per ending → results are grouped as free, unsure and taken, with expiring, for-sale and parked names listed first among the taken ones → the visitor can ask the registry about free and unsure names (RDAP, after consent) → register through a registrar link, or save the name to a shortlist.
 - Single page. Checks run in a Web Worker in the browser. Definitive results are cached per domain for 5 minutes.
 - Saved names and recent searches are kept in `localStorage` on the visitor's device only.
-- Hosting: Cloudflare Workers at tiptil.app. Workers Logs observability is on; it records page requests to the worker. DNS lookups never pass through the worker.
-- Registrar links are for convenience only and carry no affiliate relationship: Namecheap for the TLDs it supports, domainr.com otherwise, and dan.com for premium names outside Namecheap's list. A link sends the name to that site only when the visitor clicks it.
+- Hosting: static files on Cloudflare at tiptil.app. There is no Worker script and Workers Logs are off, so no code or log of tiptil's own sees a request. Cloudflare, as the host, still receives each page request. A search lives in the URL fragment (`#name=`), which browsers do not send. A hand-written `?name=` link does send the name to Cloudflare before the page moves it into the fragment.
+- Registrar links are for convenience only and carry no affiliate relationship: Namecheap for the TLDs it supports, and domainr.com otherwise. A for-sale name links to the address its owner published in DNS, when there is one. A link sends the name to that site only when the visitor clicks it.
 
 ## Capabilities and Constraints
 
@@ -42,20 +42,21 @@ Hard commitments (confirmed; future work must never break these):
 - **Zero tracking.** No analytics, no accounts and no third-party requests on page load. Fonts are bundled for this reason. Saved names and history stay on the device.
 - **Registry contact needs consent.** RDAP lookups reveal the exact name to the registry, so they happen only after the visitor explicitly agrees. The consent screen says what the registry can log (the name, the IP address and the time), and the choice is remembered on the device.
 
-Status words used in the product: **free** (DNS suggests available), **confirmed** (the registry has no record), **unsure** (DNS cannot tell), **premium** (probably available, priced above normal), **taken**, **parked** (taken, maybe for sale), **error**.
+Status words used in the product: **free** (DNS suggests available), **confirmed** (the registry has no record), **unsure** (DNS cannot tell), **taken**, **for sale** (taken; the owner says so in DNS), **parked** (taken, maybe for sale), **expiring** (the registration ended, but nobody else can register it yet), **reserved** (nobody has it, but the registry does not sell it), **error**. Expiring and reserved come only from a registry lookup. There is no word for premium prices, because neither DNS nor RDAP shows them.
 
 Constraints:
 
 - Classification stays conservative: tiptil prefers "unsure" to a false "free". Details are in CLAUDE.md.
 - Recursive DNS cannot prove registry availability. Reserved, premium, blocked or registry-policy names can still appear at checkout.
-- Registries that sell only third-level names (for example `.br` → `com.br`) mark second-level names as unsure.
+- Some registries sell names only one level down (for example `.br` → `com.br`). tiptil offers the ending that is really sold.
+- Registries can block an address after too many lookups. tiptil asks each registry server one question at a time and stops after a failure.
 - Two resolvers are active (Cloudflare, Google). Quad9 is configured but excluded, because it answers NXDOMAIN ("no such domain") for names on its threat-blocking lists.
 - The UI is in English only.
 
 ## Brand Commitments
 
 - Name: **tiptil**, written in lowercase in the interface. Page title: "Tiptil - Check domain names without tipping anyone off".
-- Brand assets: `public/brand/tiptil-wordmark-night.svg`, `tiptil-wordmark-day.svg`, `tiptil-wordmark-mono.svg`, `tiptil-icon.svg`, `tiptil-favicon.svg`, and the `components/TiptilMark.vue` component.
+- Brand assets: `public/brand/tiptil-wordmark-night.svg`, `tiptil-wordmark-day.svg`, `tiptil-wordmark-mono.svg`, `tiptil-icon.svg`, `tiptil-favicon.svg`, and the `app/components/TiptilMark.vue` component.
 - Voice as it appears in the shipped copy (seen in the code, not separately confirmed at init): quiet and plain; lowercase headings written as questions or asides ("is your name still free?"); honest about uncertainty ("likely free", "DNS can't prove it"); tells the visitor what an action reveals before they take it.
 
 ## Evidence on Hand

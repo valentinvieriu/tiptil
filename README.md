@@ -1,6 +1,6 @@
 # Tiptil - Check domain names without tipping anyone off
 
-[tiptil.app](https://tiptil.app) is a private domain availability checker built with Nuxt 3. It allows you to discreetly check the availability of multiple domain names across various Top-Level Domains (TLDs) without leaving a trace on domain registrars' servers.
+[tiptil.app](https://tiptil.app) is a private domain availability checker built with Nuxt 4. It lets you check the availability of a name across many Top-Level Domains (TLDs) without telling a domain registrar which name you are looking at.
 
 *Tiptil* is Romanian for "on tiptoe": quietly, without making a sound.
 
@@ -19,9 +19,15 @@ Tiptil takes a different approach:
 
 ## How It Works
 
-Tiptil performs DNS lookups using public DNS over HTTPS resolvers (Cloudflare and Google). By analyzing the DNS response, it can infer whether a domain is likely to be available or already registered.
+Your browser asks two public DNS over HTTPS resolvers directly, and no tiptil server sees the lookups:
 
-**Note:** While this method is generally reliable, it's not 100% accurate. Some edge cases may produce false positives or negatives. Always double-check with a registrar before making purchase decisions.
+1. It asks Cloudflare which nameservers the domain has. If there are some, the domain is taken.
+2. If there are none, it asks Google for a record that the registry itself answers. This finds domains that are registered but have broken nameservers.
+3. A domain counts as "likely free" only when both resolvers say that it does not exist. If they disagree or do not answer, tiptil says "unsure".
+
+For more certainty, you can ask the registry (RDAP). The registry can then log the domain, your IP address and the time, so tiptil asks you first.
+
+**Note:** DNS cannot prove that a domain is free. Domains that are reserved, expired a short time ago or switched off can look free, and DNS does not show a higher price. Always check with a registrar before you decide.
 
 ## Features
 
@@ -31,74 +37,29 @@ Tiptil performs DNS lookups using public DNS over HTTPS resolvers (Cloudflare an
 - Fast, client-side processing
 - Responsive design for desktop and mobile use
 
-## Setup
+## Development
 
-Make sure to install the dependencies:
+You need Node 22.12 or newer (`.nvmrc` has the exact version).
 
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
+npm run dev        # http://localhost:3000
 ```
 
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+Before you commit:
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
-pnpm run dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+npm run check      # format, lint and types (Vite+)
+npm run typecheck  # types in Vue templates
+npm test
 ```
 
 ## Production
 
-Build the application for production:
+The site is static. The build writes plain files to `.output/public`, and Cloudflare serves them.
 
 ```bash
-# npm
 npm run build
-
-# pnpm
-pnpm run build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+npm run preview    # build, then serve it locally as Cloudflare does
+npm run deploy
 ```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm run preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.

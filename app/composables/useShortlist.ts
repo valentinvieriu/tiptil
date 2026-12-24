@@ -1,4 +1,6 @@
 import { ref, watch, onMounted } from 'vue'
+import { DomainAvailabilityStatus } from '~/composables/domain/types'
+import { generateLink } from '~/composables/domain/utils'
 import { RESULT_TONES, type ResultTone } from '~/utils/resultPresentation'
 
 export interface SavedDomain {
@@ -31,6 +33,14 @@ const writeJson = (key: string, value: unknown) => {
   }
 }
 
+// dan.com closed. Older versions linked there, so those rows get today's link.
+const readSavedLink = (domain: string, href: unknown): string => {
+  if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return ''
+  return /^https?:\/\/(www\.)?dan\.com\//i.test(href)
+    ? generateLink(domain, DomainAvailabilityStatus.INDETERMINATE)
+    : href
+}
+
 /**
  * Reads the stored list. An older version of the page, or another tool, may
  * have written it, so a row with an unknown tone (such as "premium", which was
@@ -44,7 +54,7 @@ export const readSavedDomains = (stored: unknown): SavedDomain[] => {
     .map(({ domain, tone, href, savedAt }) => ({
       domain,
       tone: RESULT_TONES.includes(tone) ? tone : 'unclear',
-      href: typeof href === 'string' && /^https?:\/\//i.test(href) ? href : '',
+      href: readSavedLink(domain, href),
       savedAt,
     }))
 }
