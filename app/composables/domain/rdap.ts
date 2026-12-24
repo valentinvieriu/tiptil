@@ -210,10 +210,14 @@ export const getRdapSupportForRootTlds = async (
   }
 }
 
-// Checked in this order; the first match wins.
+// Checked in this order; the first match wins. Many registries keep "pending
+// delete" on a name for the whole redemption period, so it means the final
+// days only when it stands without a redemption or restore status (ICANN, EPP
+// status codes).
 const PHASE_BY_STATUS: Array<[status: string, phase: RegistrationPhase]> = [
-  ['pendingdelete', 'pending-delete'],
   ['redemptionperiod', 'redemption'],
+  ['pendingrestore', 'redemption'],
+  ['pendingdelete', 'pending-delete'],
   ['clienthold', 'on-hold'],
   ['serverhold', 'on-hold'],
 ]

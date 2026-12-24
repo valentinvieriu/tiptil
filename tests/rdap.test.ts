@@ -331,18 +331,40 @@ test('RDAP status values give the phase of an expiring or suspended name', async
 
   assert.equal(await phaseOf('active'), undefined)
   assert.equal(await phaseOf('client transfer prohibited', 'server update prohibited'), undefined)
-  assert.equal(await phaseOf('pending delete'), 'pending-delete')
   assert.equal(await phaseOf('client transfer prohibited', 'redemption period'), 'redemption')
   assert.equal(await phaseOf('client hold'), 'on-hold')
   assert.equal(await phaseOf('inactive', 'server hold'), 'on-hold')
   assert.equal(await phaseOf('server hold', 'redemption period'), 'redemption')
-  assert.equal(await phaseOf('inactive', 'pending delete', 'server hold', 'redemption period'), 'pending-delete')
+  assert.equal(await phaseOf('pending delete', 'server hold'), 'pending-delete')
 
   // Case, spacing and the EPP spelling vary by server.
   assert.equal(await phaseOf('pendingDelete'), 'pending-delete')
   assert.equal(await phaseOf('Redemption Period'), 'redemption')
   assert.equal(await phaseOf('clientHold'), 'on-hold')
   assert.equal(await phaseOf('server_hold'), 'on-hold')
+})
+
+test('a name in redemption is not shown as about to be deleted', async () => {
+  const phaseOf = async (...status: string[]) =>
+    (await lookUp('taken.test', foundAnswer('taken.test', { status }))).phase
+
+  // quietharbor.online on 2026-12-24, 12 days into its 30 days of redemption.
+  assert.equal(
+    await phaseOf(
+      'inactive',
+      'pending delete',
+      'server transfer prohibited',
+      'server update prohibited',
+      'server hold',
+      'redemption period',
+    ),
+    'redemption',
+  )
+  assert.equal(await phaseOf('pending delete', 'pending restore'), 'redemption')
+  assert.equal(await phaseOf('pendingDelete', 'pendingRestore'), 'redemption')
+
+  // Alone, it means that nobody can restore the name any more.
+  assert.equal(await phaseOf('pending delete'), 'pending-delete')
 })
 
 test('the expiry date is kept only when it is a real date', async () => {
