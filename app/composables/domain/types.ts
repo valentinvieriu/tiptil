@@ -79,8 +79,10 @@ export interface ForSaleNotice {
 }
 
 // Where an expired or suspended registration stands, from RDAP status values.
-// - redemption: expired; only the old owner can still restore it.
-// - pending-delete: about to be deleted, then open to anyone.
+// - redemption: expired; only the old owner can still restore it. Registries
+//   often show "pending delete" during this time as well.
+// - pending-delete: can no longer be restored; about to be deleted, then open
+//   to anyone.
 // - on-hold: registered but switched off in DNS (client hold, server hold).
 export type RegistrationPhase = 'redemption' | 'pending-delete' | 'on-hold'
 
@@ -94,7 +96,8 @@ export interface RdapVerification {
   errorMessage?: string
   domainStatuses?: string[]
   // Set when status is 'found' and the registration is expiring or suspended.
-  // pending-delete wins over redemption, which wins over on-hold.
+  // redemption (also "pending restore") wins over pending-delete, which wins
+  // over on-hold.
   phase?: RegistrationPhase
   // ISO date from the RDAP "expiration" event, when the registry gives one.
   expiresAt?: string

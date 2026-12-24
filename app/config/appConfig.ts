@@ -100,3 +100,43 @@ export const RDAP_BROWSER_BLOCKED_TLDS = new Set([
   'uz',
   'zm',
 ])
+
+// Time limit for one registry lookup, and for loading the IANA server list.
+// Slow registries answered in 3-4 seconds; a stuck one must not stall a batch.
+export const RDAP_TIMEOUT_MS = 10_000
+
+// Registry RDAP servers that work from a browser but are missing from the IANA
+// bootstrap. The bootstrap wins when it lists the ending. Only the registry's
+// own server (or that of the company that runs it for them) belongs here,
+// because the page tells the visitor that only the registry sees the name.
+//
+// A wrong entry is dangerous: a server that does not hold an ending answers
+// 404 for every name, and that reads as "free". So each entry must pass both
+// tests, sent with Origin: https://tiptil.app: a taken name gives 200, a
+// random free name gives 404, both with Access-Control-Allow-Origin: *.
+// Evidence (2026-12-24), google.<ending> and one random name each: co, ch, kz,
+// my, rs, sk and us passed. deployment.rdap.org lists the same servers as
+// working but unlisted. io and me passed the same test earlier that day; a
+// repeat was not possible, because that server had by then blocked our address
+// for a day (429 without the CORS header) after about a hundred requests.
+//
+// Tested and left out:
+// - de: no CORS header on any answer. ru: the header names another site.
+// - af, bw, mz: no CORS header on 404. sy: sends the header twice, which
+//   browsers reject.
+// - ae, tn: answer 404 for names that are taken.
+// - mn: only 429, so nothing is known.
+// No official server was found for the other endings (at, be, cn, dk, es, eu,
+// it, jp, nz, se, za and more). Hosts such as rdap.eu or rdap.de belong to
+// other people; never add one by guessing.
+export const RDAP_EXTRA_SERVERS: Record<string, string> = {
+  ch: 'https://rdap.nic.ch/',
+  co: 'https://rdap.registry.co/co/',
+  io: 'https://rdap.identitydigital.services/rdap/',
+  kz: 'https://rdap.nic.kz/',
+  me: 'https://rdap.identitydigital.services/rdap/',
+  my: 'https://rdap.mynic.my/rdap/',
+  rs: 'https://rdap.rnids.rs/',
+  sk: 'https://rdap.sk-nic.sk/sk/',
+  us: 'https://rdap.nic.us/',
+}

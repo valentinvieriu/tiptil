@@ -15,6 +15,7 @@ export const normalizeCheckRequest = (
 export const isCacheableResult = (result: DomainResult): boolean =>
   result.status === DomainAvailabilityStatus.AVAILABLE ||
   result.status === DomainAvailabilityStatus.REGISTERED ||
+  result.status === DomainAvailabilityStatus.RESERVED ||
   result.status === DomainAvailabilityStatus.PREMIUM
 
 // Results held by Vue are reactive proxies, which structuredClone rejects.
