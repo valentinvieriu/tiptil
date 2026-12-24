@@ -17,31 +17,6 @@ import { createResultCache, normalizeCheckRequest } from './domain/cache'
 // --- Re-export Enums and Types ---
 export { DomainAvailabilityStatus, ErrorCategory, CheckStage }
 
-// --- UI Messages ---
-// "Likely Available" rather than "Available": this app uses recursive
-// DNS only, which cannot prove registry availability (NXDOMAIN can hide
-// registered-but-undelegated, reserved, or premium names). The phrasing nudges
-// the user to confirm with a registrar/RDAP before acting.
-export const statusMessages = {
-  [DomainAvailabilityStatus.AVAILABLE]: 'Likely Available',
-  [DomainAvailabilityStatus.REGISTERED]: 'Already Registered',
-  [DomainAvailabilityStatus.PREMIUM]: 'Premium Domain',
-  [DomainAvailabilityStatus.INDETERMINATE]: 'Status Uncertain',
-  [DomainAvailabilityStatus.ERROR]: 'Check Failed',
-}
-
-export const stageMessages = {
-  [CheckStage.PREPARING]: 'Preparing domain list...',
-  [CheckStage.WILDCARD_CHECK]: 'Checking for wildcard DNS configuration...',
-  [CheckStage.PRIMARY_QUERY]: 'Performing primary domain checks...',
-  [CheckStage.CONFIRMATION_QUERY]: 'Confirming availability status...',
-  [CheckStage.ANALYZING]: 'Analyzing results...',
-  [CheckStage.FINALIZING]: 'Finalizing and sorting results...',
-  [CheckStage.COMPLETE]: 'Check complete!',
-  [CheckStage.CANCELLED]: 'Check cancelled by user.',
-  [CheckStage.ERROR]: 'An error occurred during the check.',
-}
-
 // --- Vue Composable Specifics ---
 interface RdapCacheEntry {
   verification: RdapVerification
@@ -73,12 +48,15 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
   let worker: Worker | null = null
   let abortController: AbortController | null = null
 
-  // Always default concurrency, removed useWorkers
-  const { concurrency = 5 } = options
+  const { concurrency = 25 } = options
 
   const groupedResults = computed<GroupedResults>(() => ({
     available: results.filter(result => result.status === DomainAvailabilityStatus.AVAILABLE),
-    notAvailable: results.filter(result => result.status === DomainAvailabilityStatus.REGISTERED),
+    // Reserved names cannot be bought either, even though nobody holds them.
+    notAvailable: results.filter(
+      result =>
+        result.status === DomainAvailabilityStatus.REGISTERED || result.status === DomainAvailabilityStatus.RESERVED,
+    ),
     premium: results.filter(result => result.status === DomainAvailabilityStatus.PREMIUM),
     other: results.filter(
       result =>
@@ -283,7 +261,6 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
                   link: generateLink(data.domain, DomainAvailabilityStatus.ERROR),
                   confidenceReasons: [`Worker reported error: ${data.message || 'Unknown'}`],
                   isParkedByNs: false,
-                  isParkedByTxt: false,
                 }
 
                 const existingIndex = results.findIndex(r => r.domain === data.domain)
@@ -363,13 +340,20 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
       }
     }
 
+    // A new search can replace the row while the registry is answering. When
+    // DNS has settled it by then, the row no longer needs the answer.
     const latestIndex = findIndex()
     const latestResult = results[latestIndex]
     if (!latestResult) return null
+    if (!canRequestRdapVerification(latestResult)) return latestResult
 
     const updatedResult = applyRdapVerification(latestResult, verification)
     results[latestIndex] = updatedResult
-    resultCache.set(updatedResult)
+    // A failed lookup adds nothing to the DNS answer, so the cached row stays
+    // as it is. Storing it again would only make the old answer look fresh.
+    if (verification.status === 'found' || verification.status === 'not_found') {
+      resultCache.set(updatedResult)
+    }
 
     return updatedResult
   }
@@ -382,10 +366,5 @@ export const useDomainCheck = (options: { concurrency?: number } = {}) => {
     progress,
     isChecking,
     groupedResults,
-    statusMessages,
-    stageMessages,
   }
 }
-
-// Remove unnecessary wrapper function since we now default to workers
-// export const useDomainCheckWithWorkers = useDomainCheck
