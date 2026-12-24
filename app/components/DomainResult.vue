@@ -32,8 +32,10 @@
         </p>
         <p v-if="!(compact && routine)" class="state">
           <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
-          <template v-if="compact && tone === 'parked'"></template>
-          <span v-else-if="compact && soldAs" class="reason">sold as <span class="nowrap">{{ soldAs }}</span></span>
+          <!-- The sub-list's own note already explains these. -->
+          <template v-if="compact && (tone === 'parked' || tone === 'reserved')"></template>
+          <!-- The owner's words, kept apart from tiptil's by <bdi>. -->
+          <span v-else-if="offer?.price" class="reason">The owner asks <bdi>{{ offer.price }}</bdi></span>
           <span v-else-if="noRegistryLookup" class="tag">no registry lookup</span>
           <span v-else-if="!routine" class="reason">{{ reason }}</span>
         </p>
@@ -59,22 +61,21 @@
 
         <a
           :href="action.href"
-          target="_blank"
-          rel="noopener noreferrer"
+          :target="action.newTab ? '_blank' : undefined"
+          :rel="action.rel"
           class="action"
-          :class="[actionClass, { caption: action.quiet }]"
-          :title="`Opens ${action.host}`"
+          :class="actionClass"
+          :title="action.opens"
         >
           {{ action.label }}
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.5 3.5L4 12" /></svg>
-          <span class="visually-hidden">(opens {{ action.host }} in a new tab)</span>
+          <span class="visually-hidden">({{ action.opens }})</span>
         </a>
       </div>
     </div>
 
     <div v-if="open" :id="panelId" class="evidence">
       <p class="meaning">{{ meaning }}</p>
-      <p v-if="noRegistryLookup" class="meaning">{{ reason }}</p>
 
       <dl class="facts">
         <div v-for="fact in facts" :key="fact.term" class="fact">
@@ -104,10 +105,11 @@ import {
   describeResult,
   formatReasonLog,
   getEvidenceFacts,
+  getForSaleOffer,
   getResultAction,
   getResultMeaning,
   getResultTone,
-  getSoldAsName,
+  hasNoLookup,
   isRoutineResult,
   splitDomain,
   type RdapSupportState,
@@ -140,9 +142,9 @@ const reason = computed(() => describeResult(props.result, props.rdapSupportStat
 const routine = computed(() => isRoutineResult(props.result, props.rdapSupportState))
 // The same "no lookup" sentence would repeat on every such row; show a short
 // tag instead and keep the full sentence behind "why?".
-const noRegistryLookup = computed(() => tone.value === 'free' && props.rdapSupportState === 'unsupported')
-const meaning = computed(() => getResultMeaning(props.result))
-const soldAs = computed(() => getSoldAsName(props.result))
+const noRegistryLookup = computed(() => tone.value === 'free' && hasNoLookup(props.result, props.rdapSupportState))
+const meaning = computed(() => getResultMeaning(props.result, props.rdapSupportState))
+const offer = computed(() => getForSaleOffer(props.result))
 const action = computed(() => getResultAction(props.result))
 const facts = computed(() => getEvidenceFacts(props.result, props.rdapSupportState))
 const log = computed(() => formatReasonLog(props.result))
@@ -180,16 +182,18 @@ const rdapLabel = computed(() => {
 }
 
 .result.free,
-.result.confirmed,
-.result.premium {
+.result.confirmed {
   --tone: var(--tt-biro);
 }
 .result.unclear,
-.result.error {
+.result.error,
+.result.expiring,
+.result.forsale {
   --tone: var(--tt-ink);
 }
 .result.parked,
-.result.taken {
+.result.taken,
+.result.reserved {
   --tone: var(--tt-ink-3);
 }
 
@@ -296,8 +300,10 @@ const rdapLabel = computed(() => {
   line-height: 1.45;
 }
 
-.nowrap {
-  white-space: nowrap;
+/* A price can be one long string from a stranger; it must not widen the page. */
+.reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tone-word {
@@ -366,9 +372,8 @@ const rdapLabel = computed(() => {
   color: var(--tt-ink-2);
 }
 
-/* Only names that are gone get the strike. */
-.result.compact.taken .name-tld,
-.result.compact.parked .name-tld {
+/* Only names you cannot simply register get the strike. */
+.result:is(.taken, .parked, .forsale, .expiring, .reserved) .name-tld {
   text-decoration: line-through;
   text-decoration-color: var(--tt-graphite);
   text-decoration-thickness: 1.5px;

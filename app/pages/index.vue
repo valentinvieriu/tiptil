@@ -108,7 +108,7 @@
           <div v-if="failedProviders.length" class="notice warn">
             <p>
               <strong>{{ joinNames(failedProviders) }} did not answer for many domains.</strong>
-              tiptil has fewer answers to compare, so more domains can show as unsure.
+              For this reason, more domains can show as unsure.
             </p>
           </div>
 
@@ -167,15 +167,9 @@
                 <span class="circled">free<CatalogMark tone="free" :variant="2" still class="title-loop" /></span>
               </h3>
               <span class="count">{{ lists.free.length }}</span>
-              <span class="group-note">
-                {{ providerNamesText }} have no record of these domains. A second check gave the same answer.
-                <template v-if="rdapSupportLoading">Finding out which registries offer a lookup…</template>
-                <template v-else-if="rdapUnsupportedCandidateCount > 0">
-                  For {{ rdapUnsupportedCandidateCount }} of these domains, the registry offers no lookup.
-                </template>
-              </span>
+              <span class="group-note">{{ freeNote }}</span>
               <button
-                v-if="rdapCandidateResults.length > 1"
+                v-if="batchGroup === 'free'"
                 type="button"
                 class="tt-link group-action"
                 :disabled="isChecking || isRdapBatchChecking"
@@ -186,78 +180,27 @@
               </button>
             </header>
 
-            <div
+            <RegistryConsent
               v-if="pendingRdapIntent?.type === 'batch'"
-              class="consent"
-              role="alertdialog"
-              @keydown.esc.stop="cancelRdapPrivacy"
-              aria-labelledby="consent-batch-title"
-              aria-describedby="consent-batch-body"
-            >
-              <div>
-                <p id="consent-batch-title" class="consent-title tt-display">ask the registries?</p>
-                <p id="consent-batch-body" class="consent-body">
-                  Your browser sends {{ pendingRdapDomainCount }}
-                  {{ pendingRdapDomainCount === 1 ? 'domain' : 'domains' }}
-                  to the registry of each ending (RDAP). A registry is the company that runs an ending, such as .com.
-                  Each registry can record the domain, your IP address, and the time. If you agree, tiptil will not ask
-                  again on this device.
-                </p>
-              </div>
-              <div class="consent-actions">
-                <button
-                  type="button"
-                  class="tt-btn tt-btn-ink tt-btn-sm"
-                  data-consent-confirm
-                  @click="confirmRdapPrivacy"
-                >
-                  ask the registries
-                </button>
-                <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
-              </div>
-            </div>
+              v-bind="pendingBatchCounts"
+              @confirm="confirmRdapPrivacy"
+              @cancel="cancelRdapPrivacy"
+            />
 
             <div class="rows">
               <template v-for="result in lists.free" :key="result.domain">
                 <DomainResult
-                  :result="result"
-                  :code="endingCodes.get(result.domain)"
-                  :rdap-support-state="getRdapSupportState(result)"
-                  :show-rdap-action="canVerifyRdap(result)"
-                  :rdap-checking="isRdapPending(result.domain)"
-                  :can-save="true"
-                  :saved="isSaved(result.domain)"
-                  :highlighted="highlightedDomain === result.domain"
+                  v-bind="rowProps(result)"
+                  can-save
                   @verify-rdap="handleVerifyRdap"
                   @toggle-save="handleToggleSave"
                 />
-                <div
+                <RegistryConsent
                   v-if="isRdapPrivacyPromptFor(result.domain)"
-                  class="consent consent-row"
-                  role="alertdialog"
-                  @keydown.esc.stop="cancelRdapPrivacy"
-                  :aria-label="`Ask the registry about ${result.domain}`"
-                >
-                  <div>
-                    <p class="consent-title tt-display">ask the {{ splitDomain(result.domain).tld }} registry?</p>
-                    <p class="consent-body">
-                      Your browser sends <span class="mono">{{ result.domain }}</span> to the registry (RDAP), the
-                      company that runs {{ splitDomain(result.domain).tld }}. The registry can record the domain, your
-                      IP address, and the time. If you agree, tiptil will not ask again on this device.
-                    </p>
-                  </div>
-                  <div class="consent-actions">
-                    <button
-                      type="button"
-                      class="tt-btn tt-btn-ink tt-btn-sm"
-                      data-consent-confirm
-                      @click="confirmRdapPrivacy"
-                    >
-                      ask the registry
-                    </button>
-                    <button type="button" class="tt-link" @click="cancelRdapPrivacy">not now</button>
-                  </div>
-                </div>
+                  :single="result.domain"
+                  @confirm="confirmRdapPrivacy"
+                  @cancel="cancelRdapPrivacy"
+                />
               </template>
             </div>
           </section>
@@ -283,110 +226,56 @@
             <header class="group-head">
               <h3 id="group-unclear" class="group-title tt-display">unsure</h3>
               <span class="count">{{ lists.unclear.length }}</span>
+              <button
+                v-if="batchGroup === 'unclear'"
+                type="button"
+                class="tt-link group-action"
+                :disabled="isChecking || isRdapBatchChecking"
+                @click="handleVerifyAllRdap"
+              >
+                <span v-if="isRdapBatchChecking" class="tt-spinner" aria-hidden="true"></span>
+                {{ rdapGroupActionLabel }}
+              </button>
             </header>
 
-            <!-- Rows land here after a transient RDAP failure, so they can retry.
-                 The privacy prompt was already acknowledged by the first attempt. -->
-            <div v-if="unsureSplit['no-answer'].length" class="subgroup">
+            <RegistryConsent
+              v-if="pendingRdapIntent?.type === 'batch' && !lists.free.length"
+              v-bind="pendingBatchCounts"
+              @confirm="confirmRdapPrivacy"
+              @cancel="cancelRdapPrivacy"
+            />
+
+            <div v-for="part in unsureParts" :key="part.cause" class="subgroup">
               <div class="subhead">
-                <h4 class="subhead-title">no answer</h4>
-                <span class="subhead-count">{{ unsureSplit['no-answer'].length }}</span>
-                <p class="subhead-note">
-                  The DNS services did not answer for these domains. Check them again. This is as private as the first
-                  check.
-                </p>
-                <button type="button" class="tt-link" :disabled="isChecking" @click="rerunRequested">
+                <h4 class="subhead-title">{{ part.title }}</h4>
+                <span class="subhead-count">{{ part.results.length }}</span>
+                <p class="subhead-note">{{ part.note }}</p>
+                <button
+                  v-if="part.cause === 'no-answer'"
+                  type="button"
+                  class="tt-link"
+                  :disabled="isChecking"
+                  @click="rerunRequested"
+                >
                   check these again
                 </button>
               </div>
               <div class="rows">
-                <DomainResult
-                  v-for="result in unsureSplit['no-answer']"
-                  :key="result.domain"
-                  :result="result"
-                  :code="endingCodes.get(result.domain)"
-                  :rdap-support-state="getRdapSupportState(result)"
-                  :show-rdap-action="canVerifyRdap(result)"
-                  :rdap-checking="isRdapPending(result.domain)"
-                  :can-save="true"
-                  :saved="isSaved(result.domain)"
-                  :highlighted="highlightedDomain === result.domain"
-                  @verify-rdap="handleVerifyRdap"
-                  @toggle-save="handleToggleSave"
-                />
+                <template v-for="result in part.results" :key="result.domain">
+                  <DomainResult
+                    v-bind="rowProps(result)"
+                    can-save
+                    @verify-rdap="handleVerifyRdap"
+                    @toggle-save="handleToggleSave"
+                  />
+                  <RegistryConsent
+                    v-if="isRdapPrivacyPromptFor(result.domain)"
+                    :single="result.domain"
+                    @confirm="confirmRdapPrivacy"
+                    @cancel="cancelRdapPrivacy"
+                  />
+                </template>
               </div>
-            </div>
-
-            <div v-if="unsureSplit['cannot-tell'].length" class="subgroup">
-              <div class="subhead">
-                <h4 class="subhead-title">DNS cannot tell</h4>
-                <span class="subhead-count">{{ unsureSplit['cannot-tell'].length }}</span>
-                <p class="subhead-note">
-                  DNS cannot tell if these domains are free. A registrar can tell you, but the registrar will see the
-                  domain.
-                </p>
-              </div>
-              <div class="rows">
-                <DomainResult
-                  v-for="result in unsureSplit['cannot-tell']"
-                  :key="result.domain"
-                  :result="result"
-                  :code="endingCodes.get(result.domain)"
-                  :rdap-support-state="getRdapSupportState(result)"
-                  :show-rdap-action="canVerifyRdap(result)"
-                  :rdap-checking="isRdapPending(result.domain)"
-                  :can-save="true"
-                  :saved="isSaved(result.domain)"
-                  :highlighted="highlightedDomain === result.domain"
-                  @verify-rdap="handleVerifyRdap"
-                  @toggle-save="handleToggleSave"
-                />
-              </div>
-            </div>
-
-            <div v-if="unsureSplit['not-sold-here'].length" class="subgroup">
-              <div class="subhead">
-                <h4 class="subhead-title">not sold at this level</h4>
-                <span class="subhead-count">{{ unsureSplit['not-sold-here'].length }}</span>
-                <p class="subhead-note">
-                  These registries sell names one level down, such as {{ notSoldExample }}. tiptil does not check those
-                  endings.
-                </p>
-              </div>
-              <div class="rows compact-rows">
-                <DomainResult
-                  v-for="result in unsureSplit['not-sold-here']"
-                  :key="result.domain"
-                  compact
-                  :result="result"
-                  :code="endingCodes.get(result.domain)"
-                  :rdap-support-state="getRdapSupportState(result)"
-                  :can-save="false"
-                  :highlighted="highlightedDomain === result.domain"
-                />
-              </div>
-            </div>
-          </section>
-
-          <!-- Premium -->
-          <section v-if="lists.premium.length" class="group premium" aria-labelledby="group-premium">
-            <header class="group-head">
-              <h3 id="group-premium" class="group-title tt-display">premium</h3>
-              <span class="count">{{ lists.premium.length }}</span>
-              <span class="group-note">These domains are probably free, but they cost more than normal.</span>
-            </header>
-            <div class="rows">
-              <DomainResult
-                v-for="result in lists.premium"
-                :key="result.domain"
-                :result="result"
-                :code="endingCodes.get(result.domain)"
-                :rdap-support-state="getRdapSupportState(result)"
-                :can-save="true"
-                :saved="isSaved(result.domain)"
-                :highlighted="highlightedDomain === result.domain"
-                @toggle-save="handleToggleSave"
-              />
             </div>
           </section>
 
@@ -395,12 +284,7 @@
             <header class="group-head">
               <h3 id="group-taken" class="group-title tt-display">taken</h3>
               <span class="count">{{ lists.taken.length }}</span>
-              <span class="group-note">
-                <template v-if="parkedCount"
-                  >{{ parkedCount }} of these {{ parkedCount === 1 ? 'is' : 'are' }} parked, so they come
-                  first.</template
-                >
-              </span>
+              <span class="group-note">{{ takenNote }}</span>
               <button
                 type="button"
                 class="tt-link group-action"
@@ -420,61 +304,35 @@
               :aria-label="`Show all ${lists.taken.length} taken domains`"
               @click="showTaken = true"
             >
-              <span v-if="takenSplit.parked.length" class="peek-label" aria-hidden="true">parked</span>
-              <span v-for="result in takenSplit.parked" :key="result.domain" class="mono parked" aria-hidden="true">{{
-                splitDomain(result.domain).tld
-              }}</span>
-              <span v-if="takenSplit.parked.length && takenSplit.rest.length" class="peek-label" aria-hidden="true"
-                >taken</span
-              >
-              <span
-                v-for="result in takenSplit.rest"
-                :key="result.domain"
-                class="mono"
-                :class="getResultTone(result)"
-                aria-hidden="true"
-                >{{ splitDomain(result.domain).tld }}</span
-              >
+              <template v-for="part in takenParts" :key="part.tone">
+                <span v-if="part.tone !== 'taken' || takenParts.length > 1" class="peek-label" aria-hidden="true">{{
+                  TONE_LABELS[part.tone]
+                }}</span>
+                <span
+                  v-for="result in part.results"
+                  :key="result.domain"
+                  class="mono"
+                  :class="part.tone"
+                  aria-hidden="true"
+                  >{{ splitDomain(result.domain).tld }}</span
+                >
+              </template>
             </button>
 
             <div v-else id="taken-rows">
-              <div v-if="takenSplit.parked.length" class="subgroup">
-                <div class="subhead">
-                  <h4 class="subhead-title">parked</h4>
-                  <span class="subhead-count">{{ takenSplit.parked.length }}</span>
-                  <p class="subhead-note">Parked domains are often for sale.</p>
+              <div v-for="part in takenParts" :key="part.tone" class="subgroup">
+                <div v-if="part.tone !== 'taken' || takenParts.length > 1" class="subhead">
+                  <h4 class="subhead-title">{{ TONE_LABELS[part.tone] }}</h4>
+                  <span class="subhead-count">{{ part.results.length }}</span>
+                  <p v-if="TAKEN_NOTES[part.tone]" class="subhead-note">{{ TAKEN_NOTES[part.tone] }}</p>
                 </div>
-                <div class="rows compact-rows">
+                <div class="rows">
                   <DomainResult
-                    v-for="result in takenSplit.parked"
+                    v-for="result in part.results"
                     :key="result.domain"
-                    compact
-                    :result="result"
-                    :code="endingCodes.get(result.domain)"
-                    :rdap-support-state="getRdapSupportState(result)"
-                    :can-save="true"
-                    :saved="isSaved(result.domain)"
-                    :highlighted="highlightedDomain === result.domain"
-                    @toggle-save="handleToggleSave"
-                  />
-                </div>
-              </div>
-              <div v-if="takenSplit.rest.length" class="subgroup">
-                <div v-if="takenSplit.parked.length" class="subhead">
-                  <h4 class="subhead-title">taken</h4>
-                  <span class="subhead-count">{{ takenSplit.rest.length }}</span>
-                </div>
-                <div class="rows compact-rows">
-                  <DomainResult
-                    v-for="result in takenSplit.rest"
-                    :key="result.domain"
-                    compact
-                    :result="result"
-                    :code="endingCodes.get(result.domain)"
-                    :rdap-support-state="getRdapSupportState(result)"
-                    :can-save="false"
-                    :saved="isSaved(result.domain)"
-                    :highlighted="highlightedDomain === result.domain"
+                    v-bind="rowProps(result)"
+                    :compact="part.tone !== 'expiring' && part.tone !== 'forsale'"
+                    :can-save="part.tone !== 'taken' && part.tone !== 'reserved'"
                     @toggle-save="handleToggleSave"
                   />
                 </div>
@@ -508,16 +366,17 @@
               <span class="how-n" aria-hidden="true">1</span>
               <div>
                 <strong>Your browser asks DNS directly.</strong>
-                DNS is the address book of the internet. Your browser asks {{ providerNamesText }} if each domain is in
-                it. Your search does not go through tiptil.
+                DNS is the address book of the internet. Your browser asks {{ firstProvider }} if each domain is in it.
+                Your search does not go through tiptil.
               </div>
             </li>
             <li>
               <span class="how-n" aria-hidden="true">2</span>
               <div>
                 <strong>No record usually means free.</strong>
-                If nobody registered a domain, it has no DNS records. But DNS cannot prove that a domain is free. For
-                this reason, tiptil says “likely free” and checks these domains a second time.
+                If {{ firstProvider }} has no record of a domain, or no clear answer, your browser asks
+                {{ secondProvider }} too. If both have no record, tiptil says “likely free”. DNS cannot prove it: some
+                registered domains are not in DNS.
               </div>
             </li>
             <li>
@@ -525,7 +384,7 @@
               <div>
                 <strong>You decide when to ask the registry.</strong>
                 A registry is the company that runs an ending, such as .com. Its lookup (RDAP) gives a more certain
-                answer. But the lookup sends the domain to the registry, so tiptil asks you first.
+                answer. But your browser then sends the domain to the registry, so tiptil asks you first.
               </div>
             </li>
           </ol>
@@ -536,8 +395,9 @@
     <footer class="imprint">
       <TiptilMark class="imprint-mark" />
       <p>
-        The checks go from your browser to {{ providerNamesText }} DNS, not through tiptil. A registry sees a domain
-        only when you ask it. A registrar sees a domain only when you open its link.
+        The checks go from your browser to {{ firstProvider }} and {{ secondProvider }} DNS, not through tiptil. These
+        services ask the DNS servers of the registry, so a registry can see the domain, but not who asked. It sees you
+        only if you agree to ask it. A registrar sees a domain only when you open its link.
       </p>
     </footer>
   </div>
@@ -545,7 +405,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
-import { useDomainCheck, CheckStage, DomainAvailabilityStatus } from '~/composables/useDomainCheck'
+import { useDomainCheck, CheckStage } from '~/composables/useDomainCheck'
 import { useShortlist } from '~/composables/useShortlist'
 import {
   canRequestRdapVerification,
@@ -556,19 +416,31 @@ import {
 } from '~/composables/domain'
 import { ACTIVE_DOH_PROVIDER_KEYS, PROVIDERS } from '~/config/appConfig'
 import {
+  TONE_LABELS,
   compareTlds,
   getDomainTld,
   getEndingCodes,
   getResultAction,
   getResultTone,
   getTldGroupKey,
+  hasNoLookup,
+  joinNames,
   splitDomain,
   type BoardEntry,
   type BoardTone,
+  type RdapSupportState,
   type TldGroupKey,
 } from '~/utils/resultPresentation'
-import { getThirdLevelOnlyZone } from '~/composables/domain/tld'
-import { splitParkedFirst, splitUnsureByCause } from '~/utils/resultGroups'
+import {
+  getResultGroup,
+  getSilentProviders,
+  groupResults,
+  splitTaken,
+  splitUnsureByCause,
+  type ResultGroupKey,
+  type TakenTone,
+} from '~/utils/resultGroups'
+import { popularTLDs } from '~/utils/tlds'
 import type DomainForm from '~/components/DomainForm.vue'
 import {
   URL_PARAM_KEYS,
@@ -580,10 +452,9 @@ import {
 } from '~/utils/urlState'
 import { registerWebMcpTools, type CheckState, type WebMcpHost } from '~/utils/webmcp'
 
-const { checkDomains, verifyDomainWithRdap, groupedResults, progress, isChecking, cancelCheck } = useDomainCheck()
+const { checkDomains, verifyDomainWithRdap, results, progress, isChecking, cancelCheck } = useDomainCheck()
 const { saved, recent, isSaved, toggleSaved, removeSaved, clearSaved, syncSaved, addRecent, clearRecent } =
   useShortlist()
-const results = groupedResults
 const wasCancelled = ref(false)
 type TldFilter = 'all' | TldGroupKey
 type RdapIntent = { type: 'single' | 'batch'; domains: string[] }
@@ -607,10 +478,9 @@ const RDAP_BATCH_CONCURRENCY = 2
 const RDAP_PRIVACY_ACK_KEY = 'tiptil:rdap-privacy-acknowledged'
 const TOOLBAR_THRESHOLD = 24
 
-const joinNames = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-
-const providerNamesText = joinNames(ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].name))
+// The first service answers for most taken names alone; the second is asked
+// about names that look free or odd.
+const [firstProvider, secondProvider] = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key].name)
 
 const THEME_KEY = 'tiptil:theme'
 const PLACEHOLDER_LABEL = 'yourname'
@@ -629,8 +499,11 @@ const toggleTheme = () => {
   }
 }
 
-// What the form holds right now, so the catalog is printed before a check.
-const draft = ref<{ label: string; tlds: string[] }>({ label: '', tlds: [] })
+// What the form holds right now, so the catalog is printed before a check. It
+// starts with the form's own default: the form reports its state while it is
+// set up, which the server renders in time for the catalog but the browser
+// does not, so an empty start made the two disagree (a hydration mismatch).
+const draft = ref<{ label: string; tlds: string[] }>({ label: '', tlds: [...popularTLDs] })
 
 onMounted(() => {
   isNight.value = document.documentElement.classList.contains('night')
@@ -663,12 +536,7 @@ watch(
   },
 )
 
-const allResults = computed<DomainResult[]>(() => [
-  ...results.value.available,
-  ...results.value.premium,
-  ...results.value.notAvailable,
-  ...results.value.other,
-])
+const allResults = computed<DomainResult[]>(() => [...results])
 
 const resultByDomain = computed(() => new Map(allResults.value.map(result => [result.domain, result])))
 
@@ -791,14 +659,12 @@ const tally = computed(() => {
     ? {
         free: lists.value.free.length,
         unclear: lists.value.unclear.length,
-        premium: lists.value.premium.length,
         taken: lists.value.taken.length,
       }
     : counts.value
   return [
     { key: 'free', label: 'free', count: source.free },
     { key: 'unclear', label: 'unsure', count: source.unclear },
-    { key: 'premium', label: 'premium', count: source.premium },
     { key: 'taken', label: 'taken', count: source.taken },
   ].filter(item => item.key === 'free' || item.count > 0)
 })
@@ -821,24 +687,7 @@ const jumpTo = async (id: string) => {
   element.focus({ preventScroll: true })
 }
 
-// The worker's provider-health flag stays down for the rest of a run after a
-// single failure, so one slow name would label a resolver as down. Warn only
-// when a resolver failed for a large share of the names actually checked.
-const failedProviders = computed(() => {
-  const checked = allResults.value.filter(result => result.providerStatuses?.length)
-  if (checked.length < 3) return []
-
-  const failures = new Map<string, number>()
-  checked.forEach(result =>
-    result.providerStatuses?.forEach(provider => {
-      if (!provider.ok) failures.set(provider.name, (failures.get(provider.name) ?? 0) + 1)
-    }),
-  )
-
-  return Array.from(failures)
-    .filter(([, count]) => count / checked.length >= 0.5)
-    .map(([name]) => name)
-})
+const failedProviders = computed(() => getSilentProviders(allResults.value))
 
 const matchesTldFilter = (result: DomainResult, filter: TldFilter) => {
   if (filter === 'all') return true
@@ -861,43 +710,47 @@ const filteredResults = computed(() => {
 
 const filteredResultsCount = computed(() => filteredResults.value.length)
 
-const filteredGroups = computed(() => ({
-  available: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.AVAILABLE),
-  premium: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.PREMIUM),
-  notAvailable: filteredResults.value.filter(result => result.status === DomainAvailabilityStatus.REGISTERED),
-  other: filteredResults.value.filter(
-    result =>
-      result.status === DomainAvailabilityStatus.INDETERMINATE || result.status === DomainAvailabilityStatus.ERROR,
-  ),
-}))
+const lists = computed(() => groupResults(filteredResults.value))
 
-const lists = computed(() => ({
-  free: filteredGroups.value.available,
-  unclear: filteredGroups.value.other,
-  premium: filteredGroups.value.premium,
-  taken: filteredGroups.value.notAvailable,
-}))
-
-const counts = computed(() => ({
-  free: results.value.available.length,
-  unclear: results.value.other.length,
-  premium: results.value.premium.length,
-  taken: results.value.notAvailable.length,
-}))
-
-const parkedCount = computed(() => lists.value.taken.filter(result => getResultTone(result) === 'parked').length)
-
-const unsureSplit = computed(() => splitUnsureByCause(lists.value.unclear))
-const takenSplit = computed(() => splitParkedFirst(lists.value.taken))
-
-// The example in the "not sold at this level" note uses the real label and the
-// real zone of the first such row, such as lumen.com.br.
-const notSoldExample = computed(() => {
-  const label = requested.value?.label || 'lumen'
-  const sample = unsureSplit.value['not-sold-here'][0]
-  const zone = sample ? getThirdLevelOnlyZone(sample.domain) : null
-  return `${label}.${zone ?? 'com.br'}`
+const counts = computed(() => {
+  const groups = groupResults(allResults.value)
+  return { free: groups.free.length, unclear: groups.unclear.length, taken: groups.taken.length }
 })
+
+const UNSURE_PARTS = [
+  {
+    cause: 'no-answer',
+    title: 'no answer',
+    note: 'A DNS service did not answer for these domains. Check them again. This is as private as the first check.',
+  },
+  {
+    cause: 'cannot-tell',
+    title: 'DNS cannot tell',
+    note: 'The registry can tell you if these domains are free, if it offers a lookup. A registrar can also tell you. Each of them sees the domain when you ask.',
+  },
+] as const
+
+const unsureParts = computed(() => {
+  const split = splitUnsureByCause(lists.value.unclear)
+  return UNSURE_PARTS.map(part => ({ ...part, results: split[part.cause] })).filter(part => part.results.length > 0)
+})
+
+const TAKEN_NOTES: Record<TakenTone, string> = {
+  expiring: 'The registration of these domains ended. They are not free yet, but they may become free soon.',
+  forsale: 'The owners say in DNS that these domains are for sale. tiptil did not check the price or the link.',
+  parked: 'Parked domains are often for sale.',
+  taken: '',
+  reserved: 'Nobody registered these domains, but the registry does not sell them.',
+}
+
+const takenParts = computed(() => splitTaken(lists.value.taken))
+// "1 expiring · 2 for sale", so names worth a look show before the list opens.
+const takenNote = computed(() =>
+  takenParts.value
+    .filter(part => part.tone !== 'taken')
+    .map(part => `${part.results.length} ${TONE_LABELS[part.tone]}`)
+    .join(' · '),
+)
 
 const variations = computed(() => {
   const label = requested.value?.label ?? ''
@@ -917,33 +770,73 @@ const getRdapSupport = (result: DomainResult) => {
 
 const isRdapSupported = (result: DomainResult) => getRdapSupport(result)?.supported === true
 
-const getRdapSupportState = (result: DomainResult) => {
+const getRdapSupportState = (result: DomainResult): RdapSupportState => {
   const support = getRdapSupport(result)
 
   if (support?.supported === true) return 'supported'
   if (support?.supported === false) return 'unsupported'
-  if (result.status === DomainAvailabilityStatus.AVAILABLE && rdapSupportLoading.value) return 'checking'
+  if (getResultGroup(result) !== 'taken' && rdapSupportLoading.value) return 'checking'
 
   return 'unknown'
 }
 
-const rdapCandidateResults = computed(() =>
-  filteredGroups.value.available.filter(result => !result.rdapVerification && isRdapSupported(result)),
-)
+// Free and unsure names whose registry can be asked now, retries included.
+const rdapCandidates = computed(() => {
+  const ask = (list: DomainResult[]) =>
+    list.filter(result => canRequestRdapVerification(result) && isRdapSupported(result))
+  return { free: ask(lists.value.free), unclear: ask(lists.value.unclear) }
+})
+const rdapCandidateCount = computed(() => rdapCandidates.value.free.length + rdapCandidates.value.unclear.length)
 
-const rdapUnsupportedCandidateCount = computed(
-  () =>
-    filteredGroups.value.available.filter(result => {
-      const support = getRdapSupport(result)
-      return !result.rdapVerification && support && !support.supported
-    }).length,
-)
+// A confirmed name can come from the unsure list, so what DNS said is claimed
+// only for the others.
+const freeNote = computed(() => {
+  const { free } = lists.value
+  const confirmed = free.filter(result => getResultTone(result) === 'confirmed').length
+  const noLookup = free.filter(result => hasNoLookup(result, getRdapSupportState(result))).length
+  const parts: string[] = []
 
-const pendingRdapDomainCount = computed(() => pendingRdapIntent.value?.domains.length ?? 0)
+  if (confirmed > 0) {
+    parts.push(`The registry has no record of ${confirmed < free.length ? 'the confirmed' : 'these'} domains.`)
+  }
+  if (confirmed < free.length) {
+    const which = confirmed > 0 ? 'the others' : 'these domains'
+    parts.push(
+      `${firstProvider} has no record of ${which}, and a second DNS service, ${secondProvider}, gave the same answer.`,
+    )
+  }
+  if (rdapSupportLoading.value) {
+    parts.push('Finding out which registries offer a lookup…')
+  } else {
+    if (rdapCandidates.value.free.length > 0) {
+      parts.push('A domain that expired a short time ago can look the same, so ask the registry before you buy one.')
+    }
+    if (noLookup > 0) {
+      parts.push(`For ${noLookup} of ${confirmed > 0 ? 'them' : 'these domains'}, the registry offers no lookup.`)
+    }
+  }
+  return parts.join(' ')
+})
+
+// One action asks about every candidate. It sits in the first list on the page.
+const batchGroup = computed(() => {
+  if (rdapCandidateCount.value < 2) return null
+  return lists.value.free.length ? 'free' : 'unclear'
+})
 
 const rdapGroupActionLabel = computed(() => {
   if (isRdapBatchChecking.value) return 'asking the registries…'
-  return `ask the registries about all ${rdapCandidateResults.value.length}`
+  const { free, unclear } = rdapCandidates.value
+  return free.length && unclear.length
+    ? `ask the registries about ${free.length} free and ${unclear.length} unsure`
+    : `ask the registries about all ${rdapCandidateCount.value}`
+})
+
+// What the consent box says will be sent.
+const pendingBatchCounts = computed(() => {
+  const asked = (pendingRdapIntent.value?.domains ?? []).map(domain => resultByDomain.value.get(domain))
+  const freeCount = asked.filter(result => result && getResultGroup(result) === 'free').length
+  return { freeCount, unsureCount: asked.length - freeCount }
 })
 
 const countTldGroup = (filter: TldFilter) => allResults.value.filter(result => matchesTldFilter(result, filter)).length
@@ -976,10 +869,7 @@ const focusDomain = async (domain: string) => {
     clearResultFilters()
   }
 
-  const tone = getResultTone(result)
-  if (tone === 'taken' || tone === 'parked') {
-    showTaken.value = true
-  }
+  if (getResultGroup(result) === 'taken') showTaken.value = true
 
   await nextTick()
   const element = document.getElementById(`result-${domain}`)
@@ -1005,6 +895,17 @@ const canVerifyRdap = (result: DomainResult) =>
 
 const isRdapPending = (domain: string) => rdapPendingDomains.value.has(domain)
 
+// What every result row needs from the page.
+const rowProps = (result: DomainResult) => ({
+  result,
+  code: endingCodes.value.get(result.domain),
+  rdapSupportState: getRdapSupportState(result),
+  showRdapAction: canVerifyRdap(result),
+  rdapChecking: isRdapPending(result.domain),
+  saved: isSaved(result.domain),
+  highlighted: highlightedDomain.value === result.domain,
+})
+
 const isRdapPrivacyPromptFor = (domain: string) =>
   pendingRdapIntent.value?.type === 'single' && pendingRdapIntent.value.domains.includes(domain)
 
@@ -1018,6 +919,16 @@ const setRdapPending = (domain: string, pending: boolean) => {
   }
 
   rdapPendingDomains.value = nextPendingDomains
+}
+
+// The registry's answer can move a row to another list, such as the closed
+// list of taken names. Follow it there, unless the visitor went on elsewhere.
+const followMovedRow = (domain: string, groupBefore: ResultGroupKey) => {
+  const result = resultByDomain.value.get(domain)
+  if (!result || getResultGroup(result) === groupBefore) return
+  const active = document.activeElement
+  const stayed = !active || active === document.body || active.closest(`[data-domain="${domain}"]`)
+  if (stayed) void focusDomain(domain)
 }
 
 const runRdapIntent = async (intent: RdapIntent) => {
@@ -1039,10 +950,13 @@ const runRdapIntent = async (intent: RdapIntent) => {
         const domain = queue.shift()
         if (!domain) return
 
+        const before = resultByDomain.value.get(domain)
+        const groupBefore = before && getResultGroup(before)
         setRdapPending(domain, true)
 
         try {
           await verifyDomainWithRdap(domain)
+          if (intent.type === 'single' && groupBefore) followMovedRow(domain, groupBefore)
         } catch (error) {
           console.error(`[RDAP] Verification failed for ${domain}:`, error)
         } finally {
@@ -1059,8 +973,10 @@ const runRdapIntent = async (intent: RdapIntent) => {
   }
 }
 
-const requestRdapVerification = (intent: RdapIntent) => {
-  if (intent.domains.length === 0) return
+const requestRdapVerification = (domains: string[]) => {
+  if (domains.length === 0) return
+  // One name gets its question next to its own row.
+  const intent: RdapIntent = { type: domains.length === 1 ? 'single' : 'batch', domains }
 
   if (!rdapPrivacyAcknowledged.value) {
     pendingRdapIntent.value = intent
@@ -1074,14 +990,11 @@ const handleVerifyRdap = (domain: string) => {
   const result = allResults.value.find(candidate => candidate.domain === domain)
   if (!result || !canVerifyRdap(result)) return
 
-  requestRdapVerification({ type: 'single', domains: [domain] })
+  requestRdapVerification([domain])
 }
 
 const handleVerifyAllRdap = () => {
-  requestRdapVerification({
-    type: 'batch',
-    domains: rdapCandidateResults.value.map(result => result.domain),
-  })
+  requestRdapVerification([...rdapCandidates.value.free, ...rdapCandidates.value.unclear].map(result => result.domain))
 }
 
 const confirmRdapPrivacy = () => {
@@ -1162,7 +1075,7 @@ const linkIgnored = ref<string[]>([])
 // The last link asked for a check that could not start: the name failed
 // validation, or none of its endings is one tiptil checks.
 const linkInvalid = ref(false)
-// Ask the registries about free names once the linked check ends. The usual
+// Ask the registries about free and unsure names once the linked check ends. The usual
 // consent step still applies before any registry is contacted.
 const pendingLinkVerify = ref(false)
 let applyingLink = false
@@ -1322,9 +1235,9 @@ const webMcpHost: WebMcpHost = {
   },
   requestVerify: domains => {
     if (domains.length === 0) return { status: 'nothing-to-verify' }
-    // The consent box sits with the free names, so they must be in view.
+    // The consent box sits with the results, so they must be in view.
     if (!rdapPrivacyAcknowledged.value) clearResultFilters()
-    requestRdapVerification({ type: domains.length === 1 ? 'single' : 'batch', domains })
+    requestRdapVerification(domains)
     return { status: pendingRdapIntent.value ? 'awaiting-consent' : 'started', domains }
   },
   waitWhile: async (busy, timeoutMs) => {
@@ -1967,44 +1880,8 @@ details.notice ul {
   color: var(--tt-ink-2);
 }
 
-.taken-peek span.parked {
+.taken-peek span:is(.expiring, .forsale, .parked) {
   color: var(--tt-biro);
-}
-
-/* RDAP consent: a boxed note that says what asking will reveal. */
-.consent {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px 24px;
-  align-items: center;
-  margin: 14px 0;
-  padding: 16px 18px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius-panel);
-  background: var(--tt-paper-hi);
-}
-
-.consent-row {
-  margin: 0 0 14px 104px;
-}
-
-.consent-title {
-  margin: 0;
-  font-size: 1.45rem;
-}
-
-.consent-body {
-  max-width: 62ch;
-  margin: 6px 0 0;
-  color: var(--tt-ink-2);
-  font-size: 0.86rem;
-  line-height: 1.55;
-}
-
-.consent-actions {
-  display: flex;
-  gap: 14px;
-  align-items: center;
 }
 
 /* No free names */
@@ -2211,10 +2088,6 @@ details.notice ul {
     grid-column: 1 / -1;
     padding-top: 0;
   }
-
-  .consent-row {
-    margin-left: 0;
-  }
 }
 
 @media (max-width: 640px) {
@@ -2246,10 +2119,6 @@ details.notice ul {
   .lede {
     margin-bottom: 22px;
     font-size: 0.98rem;
-  }
-
-  .consent {
-    grid-template-columns: 1fr;
   }
 
   .group-action {

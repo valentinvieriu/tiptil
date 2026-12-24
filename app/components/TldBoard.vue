@@ -78,6 +78,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
+  RESULT_TONES,
   TLD_GROUPS,
   TONE_HINTS,
   TONE_LABELS,
@@ -101,9 +102,9 @@ const emit = defineEmits<{
 // Past this many endings the cells pack edge to edge, like a real catalog page.
 const PACKED_AFTER = 40
 
-const MARKED = new Set<BoardTone>(['free', 'confirmed', 'unclear', 'error', 'premium', 'parked', 'taken'])
-const LEGEND_ORDER: BoardTone[] = ['free', 'confirmed', 'unclear', 'premium', 'parked', 'taken', 'error', 'skipped']
-const GUIDE_TONES: ResultTone[] = ['free', 'confirmed', 'unclear', 'premium', 'parked', 'taken']
+const GUIDE_TONES: ResultTone[] = ['free', 'confirmed', 'unclear', 'expiring', 'forsale', 'parked', 'taken', 'reserved']
+const LEGEND_ORDER: BoardTone[] = [...GUIDE_TONES, 'error', 'skipped']
+const MARKED = new Set<BoardTone>(RESULT_TONES)
 
 const packed = computed(() => props.entries.length > PACKED_AFTER)
 
@@ -286,8 +287,7 @@ const variantOf = (tld: string) => Array.from(tld).reduce((sum, char) => sum + c
 }
 
 .free .cell-state,
-.confirmed .cell-state,
-.premium .cell-state {
+.confirmed .cell-state {
   color: var(--tt-biro);
 }
 
@@ -302,16 +302,14 @@ const variantOf = (tld: string) => Array.from(tld).reduce((sum, char) => sum + c
 }
 
 /* Taken: halftone grey, struck in graphite, so it recedes. */
-.taken .stamp,
-.parked .stamp {
+:is(.taken, .parked, .forsale, .expiring, .reserved) .stamp {
   border-color: var(--tt-ink-3);
   background-color: var(--tt-paper);
   background-image: radial-gradient(var(--tt-dot) 0.9px, transparent 1.2px);
   background-size: 4px 4px;
 }
 
-.taken .stamp-tld,
-.parked .stamp-tld {
+:is(.taken, .parked, .forsale, .expiring, .reserved) .stamp-tld {
   color: var(--tt-ink-3);
 }
 

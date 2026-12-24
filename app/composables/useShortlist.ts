@@ -1,5 +1,5 @@
 import { ref, watch, onMounted } from 'vue'
-import type { ResultTone } from '~/utils/resultPresentation'
+import { RESULT_TONES, type ResultTone } from '~/utils/resultPresentation'
 
 export interface SavedDomain {
   domain: string
@@ -32,6 +32,24 @@ const writeJson = (key: string, value: unknown) => {
 }
 
 /**
+ * Reads the stored list. An older version of the page, or another tool, may
+ * have written it, so a row with an unknown tone (such as "premium", which was
+ * no proof of anything) reads as unsure until the name is checked again.
+ */
+export const readSavedDomains = (stored: unknown): SavedDomain[] => {
+  if (!Array.isArray(stored)) return []
+
+  return stored
+    .filter((item): item is SavedDomain => typeof item?.domain === 'string')
+    .map(({ domain, tone, href, savedAt }) => ({
+      domain,
+      tone: RESULT_TONES.includes(tone) ? tone : 'unclear',
+      href: typeof href === 'string' && /^https?:\/\//i.test(href) ? href : '',
+      savedAt,
+    }))
+}
+
+/**
  * Names the user starred and labels they searched, kept on this device only,
  * so comparing several name ideas doesn't depend on the current result set.
  */
@@ -40,8 +58,7 @@ export const useShortlist = () => {
   const recent = ref<string[]>([])
 
   onMounted(() => {
-    const storedSaved = readJson<SavedDomain[]>(SAVED_KEY, [])
-    saved.value = Array.isArray(storedSaved) ? storedSaved.filter(item => item && typeof item.domain === 'string') : []
+    saved.value = readSavedDomains(readJson<unknown>(SAVED_KEY, []))
     const storedRecent = readJson<string[]>(RECENT_KEY, [])
     recent.value = Array.isArray(storedRecent) ? storedRecent.filter(item => typeof item === 'string') : []
 

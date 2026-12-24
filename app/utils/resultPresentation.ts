@@ -1,10 +1,33 @@
-import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
-import { getThirdLevelOnlyZone, isKnownWildcardTld, resolveTld } from '~/composables/domain/tld'
+import {
+  DomainAvailabilityStatus,
+  type DnsEvidence,
+  type DnsOutcome,
+  type DomainResult,
+  type UnsureReason,
+} from '~/composables/domain/types'
+import { isTransientRdapFailure } from '~/composables/domain/rdap'
+import { resolveTld } from '~/composables/domain/tld'
 import { popularTLDs, countryTLDs, customTLDs } from '~/utils/tlds'
 
 // How a result reads to a person, independent of the checker's internal
-// status names. 'confirmed' is DNS-available plus an RDAP "not found".
-export type ResultTone = 'free' | 'confirmed' | 'unclear' | 'premium' | 'parked' | 'taken' | 'error'
+// status names.
+// - confirmed: free in DNS, and the registry (RDAP) has no record either.
+// - expiring: registered, but the registry is about to let it go.
+// - forsale: registered, and the owner says in DNS that it is for sale.
+// - reserved: nobody registered it, but the registry does not sell it.
+// The order is how useful a result is to someone who wants the name.
+export const RESULT_TONES = [
+  'confirmed',
+  'free',
+  'unclear',
+  'expiring',
+  'forsale',
+  'parked',
+  'taken',
+  'reserved',
+  'error',
+] as const
+export type ResultTone = (typeof RESULT_TONES)[number]
 export type BoardTone = ResultTone | 'pending' | 'skipped'
 export type RdapSupportState = 'checking' | 'supported' | 'unsupported' | 'unknown'
 export type TldGroupKey = 'popular' | 'country' | 'modern'
@@ -82,16 +105,24 @@ export const splitDomain = (domain: string): { label: string; tld: string } => {
 
 export const getDomainTld = (domain: string) => splitDomain(domain).tld
 
-const isParked = (result: DomainResult) => result.isParkedByNs || result.isParkedByTxt
+const rdapStatusOf = (result: DomainResult) => result.rdapVerification?.status
+
+/** True when the registry of this name cannot be asked from a browser. */
+export const hasNoLookup = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown') =>
+  rdapSupport === 'unsupported' || rdapStatusOf(result) === 'unsupported'
 
 export const getResultTone = (result: DomainResult): ResultTone => {
   switch (result.status) {
     case DomainAvailabilityStatus.AVAILABLE:
-      return result.rdapVerification?.status === 'not_found' ? 'confirmed' : 'free'
-    case DomainAvailabilityStatus.REGISTERED:
-      return isParked(result) && result.rdapVerification?.status !== 'found' ? 'parked' : 'taken'
-    case DomainAvailabilityStatus.PREMIUM:
-      return 'premium'
+      return rdapStatusOf(result) === 'not_found' ? 'confirmed' : 'free'
+    case DomainAvailabilityStatus.REGISTERED: {
+      const phase = result.rdapVerification?.phase
+      if (phase === 'redemption' || phase === 'pending-delete') return 'expiring'
+      if (result.forSale) return 'forsale'
+      return result.isParkedByNs && rdapStatusOf(result) !== 'found' ? 'parked' : 'taken'
+    }
+    case DomainAvailabilityStatus.RESERVED:
+      return 'reserved'
     case DomainAvailabilityStatus.ERROR:
       return 'error'
     case DomainAvailabilityStatus.INDETERMINATE:
@@ -101,37 +132,23 @@ export const getResultTone = (result: DomainResult): ResultTone => {
 }
 
 /**
- * Why an "unsure" (or failed) result is unsure, so the page can offer the
- * most private next step that fits:
- * - no-answer: a resolver did not answer; checking again costs no privacy.
- * - not-sold-here: the registry sells only names one level down (lumen.br
- *   cannot be bought; lumen.com.br can), so the name is not for sale at all.
- * - cannot-tell: DNS gave answers but they do not decide it; only a
- *   registrar or the registry can.
- * Rules apply in this order; the first match wins.
+ * Why an unsure (or failed) result is unsure, so the page can offer the most
+ * private next step that fits: check again after a missing answer, or ask the
+ * registry or a registrar when DNS cannot decide it.
  */
-export type UnsureCause = 'no-answer' | 'not-sold-here' | 'cannot-tell'
-
-export const getUnsureCause = (result: DomainResult): UnsureCause => {
-  if (result.rdapVerification) return 'cannot-tell'
-  if (
-    getThirdLevelOnlyZone(result.domain) ||
-    result.confidenceReasons.some(reason => reason.includes('only sells third-level names'))
-  )
-    return 'not-sold-here'
-  if (result.wildcardDetected) return 'cannot-tell'
-  if (getResultTone(result) === 'error' || result.providerStatuses?.some(provider => !provider.ok)) return 'no-answer'
-  return 'cannot-tell'
-}
+export const getUnsureCause = (result: DomainResult): UnsureReason =>
+  getResultTone(result) === 'error' ? 'no-answer' : (result.unsureReason ?? 'cannot-tell')
 
 // Plain lowercase words; the catalog sets them as condensed caps in CSS.
 export const TONE_LABELS: Record<BoardTone, string> = {
   free: 'likely free',
   confirmed: 'confirmed free',
   unclear: 'unsure',
-  premium: 'premium',
+  expiring: 'expiring',
+  forsale: 'for sale',
   parked: 'parked',
   taken: 'taken',
+  reserved: 'reserved',
   error: 'check failed',
   pending: 'checking',
   skipped: 'not checked',
@@ -141,67 +158,74 @@ export const TONE_LABELS: Record<BoardTone, string> = {
 export const TONE_HINTS: Record<ResultTone, string> = {
   free: 'Public DNS has no record of it.',
   confirmed: 'The registry has no record of it either.',
-  unclear: 'DNS gave no reliable answer. Ask a registrar.',
-  premium: 'It is probably free, but it costs more.',
+  unclear: 'DNS cannot tell. The registry or a registrar can.',
+  expiring: 'It is not free yet, but it may become free soon.',
+  forsale: 'Someone owns it and says that it is for sale.',
   parked: 'Someone registered it but does not use it. It is often for sale.',
-  taken: 'Someone registered it and uses it.',
+  taken: 'Someone registered it.',
+  reserved: 'Nobody registered it, but the registry does not sell it.',
   error: 'The check failed. Try again.',
 }
 
-// What the tone means in practice, shown when the evidence panel opens.
+const DNS_PROOF_LIMIT =
+  'But DNS cannot prove it: a domain that expired a short time ago, or that is switched off, can look the same.'
+const LIKELY_FREE = `Public DNS has no record of this domain, so it is likely free. ${DNS_PROOF_LIMIT}`
+
+// What the tone means in practice, for the evidence panel and for agents.
 export const TONE_MEANING: Record<ResultTone, string> = {
-  free: 'DNS shows that this domain is very likely not registered. But DNS cannot prove it. The registrar gives the final answer when you buy the domain.',
   confirmed:
-    'The registry has no record of this domain, so you can very likely register it. But at checkout, the registrar can still show that the domain is reserved or premium.',
+    'The registry has no record of this domain, so you can very likely register it. But at checkout, the registrar can still show that the domain is reserved, or that it costs more than a normal domain.',
+  free: `${LIKELY_FREE} Ask the registry before you buy it. The registrar gives the final answer at checkout.`,
   unclear:
-    'DNS did not give a reliable answer for this domain. Ask a registrar if the domain is free. The registrar will see the domain when you ask.',
-  premium:
-    'The domain is probably free, but it costs more than a normal domain. The registry or a reseller sets this price.',
+    'DNS cannot tell if this domain is free. The registry can tell you, if it offers a lookup. A registrar can also tell you. Each of them sees the domain when you ask.',
+  expiring:
+    'The registration of this domain ended, but the domain is not free yet. The registry still holds it. It may become free soon, but tiptil cannot tell when.',
+  forsale:
+    'Someone owns this domain and says in DNS that it is for sale. The price, the text and the link come from the owner. tiptil did not check them.',
   parked:
     'Someone registered this domain but uses it only for a parking page, a placeholder page that often shows ads. Parked domains are often for sale, usually for more than the price of a new domain.',
-  taken: 'Someone registered this domain and set it up in DNS.',
+  taken: 'Someone registered this domain.',
+  reserved:
+    'Nobody registered this domain, but the registry says that it is not for sale. You cannot register it in the normal way.',
   error: 'The check failed before it got an answer. If you run the check again, it usually works.',
 }
 
 /**
- * What the tone means, with unsure rows split by cause so the panel says
- * what actually happened rather than one catch-all sentence.
+ * What this one result means: the tone's meaning, made more exact where the
+ * registry or the unsure cause says more.
  */
-export const getResultMeaning = (result: DomainResult): string => {
+export const getResultMeaning = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): string => {
+  const { tld } = splitDomain(result.domain)
   const tone = getResultTone(result)
-  if (tone !== 'unclear') return TONE_MEANING[tone]
-  const cause = getUnsureCause(result)
-  if (cause === 'no-answer') return 'The DNS services did not answer. Check this domain again.'
-  if (cause === 'not-sold-here') {
-    const { label, tld } = splitDomain(result.domain)
-    const zone = getThirdLevelOnlyZone(result.domain)
-    return zone
-      ? `The ${tld} registry does not sell this name. It sells names such as ${label}.${zone}.`
-      : `The ${tld} registry does not sell names directly under ${tld}.`
+
+  if (tone === 'free' && hasNoLookup(result, rdapSupport)) {
+    return `${LIKELY_FREE} The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
   }
-  return TONE_MEANING.unclear
+  if (tone === 'unclear' && getUnsureCause(result) === 'no-answer') {
+    return 'A DNS service did not answer for this domain. Check it again. This is as private as the first check.'
+  }
+  if (tone === 'unclear' && hasNoLookup(result, rdapSupport)) {
+    return `DNS cannot tell if this domain is free, and the ${tld} registry offers no lookup. A registrar can tell you, but it sees the domain when you ask.`
+  }
+  if (tone === 'expiring') {
+    return result.rdapVerification?.phase === 'pending-delete'
+      ? 'The registration of this domain ended, and the registry is about to delete the domain (pending delete). After that, anyone can register it. tiptil cannot tell when this happens, and other people can wait for the same domain.'
+      : 'The registration of this domain ended. The registry holds it for a time (redemption), and only the old owner can still get it back. If the old owner does not, the registry deletes it, and then anyone can register it. tiptil cannot tell if or when this happens.'
+  }
+  if (tone === 'taken' && rdapStatusOf(result) === 'found') {
+    return result.rdapVerification?.phase === 'on-hold'
+      ? 'Someone registered this domain, but the registry or the registrar switched it off in DNS (on hold). It does not work now, but it is not free.'
+      : 'The registry has a record of this domain, so someone registered it. DNS did not show this.'
+  }
+  return TONE_MEANING[tone]
 }
 
-/** The real name a third-level-only registry sells, such as "lumen.com.br". */
-export const getSoldAsName = (result: DomainResult): string | null => {
-  if (getResultTone(result) !== 'unclear' || getUnsureCause(result) !== 'not-sold-here') return null
-  const zone = getThirdLevelOnlyZone(result.domain)
-  return zone ? `${splitDomain(result.domain).label}.${zone}` : null
-}
+export const joinNames = (names: string[]) =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 
-const joinNames = (names: string[]) => {
-  if (names.length <= 1) return names[0] ?? ''
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
-}
-
-// Sorted so the sentence doesn't flip with each domain's primary resolver.
-const providerNames = (result: DomainResult) => (result.providerStatuses ?? []).map(provider => provider.name).sort()
-
-const failedProviderNames = (result: DomainResult) =>
-  (result.providerStatuses ?? [])
-    .filter(provider => !provider.ok)
-    .map(provider => provider.name)
-    .sort()
+// The DNS services that gave one of these answers, in the order tiptil asked.
+const providersSaying = (result: DomainResult, ...outcomes: DnsOutcome[]) =>
+  Array.from(new Set(result.evidence?.filter(item => outcomes.includes(item.outcome)).map(item => item.provider) ?? []))
 
 /**
  * True when a row's reason would just repeat its group's explanation (a clean
@@ -210,130 +234,178 @@ const failedProviderNames = (result: DomainResult) =>
  */
 export const isRoutineResult = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown') => {
   const tone = getResultTone(result)
-  if (tone === 'free') return rdapSupport !== 'unsupported' && failedProviderNames(result).length === 0
-  if (tone === 'taken') return result.rdapVerification?.status !== 'found'
+  if (tone === 'free') return !hasNoLookup(result, rdapSupport) && !isTransientRdapFailure(result.rdapVerification)
+  if (tone === 'taken') return rdapStatusOf(result) !== 'found'
   return false
 }
 
-const hasReason = (result: DomainResult, fragment: string) =>
-  result.confidenceReasons.some(reason => reason.includes(fragment))
+const describeUnsure = (result: DomainResult): string => {
+  if (getUnsureCause(result) === 'no-answer') {
+    const silent = providersSaying(result, 'no-answer')
+    return `${silent.length ? joinNames(silent) : 'A DNS service'} did not answer, so tiptil cannot decide.`
+  }
+  if (result.wildcardDetected) {
+    return `${splitDomain(result.domain).tld} also answers for names that nobody registered (a wildcard), so DNS cannot tell if this one is free.`
+  }
+  if (providersSaying(result, 'server-failure').length) {
+    return 'Its DNS servers give an error. Someone probably registered it, but DNS cannot prove it.'
+  }
+  if (providersSaying(result, 'no-such-name').length && providersSaying(result, 'exists', 'delegated').length) {
+    return 'The DNS services gave different answers.'
+  }
+  return 'The DNS answers do not show if this domain is free.'
+}
 
 /**
- * Plain-language sentence explaining the deciding evidence for a result.
- * Mirrors the checker's own ordering: RDAP outcome first, then DNS policy
- * cases, then resolver agreement.
+ * Plain-language sentence with the deciding evidence for a result. It never
+ * holds text from the owner or the registry; the page shows that separately.
  */
 export const describeResult = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): string => {
-  const { label, tld } = splitDomain(result.domain)
-  const rdap = result.rdapVerification?.status
+  const { tld } = splitDomain(result.domain)
   const tone = getResultTone(result)
+
+  if (tone === 'free' || tone === 'unclear') {
+    // The registry's silence changes nothing about the DNS answer.
+    if (rdapStatusOf(result) === 'rate_limited') {
+      return 'The registry got too many requests and did not answer. Ask again in a minute.'
+    }
+    if (rdapStatusOf(result) === 'error') return 'The registry did not answer. Ask again.'
+  }
 
   switch (tone) {
     case 'confirmed':
       return `The ${tld} registry has no record of this domain.`
     case 'free': {
-      const names = providerNames(result)
-      const who = names.length > 1 ? `${joinNames(names)} have` : 'Public DNS has'
-      if (rdapSupport === 'unsupported') {
-        return `${who} no record of this domain. The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
-      }
-      return `${who} no record of this domain. A second check gave the same answer.`
+      const names = providersSaying(result, 'no-such-name', 'not-delegated')
+      const noRecord = `${names.length ? joinNames(names) : 'Public DNS'} ${names.length > 1 ? 'have' : 'has'} no record of this domain.`
+      return hasNoLookup(result, rdapSupport)
+        ? `${noRecord} The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
+        : noRecord
     }
-    case 'taken':
-      if (rdap === 'found') return 'The registry confirms that it is registered.'
-      return 'Someone registered it and set it up in DNS.'
+    case 'unclear':
+      return describeUnsure(result)
+    case 'expiring':
+      return result.rdapVerification?.phase === 'pending-delete'
+        ? 'Its registration ended. The registry is about to delete it.'
+        : 'Its registration ended. For now, only the old owner can get it back.'
+    case 'forsale':
+      return 'The owner says that it is for sale.'
     case 'parked':
-      return result.isParkedByNs
-        ? 'It uses a parking service. It can be for sale.'
-        : 'It has a parking or for-sale notice in DNS. It can be for sale.'
-    case 'premium':
-      return 'Its DNS records mark it as premium or for sale. The price is higher than normal.'
+      return 'It uses a parking service. It can be for sale.'
+    case 'taken':
+      if (rdapStatusOf(result) !== 'found') return 'Someone registered it. DNS has a record of it.'
+      return result.rdapVerification?.phase === 'on-hold'
+        ? 'It is registered, but switched off in DNS.'
+        : 'The registry confirms that it is registered.'
+    case 'reserved':
+      return `The ${tld} registry has no record of it, but does not sell it.`
     case 'error':
+    default:
       return result.errorMessage
         ? `The check failed: ${result.errorMessage}`
         : 'The check failed before it got an answer.'
-    case 'unclear':
-    default:
-      break
   }
+}
 
-  if (rdap === 'rate_limited')
-    return 'The registry got too many requests and refused the lookup. Ask again in a minute.'
-  if (rdap === 'error') return 'The registry lookup failed. Ask again.'
-  if (rdap === 'unsupported')
-    return `DNS showed the domain as free, but the ${tld} registry offers no lookup to confirm it.`
+// --- The owner's for-sale notice ---------------------------------------------
+// Anyone can put any text in their own DNS, so it is shown only as short plain
+// text, and linked only when the address is of a kind that cannot run code.
 
-  const zone = getThirdLevelOnlyZone(result.domain)
-  if (zone || hasReason(result, 'only sells third-level names')) {
-    return zone
-      ? `The ${tld} registry sells domains like ${label}.${zone}, not ${result.domain}.`
-      : `The ${tld} registry does not sell domains directly under ${tld}.`
+const OFFER_SCHEMES = new Set(['https:', 'http:', 'mailto:', 'tel:'])
+const MAX_NOTICE_LENGTH = 200
+const MAX_PRICE_LENGTH = 40
+
+const clip = (text: string | undefined, max = MAX_NOTICE_LENGTH) => {
+  const trimmed = text?.trim() ?? ''
+  return trimmed.length > max ? `${trimmed.slice(0, max).trimEnd()}…` : trimmed
+}
+
+const parseUrl = (href: string): URL | null => {
+  try {
+    return new URL(href)
+  } catch {
+    return null
   }
+}
 
-  if (result.wildcardDetected) {
-    return `Every domain under ${tld} gets a DNS answer (a wildcard), so DNS cannot tell if this domain is free.`
+export interface ForSaleOffer {
+  price?: string
+  text?: string
+  url?: string
+}
+
+/** The owner's notice, cut to size and with an unsafe link left out. */
+export const getForSaleOffer = (result: DomainResult): ForSaleOffer | null => {
+  if (getResultTone(result) !== 'forsale' || !result.forSale) return null
+  const url = result.forSale.url ? parseUrl(result.forSale.url) : null
+  return {
+    price: clip(result.forSale.price, MAX_PRICE_LENGTH) || undefined,
+    text: clip(result.forSale.text) || undefined,
+    url: url && OFFER_SCHEMES.has(url.protocol) ? url.href : undefined,
   }
-
-  const failed = failedProviderNames(result)
-  if (failed.length > 0) {
-    return `${joinNames(failed)} did not answer, so tiptil did not get enough answers to decide.`
-  }
-
-  if (isKnownWildcardTld(tld.slice(1))) {
-    return `DNS answers for ${tld} are often not reliable.`
-  }
-
-  return 'The DNS services gave different or incomplete answers.'
 }
 
 export interface ResultAction {
   label: string
   href: string
-  host: string
+  // What a click does, such as "opens namecheap.com in a new tab".
+  opens: string
+  newTab: boolean
+  rel: string
   emphasis: 'primary' | 'secondary' | 'quiet'
-  // A caption link instead of a boxed button.
-  quiet?: boolean
 }
 
-const hostOf = (href: string) => {
-  try {
-    return new URL(href).hostname.replace(/^www\./, '')
-  } catch {
-    return href
+const LINK_REL = 'noopener noreferrer'
+
+const siteAction = (label: string, href: string, emphasis: ResultAction['emphasis']): ResultAction => ({
+  label,
+  href,
+  opens: `opens ${parseUrl(href)?.hostname.replace(/^www\./, '') || href} in a new tab`,
+  newTab: true,
+  rel: LINK_REL,
+  emphasis,
+})
+
+const offerAction = (href: string): ResultAction => {
+  const url = parseUrl(href)
+  const rel = `${LINK_REL} nofollow`
+  if (url?.protocol === 'mailto:') {
+    return { label: 'write to owner', href, opens: 'opens your mail app', newTab: false, rel, emphasis: 'quiet' }
   }
+  if (url?.protocol === 'tel:') {
+    return { label: 'call owner', href, opens: 'starts a phone call', newTab: false, rel, emphasis: 'quiet' }
+  }
+  return { ...siteAction('see offer', href, 'quiet'), rel }
 }
 
 export const getResultAction = (result: DomainResult): ResultAction => {
   const tone = getResultTone(result)
-
-  const make = (label: string, href: string, emphasis: ResultAction['emphasis']): ResultAction => ({
-    label,
-    href,
-    host: hostOf(href),
-    emphasis,
-  })
+  const lookupPage = `https://domainr.com/${result.domain}`
 
   switch (tone) {
     case 'free':
     case 'confirmed':
-      return make('register', result.link, 'primary')
-    case 'premium':
-      return make('see price', result.link, 'secondary')
+      return siteAction('register', result.link, 'primary')
+    case 'forsale': {
+      const url = getForSaleOffer(result)?.url
+      return url ? offerAction(url) : siteAction('owner info', lookupPage, 'quiet')
+    }
     case 'parked':
-      return make('owner info', `https://domainr.com/${result.domain}`, 'quiet')
+      return siteAction('owner info', lookupPage, 'quiet')
     case 'taken':
-      return make('visit', result.link, 'quiet')
+      // Without nameservers there is no site to visit.
+      return providersSaying(result, 'delegated').length
+        ? siteAction('visit', result.link, 'quiet')
+        : siteAction('owner info', lookupPage, 'quiet')
+    case 'expiring':
+    case 'reserved':
+      return siteAction('ask a registrar', lookupPage, 'quiet')
     case 'unclear':
     case 'error':
-    default: {
-      // When a registrar cannot settle it (no answer, or a name the registry
-      // does not sell), the link is a quiet caption, not a call to act.
-      const cause = getUnsureCause(result)
-      if (cause === 'no-answer' || cause === 'not-sold-here') {
-        return { ...make('ask a registrar', result.link, 'quiet'), quiet: true }
-      }
-      return make('ask a registrar', result.link, 'secondary')
-    }
+    default:
+      // After a missing answer, checking again is the next step, so the
+      // registrar link is a quiet caption, not a call to act.
+      return siteAction('ask a registrar', result.link, getUnsureCause(result) === 'no-answer' ? 'quiet' : 'secondary')
   }
 }
 
@@ -343,77 +415,99 @@ export interface EvidenceFact {
   emphasis?: 'good' | 'bad' | 'warn'
 }
 
-const RDAP_FACT: Record<string, EvidenceFact> = {
-  found: { term: 'Registry (RDAP)', detail: 'Record found: registered', emphasis: 'bad' },
-  not_found: { term: 'Registry (RDAP)', detail: 'No record: not registered', emphasis: 'good' },
-  unsupported: { term: 'Registry (RDAP)', detail: 'No lookup offered for this ending', emphasis: 'warn' },
-  rate_limited: { term: 'Registry (RDAP)', detail: 'Too many requests. Ask again later', emphasis: 'warn' },
-  error: { term: 'Registry (RDAP)', detail: 'Lookup failed. Ask again', emphasis: 'warn' },
+const OUTCOME_WORDS: Record<DnsOutcome, string> = {
+  delegated: 'found its nameservers',
+  exists: 'found the name',
+  'not-delegated': 'found no nameservers for it',
+  'no-such-name': 'no such domain',
+  'server-failure': 'server failure',
+  'other-error': 'error',
+  'no-answer': 'no answer',
 }
+// An NS answer that shows neither nameservers nor "no such domain" proves
+// nothing; only the DS answer comes from the registry's own zone.
+const outcomeWords = ({ outcome, recordType }: DnsEvidence) =>
+  outcome === 'exists' && recordType === 'NS' ? 'answered, but showed no nameservers' : OUTCOME_WORDS[outcome]
+const TROUBLED_OUTCOMES = new Set<DnsOutcome>(['server-failure', 'other-error', 'no-answer'])
 
-export interface ResolverAnswer {
-  name: string
-  summary: string
-  ok: boolean
-}
-
-const LOG_LINE = /^Provider (.+?)(?: \(Primary\))? \([A-Z]+\): (.*)$/
-
-/**
- * Reads what each resolver said from the checker's log lines, such as
- * "Provider Google (Primary) (SOA): Non-Existent Domain" or
- * "Provider Cloudflare (NS): Error - timeout". Returns an empty list when no
- * line matches, so a wording change falls back to the plain answered/did not
- * answer text.
- */
-export const parseResolverAnswers = (reasons: string[]): ResolverAnswer[] => {
-  const byName = new Map<string, string[]>()
-  reasons.forEach(reason => {
-    const match = LOG_LINE.exec(reason)
-    const [, name, answer] = match ?? []
-    if (!name || answer === undefined) return
-    const list = byName.get(name) ?? []
-    list.push(answer)
-    byName.set(name, list)
+/** What each DNS service said, in the order asked: "Cloudflare: no such domain". */
+export const summarizeEvidence = (result: DomainResult): string => {
+  const byProvider = new Map<string, Set<string>>()
+  result.evidence?.forEach(item => {
+    if (!byProvider.has(item.provider)) byProvider.set(item.provider, new Set())
+    byProvider.get(item.provider)!.add(outcomeWords(item))
   })
+  return Array.from(byProvider, ([provider, words]) => `${provider}: ${Array.from(words).join(', then ')}`).join(' · ')
+}
 
-  return Array.from(byName.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, texts]): ResolverAnswer => {
-      const errors = texts.filter(text => text.startsWith('Error - '))
-      const statuses = texts.filter(text => !text.startsWith('Error - '))
-      const has = (fragment: string) => statuses.some(text => text.startsWith(fragment))
+/** When the registration ends or ended, or null without a readable date. */
+export const getExpiryDate = (result: DomainResult): Date | null => {
+  const date = new Date(result.rdapVerification?.expiresAt ?? '')
+  return Number.isNaN(date.getTime()) ? null : date
+}
 
-      if (has('No Error')) return { name, summary: 'found the name', ok: true }
-      if (has('Non-Existent Domain')) return { name, summary: 'no such domain', ok: true }
-      if (has('Server Failure')) return { name, summary: 'server failure', ok: false }
-      if (statuses.length > 0) return { name, summary: 'gave an unusual answer', ok: false }
-      const timedOut = errors.some(text => /time(d)?[ -]?out|abort/i.test(text))
-      return { name, summary: timedOut ? 'no answer (timed out)' : 'no answer', ok: false }
-    })
+/** What the registry says about a name it does not sell, cut to size. */
+export const getRegistryNote = (result: DomainResult): string =>
+  getResultTone(result) === 'reserved' ? clip(result.rdapVerification?.reservedNote) : ''
+
+const getRegistryFact = (result: DomainResult, rdapSupport: RdapSupportState): EvidenceFact => {
+  const term = 'Registry (RDAP)'
+  const verification = result.rdapVerification
+
+  switch (verification?.status) {
+    case 'found':
+      switch (verification.phase) {
+        case 'redemption':
+          return { term, detail: 'Record found: in redemption', emphasis: 'warn' }
+        case 'pending-delete':
+          return { term, detail: 'Record found: pending delete', emphasis: 'warn' }
+        case 'on-hold':
+          return { term, detail: 'Record found: registered, on hold', emphasis: 'bad' }
+        default:
+          return { term, detail: 'Record found: registered', emphasis: 'bad' }
+      }
+    case 'not_found':
+      return getResultTone(result) === 'reserved'
+        ? { term, detail: 'No record, but not for sale', emphasis: 'bad' }
+        : { term, detail: 'No record: not registered', emphasis: 'good' }
+    case 'unsupported':
+      return { term, detail: 'No lookup offered for this ending', emphasis: 'warn' }
+    case 'rate_limited':
+      return { term, detail: 'No answer: too many requests. Ask again later', emphasis: 'warn' }
+    case 'error':
+      return { term, detail: 'No answer. Ask again', emphasis: 'warn' }
+    default:
+      break
+  }
+
+  if (result.status === DomainAvailabilityStatus.REGISTERED) {
+    return { term, detail: 'Not asked. DNS already shows that it is registered.' }
+  }
+  const detail = {
+    checking: 'Finding out if the registry offers a lookup…',
+    supported: 'Not asked yet',
+    unsupported: 'No lookup offered for this ending',
+    unknown: 'Not asked',
+  }[rdapSupport]
+  return { term, detail }
 }
 
 export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): EvidenceFact[] => {
   const facts: EvidenceFact[] = []
-  const tone = getResultTone(result)
+  const verification = result.rdapVerification
 
-  const answers = parseResolverAnswers(result.confidenceReasons)
-  if (answers.length) {
+  if (result.evidence?.length) {
     facts.push({
       term: 'What DNS said',
-      detail: answers.map(answer => `${answer.name}: ${answer.summary}`).join(' · '),
-      emphasis: answers.some(answer => !answer.ok) ? 'warn' : undefined,
-    })
-  } else if (result.providerStatuses?.length) {
-    facts.push({
-      term: 'DNS services',
-      detail: result.providerStatuses
-        .map(provider => `${provider.name} ${provider.ok ? 'answered' : 'did not answer'}`)
-        .sort()
-        .join(' · '),
-      emphasis: result.providerStatuses.some(provider => !provider.ok) ? 'warn' : undefined,
+      detail: summarizeEvidence(result),
+      emphasis: result.evidence.some(item => TROUBLED_OUTCOMES.has(item.outcome)) ? 'warn' : undefined,
     })
   }
+
+  const offer = getForSaleOffer(result)
+  if (offer?.price) facts.push({ term: 'Price, from the owner', detail: offer.price })
+  if (offer?.text) facts.push({ term: 'Text from the owner', detail: offer.text })
+  if (offer?.url) facts.push({ term: 'Link from the owner', detail: offer.url })
 
   if (result.wildcardDetected !== undefined) {
     facts.push({
@@ -423,39 +517,36 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     })
   }
 
-  if (tone === 'taken' || tone === 'parked' || tone === 'premium') {
+  // Parking shows in the nameservers, so it says nothing about a name that
+  // only the registry knows.
+  if (result.status === DomainAvailabilityStatus.REGISTERED && verification?.status !== 'found') {
     facts.push({
       term: 'Parking',
-      detail:
-        result.isParkedByNs && result.isParkedByTxt
-          ? 'Parking nameservers and TXT notice'
-          : result.isParkedByNs
-            ? 'Parking nameservers'
-            : result.isParkedByTxt
-              ? 'Parking TXT notice'
-              : 'Not found',
-      emphasis: isParked(result) ? 'warn' : undefined,
+      detail: result.isParkedByNs ? 'Parking nameservers' : 'Not found',
+      emphasis: result.isParkedByNs ? 'warn' : undefined,
     })
   }
 
-  facts.push({ term: 'Signed answer (DNSSEC)', detail: result.dnssecValidated ? 'Yes' : 'No' })
+  if (result.dnssecValidated !== undefined) {
+    facts.push({ term: 'Signed answer (DNSSEC)', detail: result.dnssecValidated ? 'Yes' : 'No' })
+  }
 
-  const rdapStatus = result.rdapVerification?.status
-  if (rdapStatus && RDAP_FACT[rdapStatus]) {
-    facts.push(RDAP_FACT[rdapStatus])
-  } else if (result.status !== DomainAvailabilityStatus.AVAILABLE) {
-    facts.push({
-      term: 'Registry (RDAP)',
-      detail: 'Not asked. tiptil asks the registry only about names that look free.',
+  facts.push(getRegistryFact(result, rdapSupport))
+
+  const expiry = getExpiryDate(result)
+  if (expiry) {
+    const detail = expiry.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
     })
-  } else {
-    const detail = {
-      checking: 'Finding out if the registry offers a lookup…',
-      supported: 'Not asked yet',
-      unsupported: 'No lookup offered for this ending',
-      unknown: 'Not asked',
-    }[rdapSupport]
-    facts.push({ term: 'Registry (RDAP)', detail })
+    facts.push({ term: 'Expiry date at the registry', detail })
+  }
+  const note = getRegistryNote(result)
+  if (note) facts.push({ term: 'Text from the registry', detail: note })
+  if (verification?.phase && verification.domainStatuses?.length) {
+    facts.push({ term: 'Status at the registry', detail: clip(verification.domainStatuses.join(', ')) })
   }
 
   return facts

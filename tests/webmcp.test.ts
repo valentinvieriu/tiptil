@@ -1,7 +1,9 @@
 import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
+import { RESULT_TONES, TONE_LABELS } from '~/utils/resultPresentation'
 import {
   buildReport,
   buildToolRequest,
@@ -19,22 +21,17 @@ const makeResult = (overrides: Partial<DomainResult> = {}): DomainResult => ({
   link: 'https://www.namecheap.com/domains/registration/results/?domain=lumen.io',
   confidenceReasons: [],
   isParkedByNs: false,
-  isParkedByTxt: false,
-  providerStatuses: [
-    { name: 'Google', ok: true },
-    { name: 'Cloudflare', ok: true },
-  ],
   ...overrides,
 })
 
 const snapshot = (overrides: Partial<PageSnapshot> = {}): PageSnapshot => ({
   state: 'done',
   label: 'lumen',
-  tlds: ['.io', '.com', '.br'],
+  tlds: ['.io', '.com', '.ph'],
   results: [
     makeResult({ domain: 'lumen.com', status: DomainAvailabilityStatus.REGISTERED, link: 'https://lumen.com' }),
     makeResult(),
-    makeResult({ domain: 'lumen.br', status: DomainAvailabilityStatus.INDETERMINATE }),
+    makeResult({ domain: 'lumen.ph', status: DomainAvailabilityStatus.INDETERMINATE, unsureReason: 'cannot-tell' }),
   ],
   ignored: [],
   rdapSupport: () => 'supported',
@@ -85,7 +82,7 @@ test('the report lists free names first and explains unsure ones', () => {
   const report = buildReport(snapshot())
   assert.deepEqual(
     report.results!.map(result => result.domain),
-    ['lumen.io', 'lumen.br', 'lumen.com'],
+    ['lumen.io', 'lumen.ph', 'lumen.com'],
   )
   assert.deepEqual(report.counts, { taken: 1, free: 1, unclear: 1 })
 
@@ -93,10 +90,67 @@ test('the report lists free names first and explains unsure ones', () => {
   assert.equal(free!.status, 'free')
   assert.deepEqual(free!.registry, { lookup: 'supported' })
   assert.equal(free!.next_step!.label, 'register')
-  assert.equal(unsure!.unsure_cause, 'not-sold-here')
-  assert.equal(unsure!.sold_as, 'lumen.com.br')
-  assert.ok(report.statuses!.free && !('premium' in report.statuses!), 'only statuses present are explained')
+  assert.equal(unsure!.unsure_cause, 'cannot-tell')
+  assert.deepEqual(unsure!.registry, { lookup: 'supported' }, 'unsure names can be asked too')
+  assert.ok(report.statuses!.free && !('reserved' in report.statuses!), 'only statuses present are explained')
   assert.match(report.caveat!, /does not prove it/)
+})
+
+test('expiring, for-sale and reserved names carry their details, in a fixed order', () => {
+  const { REGISTERED, RESERVED } = DomainAvailabilityStatus
+  const report = buildReport(
+    snapshot({
+      results: [
+        makeResult({
+          domain: 'lumen.dev',
+          status: RESERVED,
+          rdapVerification: { status: 'not_found', checkedAt: '', reservedNote: 'Reserved name' },
+        }),
+        makeResult({ domain: 'lumen.com', status: REGISTERED }),
+        makeResult({
+          domain: 'lumen.net',
+          status: REGISTERED,
+          forSale: { price: 'EUR 900', text: 'Mail me', url: 'javascript:alert(1)' },
+        }),
+        makeResult({
+          domain: 'lumen.app',
+          status: REGISTERED,
+          rdapVerification: {
+            status: 'found',
+            checkedAt: '',
+            phase: 'redemption',
+            expiresAt: '2026-12-03T10:00:00Z',
+          },
+        }),
+        makeResult(),
+      ],
+    }),
+  )
+  assert.deepEqual(
+    report.results!.map(result => result.status),
+    ['free', 'expiring', 'forsale', 'taken', 'reserved'],
+  )
+  const [, expiring, forSale, , reserved] = report.results!
+  assert.deepEqual(expiring!.registry, {
+    lookup: 'supported',
+    answer: 'found',
+    phase: 'redemption',
+    expiry_date: '2026-12-03',
+  })
+  assert.equal(forSale!.for_sale!.price, 'EUR 900')
+  assert.equal(forSale!.for_sale!.url, undefined, 'an unsafe link is left out')
+  assert.ok(!forSale!.reason.includes('900'), "the owner's words stay out of the reason")
+  assert.equal(reserved!.registry!.note, 'Reserved name')
+})
+
+test('results can hold text by strangers, so the tools say so', () => {
+  createTools(fakeHost().host).forEach(tool => assert.equal(tool.annotations?.untrustedContentHint, true, tool.name))
+})
+
+test('the agent guide documents every status and none that is gone', () => {
+  const guide = readFileSync(new URL('../public/llms.txt', import.meta.url), 'utf8')
+  RESULT_TONES.forEach(tone => assert.ok(guide.includes(`| \`${tone}\` | ${TONE_LABELS[tone]} |`), tone))
+  assert.doesNotMatch(guide, /`premium`|not-sold-here|sold_as/)
 })
 
 test('the report can be narrowed by status without changing the counts', () => {
@@ -139,7 +193,7 @@ test('verify_with_registry waits for consent and reports a refusal', async () =>
       },
     },
   )
-  assert.deepEqual(calls, ['verify:lumen.io'], 'only free, askable names go to the page')
+  assert.deepEqual(calls, ['verify:lumen.io'], 'only askable names go to the page')
   assert.ok(interaction, 'the browser is told the visitor must act')
   assert.equal(result.ok, false)
   assert.match(parse(result).note, /did not agree/)
