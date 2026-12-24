@@ -1,100 +1,125 @@
 <template>
-  <article
-    :id="`result-${result.domain}`"
-    class="result"
-    :class="[tone, { compact, open, highlighted }]"
-    :data-domain="result.domain"
-    :data-status="tone"
-    tabindex="-1"
-  >
-    <div class="result-row">
-      <button
-        v-if="canSave"
-        type="button"
-        class="save"
-        :aria-pressed="saved"
-        :aria-label="saved ? `Remove ${result.domain} from saved` : `Save ${result.domain}`"
-        :title="saved ? 'Saved on this device' : 'Save this domain on this device'"
-        @click="emit('toggleSave', result.domain)"
+  <Collapsible v-model:open="open">
+    <template #render="{ props: root }">
+      <article
+        v-bind="root"
+        :id="`result-${result.domain}`"
+        class="result"
+        :class="[tone, { compact, open, highlighted }]"
+        :data-domain="result.domain"
+        :data-status="tone"
+        tabindex="-1"
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 2.6l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.9l5-.7z" />
-        </svg>
-      </button>
-      <!-- Every row keeps the save column so names line up down the list. -->
-      <span v-else class="save-slot" aria-hidden="true"></span>
+        <div class="result-row">
+          <PageHint
+            v-if="canSave"
+            v-slot="{ props: trigger }"
+            :text="saved ? 'Saved on this device' : 'Save this domain on this device'"
+          >
+            <Toggle
+              v-bind="trigger"
+              class="save"
+              :pressed="saved"
+              :aria-label="`Save ${result.domain}`"
+              @pressed-change="pressed => setSaved(result.domain, pressed)"
+            >
+              <ToggleIcon>
+                <svg viewBox="0 0 20 20">
+                  <path d="M10 2.6l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 7.9l5-.7z" />
+                </svg>
+              </ToggleIcon>
+            </Toggle>
+          </PageHint>
+          <!-- Every row keeps the save column so names line up down the list. -->
+          <span v-else class="save-slot" aria-hidden="true"></span>
 
-      <span class="code">{{ code }}</span>
+          <span class="code">{{ code }}</span>
 
-      <div class="ident">
-        <p class="name mono">
-          <span class="name-label">{{ parts.label }}</span><span class="name-tld">{{ parts.tld }}</span>
-        </p>
-        <p v-if="!(compact && routine)" class="state">
-          <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
-          <!-- The sub-list's own note already explains these. -->
-          <template v-if="compact && (tone === 'parked' || tone === 'reserved')"></template>
-          <!-- The owner's words, kept apart from tiptil's by <bdi>. -->
-          <span v-else-if="offer?.price" class="reason">The owner asks <bdi>{{ offer.price }}</bdi></span>
-          <span v-else-if="noRegistryLookup" class="tag">no registry lookup</span>
-          <span v-else-if="!routine" class="reason">{{ reason }}</span>
-        </p>
-      </div>
+          <div class="ident">
+            <p class="name mono">
+              <span class="name-label">{{ parts.label }}</span><span class="name-tld">{{ parts.tld }}</span>
+            </p>
+            <p v-if="!(compact && routine)" class="state">
+              <span class="tone-word">{{ TONE_LABELS[tone] }}</span>
+              <!-- The sub-list's own note already explains these. -->
+              <template v-if="compact && (tone === 'parked' || tone === 'reserved')"></template>
+              <!-- The owner's words, kept apart from tiptil's by <bdi>. -->
+              <span v-else-if="offer?.price" class="reason">The owner asks <bdi>{{ offer.price }}</bdi></span>
+              <span v-else-if="noRegistryLookup" class="tag">no registry lookup</span>
+              <span v-else-if="!routine" class="reason">{{ reason }}</span>
+            </p>
+          </div>
 
-      <div class="actions">
-        <button
-          v-if="showRdapAction"
-          type="button"
-          class="tt-link rdap"
-          :disabled="rdapChecking"
-          :aria-label="`${rdapLabel}: ${result.domain}`"
-          title="Ask the registry (RDAP). Your browser sends this domain to the registry."
-          @click="emit('verifyRdap', result.domain)"
-        >
-          <span v-if="rdapChecking" class="tt-spinner" aria-hidden="true"></span>
-          {{ rdapLabel }}
-        </button>
+          <div class="actions">
+            <PageHint
+              v-if="canAsk"
+              v-slot="{ props: trigger }"
+              text="Your browser sends this domain to the registry (RDAP)."
+            >
+              <!-- Stays pressed until the answer is in, unless the visitor must agree first. -->
+              <Button
+                v-bind="trigger"
+                class="tt-link rdap"
+                :disabled="asking"
+                focusable-when-disabled
+                :aria-label="`${askLabel}: ${result.domain}`"
+                @click="ask(result.domain)"
+              >
+                <span v-if="asking" class="tt-spinner" aria-hidden="true"></span>
+                {{ askLabel }}
+              </Button>
+            </PageHint>
 
-        <button type="button" class="tt-link" :aria-expanded="open" :aria-controls="panelId" @click="open = !open">
-          why?
-        </button>
+            <CollapsibleTrigger class="tt-link" :aria-label="`why? ${result.domain}`">why?</CollapsibleTrigger>
 
-        <a
-          :href="action.href"
-          :target="action.newTab ? '_blank' : undefined"
-          :rel="action.rel"
-          class="action"
-          :class="actionClass"
-          :title="action.opens"
-        >
-          {{ action.label }}
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.5 3.5L4 12" /></svg>
-          <span class="visually-hidden">({{ action.opens }})</span>
-        </a>
-      </div>
-    </div>
-
-    <div v-if="open" :id="panelId" class="evidence">
-      <p class="meaning">{{ meaning }}</p>
-
-      <dl class="facts">
-        <div v-for="fact in facts" :key="fact.term" class="fact">
-          <dt>{{ fact.term }}</dt>
-          <dd :class="fact.emphasis">{{ fact.detail }}</dd>
+            <!-- Leaves tiptil, so it is the visitor's to press. An agent gets the address
+                 from the get_results tool. -->
+            <PageHint v-slot="{ props: trigger }" :text="action.opens">
+              <Button v-bind="trigger" data-agent-hidden>
+                <template #render="{ props: link }">
+                  <a
+                    v-bind="link"
+                    :href="action.href"
+                    :target="action.newTab ? '_blank' : undefined"
+                    :rel="action.rel"
+                    class="action"
+                    :class="ACTION_CLASS[action.emphasis]"
+                  >
+                    {{ action.label }}
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.5 3.5L4 12" /></svg>
+                    <span class="visually-hidden">{{ result.domain }} ({{ action.opens }})</span>
+                  </a>
+                </template>
+              </Button>
+            </PageHint>
+          </div>
         </div>
-      </dl>
 
-      <details v-if="log.length" class="log">
-        <summary>
-          technical log
-          <span>{{ log.length }} steps</span>
-        </summary>
-        <ol>
-          <li v-for="(line, index) in log" :key="index" :class="{ sub: line.sub }">{{ line.text }}</li>
-        </ol>
-      </details>
-    </div>
-  </article>
+        <CollapsiblePanel class="evidence">
+          <p class="meaning">{{ meaning }}</p>
+
+          <dl class="facts">
+            <div v-for="fact in facts" :key="fact.term" class="fact">
+              <dt>{{ fact.term }}</dt>
+              <dd :class="fact.emphasis">{{ fact.detail }}</dd>
+            </div>
+          </dl>
+
+          <Collapsible v-if="log.length" class="log">
+            <CollapsibleTrigger class="log-toggle">
+              technical log
+              <span>{{ log.length }} steps</span>
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <ol>
+                <li v-for="(line, index) in log" :key="index" :class="{ sub: line.sub }">{{ line.text }}</li>
+              </ol>
+            </CollapsiblePanel>
+          </Collapsible>
+        </CollapsiblePanel>
+      </article>
+    </template>
+  </Collapsible>
 </template>
 
 <script setup lang="ts">
@@ -117,51 +142,46 @@ import {
 
 const props = defineProps<{
   result: DomainResult
-  compact?: boolean
-  rdapSupportState?: RdapSupportState
-  showRdapAction?: boolean
-  rdapChecking?: boolean
-  canSave?: boolean
-  saved?: boolean
-  highlighted?: boolean
   // Catalog code, such as "A-02": group letter and number.
   code?: string
+  // Whether the registry of this ending offers a lookup.
+  registry: RdapSupportState
+  canAsk?: boolean
+  asking?: boolean
+  saved?: boolean
+  canSave?: boolean
+  highlighted?: boolean
+  compact?: boolean
+  // Resolves when the registry has answered.
+  ask: (domain: string) => Promise<void>
+  setSaved: (domain: string, saved: boolean) => void
 }>()
-
-const emit = defineEmits<{
-  verifyRdap: [domain: string]
-  toggleSave: [domain: string]
-}>()
-
-const open = ref(false)
-
-const panelId = computed(() => `evidence-${props.result.domain}`)
-const parts = computed(() => splitDomain(props.result.domain))
-const tone = computed(() => getResultTone(props.result))
-const reason = computed(() => describeResult(props.result, props.rdapSupportState))
-const routine = computed(() => isRoutineResult(props.result, props.rdapSupportState))
-// The same "no lookup" sentence would repeat on every such row; show a short
-// tag instead and keep the full sentence behind "why?".
-const noRegistryLookup = computed(() => tone.value === 'free' && hasNoLookup(props.result, props.rdapSupportState))
-const meaning = computed(() => getResultMeaning(props.result, props.rdapSupportState))
-const offer = computed(() => getForSaleOffer(props.result))
-const action = computed(() => getResultAction(props.result))
-const facts = computed(() => getEvidenceFacts(props.result, props.rdapSupportState))
-const log = computed(() => formatReasonLog(props.result))
 
 // Rows stay quiet: the circled stamp and the blue ending carry a free name,
 // so Register is a boxed outline and the check button keeps the only ink fill.
-const actionClass = computed(
-  () =>
-    ({
-      primary: 'tt-btn tt-btn-sm register',
-      secondary: 'tt-btn tt-btn-sm',
-      quiet: 'tt-link',
-    })[action.value.emphasis],
-)
+const ACTION_CLASS = {
+  primary: 'tt-btn tt-btn-sm register',
+  secondary: 'tt-btn tt-btn-sm',
+  quiet: 'tt-link',
+} as const
 
-const rdapLabel = computed(() => {
-  if (props.rdapChecking) return 'asking the registry…'
+const open = ref(false)
+
+const parts = computed(() => splitDomain(props.result.domain))
+const tone = computed(() => getResultTone(props.result))
+const reason = computed(() => describeResult(props.result, props.registry))
+const routine = computed(() => isRoutineResult(props.result, props.registry))
+// The same "no lookup" sentence would repeat on every such row; show a short
+// tag instead and keep the full sentence behind "why?".
+const noRegistryLookup = computed(() => tone.value === 'free' && hasNoLookup(props.result, props.registry))
+const meaning = computed(() => getResultMeaning(props.result, props.registry))
+const offer = computed(() => getForSaleOffer(props.result))
+const action = computed(() => getResultAction(props.result))
+const facts = computed(() => getEvidenceFacts(props.result, props.registry))
+const log = computed(() => formatReasonLog(props.result))
+
+const askLabel = computed(() => {
+  if (props.asking) return 'asking the registry…'
   return props.result.rdapVerification ? 'ask again' : 'ask the registry'
 })
 </script>
@@ -244,11 +264,11 @@ const rdapLabel = computed(() => {
 }
 
 /* Saved is a mark by your own hand, so it takes the biro. */
-.save[aria-pressed='true'] {
+.save[data-pressed] {
   color: var(--tt-biro);
 }
 
-.save[aria-pressed='true'] svg {
+.save[data-pressed] svg {
   fill: currentColor;
 }
 
@@ -462,12 +482,15 @@ const rdapLabel = computed(() => {
   border-top: 1px solid var(--tt-hair);
 }
 
-.log summary {
+.log-toggle {
+  width: 100%;
   display: flex;
   gap: 8px;
   align-items: baseline;
-  padding-top: 12px;
+  padding: 12px 0 0;
+  border: 0;
   color: var(--tt-ink);
+  background: none;
   font-family: var(--tt-display);
   font-size: 0.78rem;
   font-stretch: 75%;
@@ -477,7 +500,16 @@ const rdapLabel = computed(() => {
   cursor: pointer;
 }
 
-.log summary span {
+/* A plain triangle, since the button is styled like a caption. */
+.log-toggle::before {
+  content: '▸';
+}
+
+.log-toggle[data-open]::before {
+  content: '▾';
+}
+
+.log-toggle span {
   color: var(--tt-ink-3);
 }
 

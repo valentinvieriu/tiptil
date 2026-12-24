@@ -1,0 +1,102 @@
+import { createAgent, registerTools, type AgentStep } from '@ui-sdk/vue/agent'
+import { nextTick, onMounted, onUnmounted, watch } from 'vue'
+import type { SearchSession } from '~/composables/useSearchSession'
+import { registerWebMcpTools, type WebMcpHost } from '~/utils/webmcp'
+
+const until = (done: () => boolean, timeoutMs: number) =>
+  new Promise<void>(resolve => {
+    if (done()) return resolve()
+    let stop = () => {}
+    const timer = setTimeout(() => {
+      stop()
+      resolve()
+    }, timeoutMs)
+    stop = watch(done, value => {
+      if (!value) return
+      clearTimeout(timer)
+      stop()
+      resolve()
+    })
+  })
+
+/** What the search lends the WebMCP tools in utils/webmcp.ts. */
+export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
+  const { form, view, lookups } = session
+
+  const registrySupportReady = async () => {
+    // Which registries offer a lookup is fetched once results arrive.
+    await nextTick()
+    await until(() => !lookups.isSupportLoading.value, 10_000)
+  }
+
+  return {
+    snapshot: () => ({
+      state: session.state.value,
+      label: session.requested.value?.label,
+      tlds: session.requested.value?.tlds ?? [],
+      results: session.results.value,
+      ignored: session.linkIgnored.value,
+      notAsked: lookups.notAsked.value,
+      invalidReason: session.linkInvalid.value
+        ? form.visibleProblem.value?.message || 'None of the endings given is one tiptil checks.'
+        : undefined,
+      checkError: session.checkError.value || undefined,
+      rdapSupport: lookups.getSupportState,
+    }),
+    applyRequest: async request => {
+      session.openLink(request)
+      await nextTick()
+    },
+    registrySupportReady,
+    verifiable: async () => {
+      await registrySupportReady()
+      return session.results.value.filter(lookups.canAsk).map(result => result.domain)
+    },
+    requestVerify: domains => {
+      if (domains.length === 0) return { status: 'nothing-to-verify' }
+      // The visitor decides with the names in view.
+      if (!lookups.hasConsent.value) view.clearFilters()
+      void lookups.request(domains)
+      return { status: lookups.pending.value ? 'awaiting-consent' : 'started', domains }
+    },
+    waitWhile: async (busy, timeoutMs) => {
+      await until(() => !busy.includes(session.state.value), timeoutMs)
+      return session.state.value
+    },
+    hasRegistryConsent: () => lookups.hasConsent.value,
+  }
+}
+
+// A control marked with data-agent-confirm stays with the visitor. The library
+// would only say "refused"; its own words for this case tell the agent what to do.
+export const allowAgentStep = ({ confirm, label }: Pick<AgentStep, 'confirm' | 'label'>): true => {
+  if (confirm) throw new Error(`Needs a person: "${confirm}". Ask them to press "${label}" themselves.`)
+  return true
+}
+
+/**
+ * Where the browser offers WebMCP (document.modelContext), an agent in this tab
+ * can use the page. It gets two sets of tools:
+ *
+ * - check_domains, get_results and verify_with_registry: a whole search in one call.
+ * - snapshot, act and query, from UI SDK: every control on the page, by its label.
+ *
+ * Both drive the page that the visitor sees. A control marked with
+ * data-agent-confirm (agreeing to ask a registry, opening a registrar) stays
+ * with the visitor: an agent's press fails and says who has to press it.
+ */
+export const useWebMcp = (session: SearchSession) => {
+  const unregister: Array<() => void> = []
+
+  onMounted(() => {
+    // data-webmcp on <html> says whether the tools registered; see llms.txt.
+    unregister.push(
+      registerWebMcpTools(createWebMcpHost(session), window, status => {
+        document.documentElement.dataset.webmcp = status
+      }),
+      registerTools(createAgent(), { allow: allowAgentStep }),
+    )
+  })
+
+  onUnmounted(() => unregister.forEach(stop => stop()))
+}

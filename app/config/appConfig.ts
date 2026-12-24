@@ -34,6 +34,9 @@ export const PROVIDERS = {
 // Order matters: the first is asked first for every name, the second confirms.
 export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const
 export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key])
+// Their names, as the page writes them. The first service answers for most taken
+// names alone; the second is asked about names that look free or odd.
+export const DNS_SERVICES = ACTIVE_DOH_PROVIDERS.map(provider => provider.name)
 
 // Timeout and retry settings for one DNS query. Only a timeout, a network
 // failure, HTTP 429 and HTTP 5xx are retried.

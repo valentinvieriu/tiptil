@@ -90,17 +90,16 @@
       </li>
     </ul>
 
-    <p
+    <Progress
       v-if="!idle"
       class="map-foot"
-      role="progressbar"
       aria-label="Endings checked"
-      :aria-valuenow="done"
-      aria-valuemin="0"
-      :aria-valuemax="total"
+      :value="done"
+      :max="Math.max(total, 1)"
+      :get-value-label="() => `${done} of ${total} endings`"
     >
       {{ checking ? `Checking ${done} of ${total}` : `${done} of ${total} checked` }}
-    </p>
+    </Progress>
     <p v-else class="map-foot">
       Each square is one ending. During a check, footprints walk past the squares as the answers come in.
     </p>

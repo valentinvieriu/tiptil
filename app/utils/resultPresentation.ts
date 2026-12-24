@@ -32,6 +32,18 @@ export type BoardTone = ResultTone | 'pending' | 'skipped'
 export type RdapSupportState = 'checking' | 'supported' | 'unsupported' | 'unknown'
 export type TldGroupKey = 'popular' | 'country' | 'modern'
 
+/** The order in which the page explains the marks. */
+export const GUIDE_TONES: ResultTone[] = [
+  'free',
+  'confirmed',
+  'unclear',
+  'expiring',
+  'forsale',
+  'parked',
+  'taken',
+  'reserved',
+]
+
 export interface BoardEntry {
   domain: string
   tld: string

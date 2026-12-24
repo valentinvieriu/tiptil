@@ -1,8 +1,26 @@
 <template>
   <div class="app-shell">
     <NuxtPage />
+
+    <Tooltip :controller="hint">
+      <TooltipContent v-slot="{ state }" class="page-hint">{{ state.payload }}</TooltipContent>
+    </Tooltip>
+
+    <ToastRegion class="toasts">
+      <Toast class="toast">
+        <ToastTitle class="toast-title" />
+        <ToastAction class="tt-link" />
+        <ToastClose class="toast-close" aria-label="Close">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </ToastClose>
+      </Toast>
+    </ToastRegion>
   </div>
 </template>
+
+<script setup lang="ts">
+import { hint } from '~/utils/hint'
+</script>
 
 <style>
 /*
@@ -173,8 +191,7 @@ b {
     color 140ms ease;
 }
 
-.tt-btn:hover:not(:disabled),
-.tt-btn[aria-pressed='true'] {
+.tt-btn:hover:not(:disabled) {
   box-shadow:
     inset 0 0 0 2px var(--tt-paper),
     inset 0 0 0 3.5px var(--tt-ink);
@@ -250,13 +267,153 @@ b {
 }
 
 .tt-link:hover:not(:disabled),
-.tt-link[aria-expanded='true'] {
+.tt-link:is([data-open], [aria-expanded='true']) {
   text-decoration-color: var(--tt-ink);
 }
 
-.tt-link:disabled {
+.tt-link:is(:disabled, [data-disabled]) {
   cursor: default;
   opacity: 0.55;
+}
+
+/* What opens over the page: the endings list, the marks and the registry question. */
+.page-popup {
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius-panel);
+  color: var(--tt-ink);
+  background-color: var(--tt-paper);
+  background-image: var(--tt-grain);
+  transition:
+    opacity 140ms ease,
+    translate 140ms ease;
+}
+
+.page-popup:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.page-popup:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
+  translate: 0 -4px;
+}
+
+.page-popup:focus,
+.page-popup:focus-visible {
+  outline: none;
+}
+
+/* On a small touch screen a popup comes up as a sheet. */
+.page-popup[data-presentation='sheet'] {
+  width: 100%;
+  border-width: 2px 0 0;
+  border-radius: var(--tt-radius-panel) var(--tt-radius-panel) 0 0;
+}
+
+.page-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow-y: auto;
+}
+
+.page-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(19 18 16 / 0.42);
+  transition: opacity 140ms ease;
+}
+
+.page-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.page-hint {
+  z-index: 30;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: var(--tt-radius-stamp);
+  color: var(--tt-paper);
+  background: var(--tt-ink);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  transition: opacity 120ms ease;
+}
+
+.page-hint:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.toasts {
+  z-index: 40;
+  width: min(360px, calc(100vw - 32px));
+  height: var(--toast-front-height);
+  margin: 16px;
+}
+
+.toast {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(100 - var(--toast-index));
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+  border: 2px solid var(--tt-ink);
+  border-radius: 8px;
+  color: var(--tt-ink);
+  background: var(--tt-paper-hi);
+  font-size: 0.9rem;
+  translate: var(--toast-swipe-x, 0px) calc(var(--toast-index) * -10px + var(--toast-swipe-y, 0px));
+  scale: calc(1 - var(--toast-index) * 0.04);
+  transition:
+    translate 220ms ease,
+    scale 220ms ease,
+    opacity 220ms ease;
+  user-select: none;
+}
+
+.toast[data-expanded] {
+  translate: var(--toast-swipe-x, 0px)
+    calc(-1 * (var(--toast-offset) + var(--toast-index) * 10px) + var(--toast-swipe-y, 0px));
+  scale: 1;
+}
+
+.toast[data-swiping] {
+  transition: none;
+}
+
+.toast:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.toast-title {
+  flex: 1;
+}
+
+.toast-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  color: var(--tt-ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.toast-close svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }
 
 .tt-spinner {

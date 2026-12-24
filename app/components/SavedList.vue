@@ -5,9 +5,7 @@
         Saved
         <span v-if="items.length" class="saved-count">{{ items.length }}</span>
       </h2>
-      <button v-if="items.length" type="button" class="tt-link" @click="copyList">
-        {{ copied ? 'copied' : 'copy list' }}
-      </button>
+      <Button v-if="items.length" class="tt-link" @click="copyList">copy list</Button>
     </header>
 
     <p v-if="!items.length" class="saved-empty">
@@ -24,41 +22,27 @@
           </span>
           <span class="saved-tone">{{ TONE_LABELS[item.tone] }}</span>
         </span>
-        <a
-          v-if="item.href && (item.tone === 'free' || item.tone === 'confirmed')"
-          :href="item.href"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="tt-link saved-link"
-        >
-          register
-          <span class="visually-hidden">{{ item.domain }} (opens in a new tab)</span>
-        </a>
-        <button
-          type="button"
-          class="saved-remove"
-          :aria-label="`Remove ${item.domain}`"
-          @click="emit('remove', item.domain)"
-        >
+        <Button v-if="item.href && (item.tone === 'free' || item.tone === 'confirmed')" data-agent-hidden>
+          <template #render="{ props: link }">
+            <a v-bind="link" :href="item.href" target="_blank" rel="noopener noreferrer" class="tt-link saved-link">
+              register
+              <span class="visually-hidden">{{ item.domain }} (opens in a new tab)</span>
+            </a>
+          </template>
+        </Button>
+        <Button class="saved-remove" :aria-label="`Remove ${item.domain}`" @click="emit('remove', item.domain)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-        </button>
+        </Button>
       </li>
     </ul>
 
-    <button
-      v-if="items.length > 1"
-      type="button"
-      class="tt-link saved-clear"
-      :class="{ confirming: confirmingClear }"
-      @click="handleClear"
-    >
-      {{ confirmingClear ? 'click again to remove all' : 'remove all' }}
-    </button>
+    <!-- Removes at once; the page offers to undo it. -->
+    <Button v-if="items.length > 1" class="tt-link saved-clear" @click="emit('clear')">remove all</Button>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { toast } from '@ui-sdk/vue/toast'
 import type { SavedDomain } from '~/composables/useShortlist'
 import { TONE_LABELS, splitDomain } from '~/utils/resultPresentation'
 
@@ -71,37 +55,13 @@ const emit = defineEmits<{
   clear: []
 }>()
 
-const copied = ref(false)
-const confirmingClear = ref(false)
-let copiedTimer: ReturnType<typeof setTimeout> | undefined
-let clearTimer: ReturnType<typeof setTimeout> | undefined
-
 const copyList = async () => {
   try {
     await navigator.clipboard.writeText(props.items.map(item => item.domain).join('\n'))
-    copied.value = true
-    clearTimeout(copiedTimer)
-    copiedTimer = setTimeout(() => {
-      copied.value = false
-    }, 1600)
+    toast(props.items.length === 1 ? 'Copied 1 domain' : `Copied ${props.items.length} domains`)
   } catch {
-    copied.value = false
+    toast.error('The browser did not allow the copy.')
   }
-}
-
-// Two-step clear instead of a dialog, so a stray click can't wipe the list.
-const handleClear = () => {
-  if (!confirmingClear.value) {
-    confirmingClear.value = true
-    clearTimeout(clearTimer)
-    clearTimer = setTimeout(() => {
-      confirmingClear.value = false
-    }, 3000)
-    return
-  }
-
-  confirmingClear.value = false
-  emit('clear')
 }
 </script>
 
@@ -270,10 +230,5 @@ const handleClear = () => {
 .saved-clear {
   margin-top: 6px;
   font-size: 0.74rem;
-}
-
-.saved-clear.confirming {
-  color: var(--tt-red-ink);
-  text-decoration-color: var(--tt-red-ink);
 }
 </style>

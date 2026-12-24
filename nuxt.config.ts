@@ -40,6 +40,8 @@ export default defineNuxtConfig({
 
   modules: [
     '@nuxtjs/tailwindcss',
+    // Imports the UI SDK's parts (Button, Combobox, …) into templates by name.
+    '@ui-sdk/vue',
     // On a page marked as prerendered, Nuxt sets the address to a bare / until the
     // page has mounted, and index.vue reads the search from the address on mount:
     // no #name= or ?name= link would start (nuxt/nuxt#36916). The mark is only
@@ -78,6 +80,8 @@ export default defineNuxtPlugin(nuxtApp => {
   // Fonts are bundled, never fetched from a font CDN, so a page view reveals
   // nothing to third parties.
   css: [
+    // First, because it sets the order of the cascade layers.
+    '@ui-sdk/core/layer.css',
     // Archivo's width axis gives the catalog both voices from one family:
     // condensed black caps for halls and codes, normal width for reading.
     '@fontsource-variable/archivo/wdth.css',

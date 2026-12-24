@@ -1,82 +1,79 @@
 <template>
-  <div
-    class="consent"
-    :class="{ 'consent-row': single }"
-    role="alertdialog"
-    :aria-labelledby="titleId"
-    :aria-describedby="bodyId"
-    @keydown.esc.stop="emit('cancel')"
-  >
-    <div>
-      <p :id="titleId" class="consent-title tt-display">
-        {{ single ? `ask the ${ending} registry?` : 'ask the registries?' }}
-      </p>
-      <p :id="bodyId" class="consent-body">
-        <template v-if="single">
-          Your browser sends <span class="mono">{{ single }}</span> to the registry (RDAP), the company that runs
-          {{ ending }}. The registry can record the domain, your IP address, and the time.
+  <!-- Asking a registry reveals the name, so this question says what is
+       revealed, and nothing is sent before the visitor agrees. -->
+  <AlertDialog :open="domains !== null" @open-change="open => open || emit('answer', false)">
+    <AlertDialogBackdrop class="page-backdrop" />
+    <AlertDialogContent class="page-popup page-dialog consent">
+      <AlertDialogTitle class="consent-title tt-display">
+        {{ shown.single ? `ask the ${shown.ending} registry?` : 'ask the registries?' }}
+      </AlertDialogTitle>
+      <AlertDialogDescription class="consent-body">
+        <template v-if="shown.single">
+          Your browser sends <span class="mono">{{ shown.single }}</span> to the registry (RDAP), the company that runs
+          {{ shown.ending }}. The registry can record the domain, your IP address, and the time.
         </template>
         <template v-else>
-          Your browser sends each of these {{ freeCount + unsureCount }} domains{{ mix }} to the registry of its ending
+          Your browser sends each of these {{ shown.count }} domains{{ shown.mix }} to the registry of its ending
           (RDAP). A registry is the company that runs an ending, such as .com. Each registry can record the domain, your
           IP address, and the time.
         </template>
         If you agree, tiptil will not ask again on this device.
-      </p>
-    </div>
-    <div class="consent-actions">
-      <button type="button" class="tt-btn tt-btn-ink tt-btn-sm" data-consent-confirm @click="emit('confirm')">
-        {{ single ? 'ask the registry' : 'ask the registries' }}
-      </button>
-      <button type="button" class="tt-link" @click="emit('cancel')">not now</button>
-    </div>
-  </div>
+      </AlertDialogDescription>
+      <div class="consent-actions">
+        <!-- Only the visitor can agree: an agent's press on this button fails. -->
+        <Button
+          class="tt-btn tt-btn-ink tt-btn-sm"
+          :data-agent-confirm="`Sends ${shown.single || `${shown.count} domains`}, the visitor's IP address and the time to ${shown.single ? 'the registry' : 'the registries'}`"
+          @click="emit('answer', true)"
+        >
+          {{ shown.single ? 'ask the registry' : 'ask the registries' }}
+        </Button>
+        <AlertDialogClose class="tt-link">not now</AlertDialogClose>
+      </div>
+    </AlertDialogContent>
+  </AlertDialog>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 import { getDomainTld } from '~/utils/resultPresentation'
 
-// Asking a registry reveals the name, so this box says what is revealed, and
-// nothing is sent before the visitor agrees.
-const props = withDefaults(
-  defineProps<{
-    // One domain, asked from its own row. Leave out for a batch.
-    single?: string
-    freeCount?: number
-    unsureCount?: number
-  }>(),
-  { single: undefined, freeCount: 0, unsureCount: 0 },
-)
-
-const emit = defineEmits<{
-  confirm: []
-  cancel: []
+const props = defineProps<{
+  // The names to ask about, or null while there is no question.
+  domains: string[] | null
+  counts: { free: number; unsure: number }
 }>()
 
-const titleId = computed(() => `consent-title-${props.single ?? 'batch'}`)
-const bodyId = computed(() => `consent-body-${props.single ?? 'batch'}`)
-const ending = computed(() => (props.single ? getDomainTld(props.single) : ''))
-const mix = computed(() =>
-  props.freeCount && props.unsureCount ? ` (${props.freeCount} likely free, ${props.unsureCount} unsure)` : '',
+const emit = defineEmits<{
+  answer: [agreed: boolean]
+}>()
+
+const describe = () => {
+  const domains = props.domains ?? []
+  const [first = ''] = domains
+  const { free, unsure } = props.counts
+  return {
+    single: domains.length === 1 ? first : '',
+    ending: getDomainTld(first),
+    count: domains.length,
+    mix: free && unsure ? ` (${free} likely free, ${unsure} unsure)` : '',
+  }
+}
+
+// Kept while the dialog closes, so its text does not change on the way out.
+const shown = ref(describe())
+watch(
+  () => props.domains,
+  domains => {
+    if (domains) shown.value = describe()
+  },
 )
 </script>
 
 <style scoped>
 .consent {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 14px 24px;
-  align-items: center;
-  margin: 14px 0;
-  padding: 16px 18px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius-panel);
-  background: var(--tt-paper-hi);
-}
-
-.consent-row {
-  margin: 0 0 14px 104px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 22px 24px;
 }
 
 .consent-title {
@@ -93,20 +90,9 @@ const mix = computed(() =>
 }
 
 .consent-actions {
+  margin-top: 18px;
   display: flex;
   gap: 14px;
   align-items: center;
-}
-
-@media (max-width: 820px) {
-  .consent-row {
-    margin-left: 0;
-  }
-}
-
-@media (max-width: 640px) {
-  .consent {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

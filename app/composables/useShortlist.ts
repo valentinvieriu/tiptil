@@ -78,21 +78,24 @@ export const useShortlist = () => {
 
   const isSaved = (domain: string) => saved.value.some(item => item.domain === domain)
 
-  const toggleSaved = (entry: Omit<SavedDomain, 'savedAt'>) => {
-    if (isSaved(entry.domain)) {
-      saved.value = saved.value.filter(item => item.domain !== entry.domain)
-      return
-    }
-
-    saved.value = [{ ...entry, savedAt: Date.now() }, ...saved.value]
+  const save = (entry: Omit<SavedDomain, 'savedAt'>) => {
+    if (!isSaved(entry.domain)) saved.value = [{ ...entry, savedAt: Date.now() }, ...saved.value]
   }
 
   const removeSaved = (domain: string) => {
     saved.value = saved.value.filter(item => item.domain !== domain)
   }
 
-  const clearSaved = () => {
+  /** Empties the list and returns what was in it, so that can be undone. */
+  const clearSaved = (): SavedDomain[] => {
+    const removed = saved.value
     saved.value = []
+    return removed
+  }
+
+  /** Puts removed rows back, under any that were saved since. */
+  const restoreSaved = (items: SavedDomain[]) => {
+    saved.value = [...saved.value, ...items.filter(item => !isSaved(item.domain))]
   }
 
   // Keep a saved row's status in step with the freshest check of that name.
@@ -116,9 +119,10 @@ export const useShortlist = () => {
     saved,
     recent,
     isSaved,
-    toggleSaved,
+    save,
     removeSaved,
     clearSaved,
+    restoreSaved,
     syncSaved,
     addRecent,
     clearRecent,
