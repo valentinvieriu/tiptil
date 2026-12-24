@@ -1,405 +1,215 @@
 import type { DnsResponse } from '~/utils/DohResolver'
 import {
+  DNS_RECORD_TYPE_DS,
+  DNS_RECORD_TYPE_NS,
+  DNS_RECORD_TYPE_SOA,
   DNS_STATUS_NOERROR,
   DNS_STATUS_NXDOMAIN,
   DNS_STATUS_SERVFAIL,
-  DNS_RECORD_TYPE_NS,
-  DNS_RECORD_TYPE_SOA,
-  DNS_RECORD_TYPE_TXT,
-  DNS_STATUS_MESSAGES,
 } from '../constants'
-import { recordTypeLabel } from '../dns'
 import {
   DomainAvailabilityStatus,
-  ErrorCategory,
-  type DomainResult,
+  type DnsEvidence,
+  type DnsOutcome,
   type ProviderQueryResult,
-  type TxtAnalysisResult,
+  type UnsureReason,
 } from '../types'
-import { isParkingNameserver, analyzeTxtRecordsForParking } from './parking'
-import { generateLink } from '../utils'
 
-type ProviderVote = 'available' | 'registered' | 'indeterminate'
+// The rules that turn DNS answers into a status. Everything here is pure: the
+// checker decides what to ask, this file decides what the answers mean.
 
-interface ProviderEvidence {
-  provider: string
-  nxDomainCount: number
-  // Any NOERROR for the apex, with or without answers. The name exists in
-  // that resolver's view, so it vetoes an 'available' vote.
-  noErrorCount: number
-  servFailCount: number
-  // Non-SERVFAIL error rcodes (REFUSED, FORMERR, ...) in a parsed response.
-  rcodeErrorCount: number
-  // Fetch-level failures (timeout, network, HTTP): provider health only.
-  fetchErrorCount: number
-  hasExistenceSignal: boolean
-  parkedByNs: boolean
-  txtAnalysis?: TxtAnalysisResult
-  vote: ProviderVote
-  firstErrorMessage?: string
+/** One resolver's answer about the name, plus what the rules need from it. */
+export interface NameAnswer extends DnsEvidence {
+  // The resolver validated the answer with DNSSEC (AD flag).
+  signed: boolean
 }
 
-export interface InterpretationInput {
+export interface NameFacts {
   domain: string
-  providerResults: ProviderQueryResult[]
-  isKnownWildcardTld: boolean
-  primaryProviderNames: string[]
-  initialReasons?: string[]
+  // Every NS and DS answer about the name, in the order it was asked.
+  answers: NameAnswer[]
+  // Does the ending answer for names nobody registered? Undefined: not tested,
+  // or the test gave no result.
+  wildcard?: boolean
+  // Wildcard endings only: the name has the same address as a random name.
+  sharesWildcardAddress?: boolean
+  // A wildcard or address test got no answer from a resolver.
+  testFailed?: boolean
+  // Set when the registry sells names only one level down, such as com.br.
+  thirdLevelOnlyZone?: string | null
+}
+
+export interface Verdict {
+  status: DomainAvailabilityStatus
+  unsureReason?: UnsureReason
+  // One sentence for the log.
+  reason: string
+  // True when every answer the verdict rests on was signed.
+  dnssecValidated: boolean
 }
 
 export const normalizeDnsName = (name: string): string => name.toLowerCase().replace(/\.$/, '')
 
-export const hasExactAnswer = (data: DnsResponse, domain: string, recordTypes?: number[]): boolean => {
-  const normalizedDomain = normalizeDnsName(domain)
-  return (
-    data.Answer?.some(record => {
-      if (normalizeDnsName(record.name) !== normalizedDomain) return false
-      return recordTypes ? recordTypes.includes(record.type) : true
-    }) ?? false
-  )
-}
-
-const createEvidence = (provider: string): ProviderEvidence => ({
-  provider,
-  nxDomainCount: 0,
-  noErrorCount: 0,
-  servFailCount: 0,
-  rcodeErrorCount: 0,
-  fetchErrorCount: 0,
-  hasExistenceSignal: false,
-  parkedByNs: false,
-  vote: 'indeterminate',
-})
-
-const decideVote = (evidence: ProviderEvidence): ProviderVote => {
-  if (evidence.hasExistenceSignal) return 'registered'
-
-  const isCleanNxDomain =
-    evidence.nxDomainCount > 0 &&
-    evidence.noErrorCount === 0 &&
-    evidence.servFailCount === 0 &&
-    evidence.rcodeErrorCount === 0
-
-  return isCleanNxDomain ? 'available' : 'indeterminate'
-}
+/** Records of one type that belong to exactly this name, not to a CNAME target or a parent. */
+export const getOwnRecords = (data: DnsResponse, domain: string, recordType: number): string[] =>
+  (data.Answer ?? [])
+    .filter(record => record.type === recordType && normalizeDnsName(record.name) === normalizeDnsName(domain))
+    .map(record => String(record.data))
 
 /**
- * Analyzes provider responses and extracts provider-level evidence.
- *
- * The important modeling choice here is that each resolver gets one final vote.
- * Multiple query types from the same resolver are sub-signals, not independent
- * consensus.
+ * True for "no such record" from the registry's own zone. Some suffixes live
+ * inside their parent's zone (co.zm answers as zm), so a parent counts too.
  */
-function analyzeProviderResponses(
+export const isRegistryNodata = (data: DnsResponse, suffix: string): boolean => {
+  if (data.Status !== DNS_STATUS_NOERROR || data.Answer?.length) return false
+  const soa = data.Authority?.find(record => record.type === DNS_RECORD_TYPE_SOA)
+  const zone = soa ? normalizeDnsName(soa.name) : ''
+  return zone !== '' && (suffix === zone || suffix.endsWith(`.${zone}`))
+}
+
+const readOutcome = (data: DnsResponse, recordType: DnsEvidence['recordType'], domain: string, suffix: string) => {
+  if (data.Status === DNS_STATUS_NXDOMAIN) return 'no-such-name'
+  if (data.Status === DNS_STATUS_SERVFAIL) return 'server-failure'
+  if (data.Status !== DNS_STATUS_NOERROR) return 'other-error'
+
+  // An empty DS answer is only "not delegated" for now: it proves that the
+  // name exists once the ending is known not to be a wildcard.
+  if (recordType === 'DS') return getOwnRecords(data, domain, DNS_RECORD_TYPE_DS).length ? 'exists' : 'not-delegated'
+
+  if (getOwnRecords(data, domain, DNS_RECORD_TYPE_NS).length) return 'delegated'
+  return isRegistryNodata(data, suffix) ? 'not-delegated' : 'exists'
+}
+
+const MAX_DETAIL_LENGTH = 300
+
+/** Reduces one NS or DS query about the name to a fact. */
+export const readAnswer = (
+  result: ProviderQueryResult,
+  recordType: DnsEvidence['recordType'],
   domain: string,
-  providerResults: ProviderQueryResult[],
-  primaryProviderNames: string[],
-  reasons: string[],
-) {
-  const providerEvidence = new Map<string, ProviderEvidence>()
-  let primaryErrorCategory: ErrorCategory | undefined
-  let primaryErrorMessage: string | undefined
-  let dnssecValidated = false
-  let hasActiveUsageIndicators = false
-  let servFailCount = 0
-  let noErrorCount = 0
-  const uniquePremiumTxtPatterns = new Set<string>()
-
-  const recordFirstError = (category: ErrorCategory, message: string) => {
-    if (primaryErrorCategory) return
-    primaryErrorCategory = category
-    primaryErrorMessage = message
+  suffix: string,
+): NameAnswer => {
+  const base = { provider: result.provider, recordType }
+  if (result.status === 'rejected') {
+    return { ...base, outcome: 'no-answer', signed: false, detail: result.errorMessage }
   }
 
-  providerResults.forEach(result => {
-    let evidence = providerEvidence.get(result.provider)
-    if (!evidence) {
-      evidence = createEvidence(result.provider)
-      providerEvidence.set(result.provider, evidence)
+  const outcome: DnsOutcome = readOutcome(result.value, recordType, domain, suffix)
+  const comment = [result.value.Comment ?? []].flat().join(' ').slice(0, MAX_DETAIL_LENGTH)
+  return { ...base, outcome, signed: result.value.AD === true, ...(comment ? { detail: comment } : {}) }
+}
+
+/**
+ * True when an answer proves on its own that the name is registered. "Not
+ * delegated" still means the registry's zone holds the name, unless the ending
+ * says so for every name.
+ */
+export const provesExistence = (answer: NameAnswer, wildcard: boolean | undefined): boolean => {
+  if (answer.outcome === 'delegated') return true
+  if (answer.outcome === 'exists') return answer.recordType === 'DS'
+  return answer.outcome === 'not-delegated' && wildcard === false
+}
+
+const countProviders = (answers: NameAnswer[]): number => new Set(answers.map(answer => answer.provider)).size
+
+/** Two different resolvers say that the name does not exist, and none saw it. */
+const isAgreedNxDomain = (answers: NameAnswer[]): boolean =>
+  countProviders(answers.filter(answer => answer.outcome === 'no-such-name')) >= 2 &&
+  !answers.some(answer => answer.outcome === 'not-delegated')
+
+/** Two different resolvers show no delegation, and no answer says anything else. */
+export const isAgreedUndelegated = (answers: NameAnswer[]): boolean => {
+  const answered = answers.filter(answer => answer.outcome !== 'no-answer')
+  return (
+    answered.every(answer => answer.outcome === 'not-delegated') &&
+    countProviders(answered.filter(answer => answer.recordType === 'NS')) >= 2
+  )
+}
+
+/** True when an answer is missing that another try can give. */
+const isAnswerMissing = ({ answers, testFailed }: NameFacts): boolean => {
+  const failed = answers.filter(answer => answer.outcome === 'no-answer')
+  if (testFailed || failed.some(answer => answer.recordType === 'DS')) return true
+
+  // A resolver that answers DS but not NS works: it waits for the name's own
+  // nameservers. They are silent, so another try gives the same.
+  const hasSilentNameservers = failed.some(({ provider }) =>
+    answers.some(answer => answer.provider === provider && answer.recordType === 'DS'),
+  )
+  return failed.length > 0 && !hasSilentNameservers
+}
+
+const allSigned = (answers: NameAnswer[]): boolean => answers.length > 0 && answers.every(answer => answer.signed)
+
+/**
+ * Decides the status. The order of the rules is the point: any proof that the
+ * name exists beats any "no such name", and "available" needs two different
+ * resolvers that agree. What is left is indeterminate.
+ */
+export const decideStatus = (facts: NameFacts): Verdict => {
+  const { domain, answers, wildcard, sharesWildcardAddress, thirdLevelOnlyZone } = facts
+
+  const proof = answers.find(answer => provesExistence(answer, wildcard))
+  if (proof) {
+    return {
+      status: DomainAvailabilityStatus.REGISTERED,
+      reason:
+        proof.outcome === 'delegated'
+          ? `Registered: ${proof.provider} found nameservers for this name.`
+          : `Registered: ${proof.provider} says that the registry's zone holds this name.`,
+      dnssecValidated: allSigned([proof]),
     }
+  }
 
-    const label = `Provider ${result.provider}${primaryProviderNames.includes(result.provider) ? ' (Primary)' : ''} (${recordTypeLabel(result.queryType)})`
-
-    if (result.status === 'rejected') {
-      reasons.push(`${label}: Error - ${result.errorMessage}`)
-      evidence.fetchErrorCount++
-      evidence.firstErrorMessage ??= result.errorMessage
-      recordFirstError(result.errorCategory, result.errorMessage)
-      return
-    }
-
-    const data = result.value
-    const statusText = DNS_STATUS_MESSAGES[data.Status] || `Unknown Status ${data.Status}`
-    reasons.push(`${label}: ${statusText}${data.Comment ? ` (${data.Comment})` : ''}`)
-
-    if (data.AD) {
-      dnssecValidated = true
-      reasons.push(' -> DNSSEC validated (AD flag).')
-    }
-
-    if (data.Status === DNS_STATUS_NXDOMAIN) {
-      evidence.nxDomainCount++
-      return
-    }
-
-    if (data.Status === DNS_STATUS_SERVFAIL) {
-      evidence.servFailCount++
-      servFailCount++
-      recordFirstError(ErrorCategory.DNS_ERROR, `DNS server failure (SERVFAIL) reported by ${result.provider}`)
-      return
-    }
-
-    if (data.Status !== DNS_STATUS_NOERROR) {
-      evidence.rcodeErrorCount++
-      reasons.push(` -> DNS error code ${data.Status}.`)
-      recordFirstError(
-        ErrorCategory.DNS_ERROR,
-        `DNS error ${DNS_STATUS_MESSAGES[data.Status] || data.Status} reported by ${result.provider}`,
-      )
-      return
-    }
-
-    evidence.noErrorCount++
-    noErrorCount++
-
-    if (hasExactAnswer(data, domain)) {
-      evidence.hasExistenceSignal = true
-      reasons.push(' -> Found exact DNS answer for this domain.')
-    } else {
-      reasons.push(
-        ' -> NOERROR without exact answers (NODATA); the name exists for this resolver, so it cannot count toward availability.',
-      )
-    }
-
-    if (hasExactAnswer(data, domain, [DNS_RECORD_TYPE_NS, DNS_RECORD_TYPE_SOA])) {
-      reasons.push(' -> Found exact NS/SOA delegation or zone-apex evidence.')
-    }
-
-    if (result.queryType === DNS_RECORD_TYPE_NS) {
-      data.Answer?.forEach(record => {
-        if (record.type !== DNS_RECORD_TYPE_NS || typeof record.data !== 'string') return
-        if (normalizeDnsName(record.name) !== normalizeDnsName(domain)) return
-
-        if (isParkingNameserver(record.data)) {
-          evidence.parkedByNs = true
-          reasons.push(` -> Found parking nameserver: ${record.data}`)
-        }
-      })
-    }
-
-    if (result.queryType === DNS_RECORD_TYPE_TXT) {
-      const txtAnalysis = analyzeTxtRecordsForParking(data)
-      evidence.txtAnalysis = txtAnalysis
-
-      if (txtAnalysis.matchedPatterns.length > 0) {
-        reasons.push(
-          ` -> Found TXT patterns: [${txtAnalysis.matchedPatterns.join(', ')}] (Confidence: ${txtAnalysis.confidence})`,
-        )
-      }
-      if (txtAnalysis.hasActiveUsageIndicators) {
-        hasActiveUsageIndicators = true
-        reasons.push(' -> Found active domain usage indicators.')
-      }
-      if (txtAnalysis.isPremium) {
-        txtAnalysis.matchedPatterns
-          .filter(pattern => /premium|sale|broker|purchase|reserved/i.test(pattern))
-          .forEach(pattern => uniquePremiumTxtPatterns.add(pattern))
-      }
-    }
+  const unsure = (unsureReason: UnsureReason, reason: string): Verdict => ({
+    status: DomainAvailabilityStatus.INDETERMINATE,
+    unsureReason,
+    reason,
+    dnssecValidated: false,
   })
 
-  const evidences = Array.from(providerEvidence.values())
-  evidences.forEach(evidence => {
-    evidence.vote = decideVote(evidence)
-  })
+  const noSuchName = answers.filter(answer => answer.outcome === 'no-such-name')
+  // On a wildcard ending a free name never gets "no such name". It is free when
+  // nobody shows a delegation and it behaves like a random name.
+  const wildcardFree = wildcard === true && sharesWildcardAddress === true && isAgreedUndelegated(answers)
 
-  const countVotes = (list: ProviderEvidence[], vote: ProviderVote) =>
-    list.filter(evidence => evidence.vote === vote).length
-  const primaryEvidences = evidences.filter(evidence => primaryProviderNames.includes(evidence.provider))
-  const distinctProviderResponses = evidences.length
-  const consensusThreshold = Math.max(1, Math.ceil(distinctProviderResponses / 2))
-  const premiumTxtConsensusCount = evidences.filter(evidence => evidence.txtAnalysis?.isPremium).length
-
-  return {
-    providerEvidence,
-    servFailCount,
-    noErrorCount,
-    dnssecValidated,
-    primaryErrorCategory,
-    primaryErrorMessage,
-    hasActiveUsageIndicators,
-    distinctProviderResponses,
-    strictAvailabilityThreshold: distinctProviderResponses >= 2 ? 2 : 1,
-    availableProviderVotes: countVotes(evidences, 'available'),
-    registeredProviderVotes: countVotes(evidences, 'registered'),
-    indeterminateProviderVotes: countVotes(evidences, 'indeterminate'),
-    partialAvailabilityVotes: evidences.filter(
-      evidence => evidence.vote === 'available' && evidence.fetchErrorCount > 0,
-    ).length,
-    primaryAvailableVotes: countVotes(primaryEvidences, 'available'),
-    primaryRegisteredVotes: countVotes(primaryEvidences, 'registered'),
-    parkedNsCount: evidences.filter(evidence => evidence.parkedByNs).length,
-    parkedTxtConsensusCount: evidences.filter(evidence => evidence.txtAnalysis?.isParked).length,
-    premiumTxtConsensusCount,
-    uniquePremiumTxtPatterns,
-    hasPremiumTxtSignalConsensus: premiumTxtConsensusCount > 0 && premiumTxtConsensusCount >= consensusThreshold,
-  }
-}
-
-type Analysis = ReturnType<typeof analyzeProviderResponses>
-
-/**
- * Calculate availability score based on provider votes, not raw query count.
- */
-function calculateAvailabilityScore(analysis: Analysis, isKnownWildcardTld: boolean): number {
-  let score = 0
-
-  score += analysis.availableProviderVotes * 30
-  score += analysis.primaryAvailableVotes * 10
-
-  if (
-    analysis.availableProviderVotes >= analysis.strictAvailabilityThreshold &&
-    analysis.distinctProviderResponses > 1
-  ) {
-    score += 15
-  }
-
-  score -= analysis.registeredProviderVotes * 45
-  score -= analysis.indeterminateProviderVotes * 8
-  score -= analysis.partialAvailabilityVotes * 8
-  score -= analysis.parkedNsCount * 20
-  score -= analysis.parkedTxtConsensusCount * 15
-  score -= analysis.premiumTxtConsensusCount * 20
-
-  if (analysis.hasActiveUsageIndicators) score -= 60
-  if (isKnownWildcardTld) score -= 15
-
-  return score
-}
-
-/**
- * Calculate registration score based on provider votes, not raw query count.
- */
-function calculateRegistrationScore(analysis: Analysis): number {
-  let score = 0
-
-  score += analysis.registeredProviderVotes * 35
-  score += analysis.primaryRegisteredVotes * 15
-  score += analysis.servFailCount * 10
-  score += analysis.parkedNsCount * 20
-  score += analysis.parkedTxtConsensusCount * 15
-  score += analysis.premiumTxtConsensusCount * 20
-
-  if (analysis.hasActiveUsageIndicators) score += 60
-
-  score -= analysis.availableProviderVotes * 15
-
-  return score
-}
-
-/**
- * Determine final status and confidence score based on provider-level evidence.
- */
-function determineFinalStatusAndScore(
-  availabilityScore: number,
-  registrationScore: number,
-  analysis: Analysis,
-  isKnownWildcardTld: boolean,
-  reasons: string[],
-): { finalStatus: DomainAvailabilityStatus; confidenceScore: number } {
-  reasons.push(`Availability score: ${availabilityScore}, Registration score: ${registrationScore}`)
-
-  if (analysis.hasPremiumTxtSignalConsensus || (analysis.premiumTxtConsensusCount > 0 && registrationScore >= 35)) {
-    reasons.push(
-      `Premium status detected based on DNS evidence. Matched patterns: [${Array.from(analysis.uniquePremiumTxtPatterns).join(', ')}]`,
+  if (thirdLevelOnlyZone && (noSuchName.length > 0 || wildcardFree)) {
+    const tld = domain.split('.').pop()
+    return unsure(
+      'cannot-tell',
+      `Registry .${tld} only sells third-level names such as ${thirdLevelOnlyZone}; NXDOMAIN for ${domain} does not mean it can be registered.`,
     )
+  }
+
+  if (isAgreedNxDomain(answers)) {
     return {
-      finalStatus: DomainAvailabilityStatus.PREMIUM,
-      confidenceScore: Math.min(90, Math.max(55, registrationScore - availabilityScore / 2)),
+      status: DomainAvailabilityStatus.AVAILABLE,
+      reason: 'Available: two resolvers say that this name does not exist.',
+      dnssecValidated: allSigned(noSuchName),
     }
   }
 
-  if (analysis.registeredProviderVotes > 0 && registrationScore >= 35) {
-    reasons.push(
-      `High confidence: ${analysis.registeredProviderVotes}/${analysis.distinctProviderResponses} resolver(s) reported positive existence evidence.`,
-    )
+  if (wildcardFree) {
     return {
-      finalStatus: DomainAvailabilityStatus.REGISTERED,
-      confidenceScore: Math.min(95, Math.max(60, registrationScore - availabilityScore)),
+      status: DomainAvailabilityStatus.AVAILABLE,
+      reason: 'Available: two resolvers found no nameservers, and the name has the same address as a random name.',
+      dnssecValidated: allSigned(answers.filter(answer => answer.outcome === 'not-delegated')),
     }
   }
 
-  // Any NOERROR for the apex means some resolver sees the name, even when
-  // other providers voted available.
-  const hasBlockingAvailabilityRisk = analysis.registeredProviderVotes > 0 || analysis.noErrorCount > 0
-
-  if (
-    analysis.availableProviderVotes >= analysis.strictAvailabilityThreshold &&
-    availabilityScore > 45 &&
-    registrationScore < 25 &&
-    !hasBlockingAvailabilityRisk
-  ) {
-    reasons.push(
-      `Initial private DNS check suggests availability from ${analysis.availableProviderVotes}/${analysis.distinctProviderResponses} resolver(s). Pending confirmation.`,
-    )
-    return {
-      finalStatus: DomainAvailabilityStatus.PENDING_CONFIRMATION,
-      confidenceScore: Math.min(90, Math.max(55, availabilityScore - registrationScore)),
-    }
+  if (isAnswerMissing(facts)) {
+    return unsure('no-answer', 'Unsure: a resolver did not answer. Checking again can settle it.')
   }
-
-  reasons.push(
-    isKnownWildcardTld
-      ? 'Low confidence: this TLD is known to produce wildcard or registry-level edge cases.'
-      : 'Low confidence: mixed or insufficient private DNS signals for a definitive status.',
-  )
-  return {
-    finalStatus: DomainAvailabilityStatus.INDETERMINATE,
-    confidenceScore: Math.max(
-      10,
-      Math.min(65, 50 - Math.abs(availabilityScore - registrationScore) + analysis.availableProviderVotes * 5),
-    ),
+  if (wildcard) {
+    return unsure('cannot-tell', 'Unsure: this ending answers for every name (a wildcard), so DNS cannot decide it.')
   }
+  return unsure('cannot-tell', 'Unsure: the DNS answers do not decide it.')
 }
 
-/**
- * Interprets the combined results of DNS queries to determine domain availability.
- */
-export const interpretCombinedResults = ({
-  domain,
-  providerResults,
-  isKnownWildcardTld,
-  primaryProviderNames,
-  initialReasons = [],
-}: InterpretationInput): DomainResult => {
-  const reasons = [...initialReasons]
-  const analysis = analyzeProviderResponses(domain, providerResults, primaryProviderNames, reasons)
-  const availabilityScore = calculateAvailabilityScore(analysis, isKnownWildcardTld)
-  const registrationScore = calculateRegistrationScore(analysis)
-  const { finalStatus, confidenceScore } = determineFinalStatusAndScore(
-    availabilityScore,
-    registrationScore,
-    analysis,
-    isKnownWildcardTld,
-    reasons,
-  )
-
-  return {
-    domain,
-    status: finalStatus,
-    error: false,
-    errorCategory: analysis.primaryErrorCategory,
-    errorMessage: analysis.primaryErrorMessage,
-    link: generateLink(domain, finalStatus),
-    confidenceReasons: reasons,
-    confidenceScore,
-    dnssecValidated: analysis.dnssecValidated,
-    isParkedByNs: analysis.parkedNsCount > 0,
-    isParkedByTxt: analysis.parkedTxtConsensusCount > 0,
-    providerStatuses: Array.from(analysis.providerEvidence.values()).map(evidence => ({
-      name: evidence.provider,
-      ok: evidence.fetchErrorCount === 0,
-      errorMessage: evidence.firstErrorMessage,
-    })),
-  }
-}
+/** The facts as the page shows them, with an empty DS answer in its final meaning. */
+export const toEvidence = (answers: NameAnswer[], wildcard: boolean | undefined): DnsEvidence[] =>
+  answers.map(({ signed: _signed, ...answer }) => ({
+    ...answer,
+    outcome:
+      answer.recordType === 'DS' && provesExistence({ ...answer, signed: false }, wildcard) ? 'exists' : answer.outcome,
+  }))

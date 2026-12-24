@@ -3,6 +3,8 @@ export interface ProviderConfig {
   name: string
   baseUrl: string
   headers: Record<string, string>
+  // Extra URL parameters, sent with every query.
+  params?: Record<string, string>
 }
 
 export const PROVIDERS = {
@@ -13,44 +15,41 @@ export const PROVIDERS = {
   },
   // Quad9 answers NXDOMAIN for names on its threat-blocking lists, so an
   // NXDOMAIN from it is not pure registry evidence. Keep it out of the active
-  // set unless the interpretation layer learns to discount that.
+  // set.
   quad9: {
     name: 'Quad9',
     baseUrl: 'https://dns.quad9.net/dns-query',
     headers: { Accept: 'application/dns-json' },
   },
+  // Google passes part of the visitor's IP address on to the domain's own
+  // nameservers, unless the query gives it an empty network to pass on.
   google: {
     name: 'Google',
     baseUrl: 'https://dns.google/resolve',
     headers: { Accept: 'application/dns-json' },
+    params: { edns_client_subnet: '0.0.0.0/0' },
   },
 } satisfies Record<string, ProviderConfig>
 
+// Order matters: the first is asked first for every name, the second confirms.
 export const ACTIVE_DOH_PROVIDER_KEYS = ['cloudflare', 'google'] as const
 export const ACTIVE_DOH_PROVIDERS = ACTIVE_DOH_PROVIDER_KEYS.map(key => PROVIDERS[key])
 
-// Timeout and retry settings
-export const TIMEOUT_MS = 5000 // 5 seconds timeout
-export const MAX_RETRIES = 1 // Maximum number of retries for transient network/timeout errors
-export const INITIAL_RETRY_DELAY_MS = 250 // Initial delay before retrying
-export const MAX_RETRY_DELAY_MS = 2000 // Maximum delay for retries
+// Timeout and retry settings for one DNS query. Only a timeout, a network
+// failure, HTTP 429 and HTTP 5xx are retried.
 export const DNS_QUERY_TIMEOUT_MS = 2500
 export const DNS_QUERY_RETRIES = 1
-export const CONFIRMATION_TIMEOUT_MS = 3000
-export const CONFIRMATION_RETRIES = 1
+export const DNS_RETRY_DELAY_MS = 250
+// The for-sale record is a bonus on a result that is already decided, so it
+// gets one short attempt.
+export const FOR_SALE_TIMEOUT_MS = 1500
 
-// Known TLDs that frequently use wildcards
-export const KNOWN_WILDCARD_TLDS = new Set([
-  '.tk',
-  '.ml',
-  '.ga',
-  '.cf',
-  '.gq', // Freenom TLDs
-  '.to',
-  '.cc',
-  '.ws',
-  '.pw', // Several others known to use wildcards
-])
+// Endings whose registry answers for names nobody registered (a wildcard).
+// Evidence (2026-12-24): NS and DS for a random name were asked at Cloudflare
+// and Google for all 179 endings in utils/tlds.ts and this file. Only these
+// two gave NOERROR; every other ending gave NXDOMAIN. The checker does not use
+// this list, it tests the ending itself; the page uses it for its wording.
+export const KNOWN_WILDCARD_TLDS = new Set(['.ph', '.ws'])
 
 // ccTLD registries that sell (almost) only third-level names such as com.br
 // or co.za. A second-level label directly under them is NXDOMAIN in DNS and

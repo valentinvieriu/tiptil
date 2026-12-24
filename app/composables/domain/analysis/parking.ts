@@ -1,7 +1,3 @@
-import type { DnsResponse } from '~/utils/DohResolver'
-import { DNS_RECORD_TYPE_TXT } from '../constants'
-import type { TxtAnalysisResult } from '../types'
-
 // --- Parking Detection Data ---
 // Derived from https://raw.githubusercontent.com/MISP/misp-warninglists/main/lists/parking-domain-ns/list.json
 // Entries are matched as suffixes (ns1.bodis.com matches bodis.com). Default
@@ -128,80 +124,4 @@ const PARKING_NAMESERVER_SUFFIXES = [
 export const isParkingNameserver = (nameserver: string): boolean => {
   const normalized = nameserver.toLowerCase().replace(/\.$/, '')
   return PARKING_NAMESERVER_SUFFIXES.some(suffix => normalized === suffix || normalized.endsWith(`.${suffix}`))
-}
-
-// TXT is only queried at the zone apex, so name-scoped policies (_dmarc,
-// _domainkey) are never visible here; only apex-level markers are checked.
-interface TxtPattern {
-  pattern: RegExp
-  label: string
-}
-
-const TXT_PATTERNS: Record<'SPF' | 'REGISTRAR' | 'PREMIUM' | 'ACTIVE_USAGE', TxtPattern[]> = {
-  // Restrictive SPF policies
-  SPF: [{ pattern: /^v=spf1\s+(?!.*[?~+]).*-all$/i, label: 'Restrictive SPF Policy (-all)' }],
-  // Explicit registrar parking indicators
-  REGISTRAR: [
-    { pattern: /parkingcrew/i, label: 'ParkingCrew Parking Service' },
-    { pattern: /sedoparking/i, label: 'Sedo Parking Service' },
-    { pattern: /domain_control_validation/i, label: 'Domain Control Validation' },
-    { pattern: /parking_verification|domain[-_]?parking/i, label: 'Registrar Parking Marker' },
-  ],
-  // Premium domain markers
-  PREMIUM: [
-    { pattern: /premium[-_]?domain/i, label: 'Premium Domain Marker' },
-    { pattern: /domain[-_]?for[-_]?sale/i, label: 'Domain For Sale Marker' },
-    { pattern: /inquire.*purchase/i, label: 'Domain Purchase Inquiry' },
-    { pattern: /domainbroker/i, label: 'Domain Broker Reference' },
-    { pattern: /reserve[d]?[-_]?domain/i, label: 'Reserved Domain' },
-  ],
-  // Active domain usage signals
-  ACTIVE_USAGE: [
-    { pattern: /google-site-verification=/i, label: 'Google Site Verification' },
-    { pattern: /ms=ms\d+/i, label: 'Microsoft Verification' },
-    { pattern: /facebook-domain-verification=/i, label: 'Facebook Domain Verification' },
-    { pattern: /apple-domain-verification=/i, label: 'Apple Domain Verification' },
-    { pattern: /docusign=.+/i, label: 'DocuSign Verification' },
-    { pattern: /stripe-verification=/i, label: 'Stripe Verification' },
-  ],
-}
-
-const PARKED_CONFIDENCE_THRESHOLD = 40
-const CATEGORY_CONFIDENCE = { SPF: 25, REGISTRAR: 30 } as const
-
-/**
- * Analyzes apex TXT records for parking patterns, premium domain indicators,
- * and active usage signals.
- */
-export const analyzeTxtRecordsForParking = (data: DnsResponse): TxtAnalysisResult => {
-  const txtValues = (data.Answer ?? [])
-    .filter(record => record.type === DNS_RECORD_TYPE_TXT && typeof record.data === 'string')
-    .map(record => record.data.trim().replace(/^"|"$/g, ''))
-
-  const matchedPatterns = new Set<string>()
-  const matchedCategories = new Set<keyof typeof TXT_PATTERNS>()
-
-  txtValues.forEach(txtData => {
-    ;(Object.keys(TXT_PATTERNS) as Array<keyof typeof TXT_PATTERNS>).forEach(category => {
-      TXT_PATTERNS[category].forEach(({ pattern, label }) => {
-        if (!pattern.test(txtData)) return
-        matchedPatterns.add(label)
-        matchedCategories.add(category)
-      })
-    })
-  })
-
-  const confidence = Math.min(
-    100,
-    (matchedCategories.has('SPF') ? CATEGORY_CONFIDENCE.SPF : 0) +
-      (matchedCategories.has('REGISTRAR') ? CATEGORY_CONFIDENCE.REGISTRAR : 0),
-  )
-
-  return {
-    isParked: confidence >= PARKED_CONFIDENCE_THRESHOLD,
-    isPremium: matchedCategories.has('PREMIUM'),
-    confidence,
-    matchedPatterns: Array.from(matchedPatterns),
-    hasActiveUsageIndicators: matchedCategories.has('ACTIVE_USAGE'),
-  }
 }

@@ -1,160 +1,133 @@
+import { DNS_QUERY_RETRIES, FOR_SALE_TIMEOUT_MS } from '~/config/appConfig'
 import {
-  CONFIRMATION_RETRIES,
-  CONFIRMATION_TIMEOUT_MS,
-  DNS_QUERY_RETRIES,
-  DNS_QUERY_TIMEOUT_MS,
-} from '~/config/appConfig'
-import {
+  DNS_RECORD_TYPE_A,
+  DNS_RECORD_TYPE_DS,
   DNS_RECORD_TYPE_NS,
-  DNS_RECORD_TYPE_SOA,
   DNS_RECORD_TYPE_TXT,
+  DNS_STATUS_MESSAGES,
   DNS_STATUS_NOERROR,
   DNS_STATUS_NXDOMAIN,
 } from './constants'
-import { handleError, checkWildcardDNS, queryProvider, type DohProvider, type FetchDnsJsonOptions } from './dns'
-import { hasExactAnswer, interpretCombinedResults } from './analysis/interpretation'
-import { generateLink } from './utils'
-import { getThirdLevelOnlyZone, isKnownWildcardTld, resolveTld } from './tld'
+import { handleError, queryProvider, type DohProvider } from './dns'
+import { getForSaleName, parseForSaleNotice } from './analysis/forSale'
 import {
-  type DomainResult,
+  decideStatus,
+  getOwnRecords,
+  isAgreedUndelegated,
+  provesExistence,
+  readAnswer,
+  toEvidence,
+  type NameAnswer,
+} from './analysis/interpretation'
+import { isParkingNameserver } from './analysis/parking'
+import { generateLink } from './utils'
+import { getThirdLevelOnlyZone, resolveTld } from './tld'
+import {
   CheckStage,
+  DomainAvailabilityStatus,
+  type DnsEvidence,
+  type DomainResult,
+  type ForSaleNotice,
   type ProgressState,
   type ProviderQueryResult,
-  DomainAvailabilityStatus,
+  type ProviderStatus,
 } from './types'
 
-const MAX_WILDCARD_PROBE_PROVIDERS = 2
+/** What one resolver says about a random name that nobody registered. */
+export interface WildcardTest {
+  randomName: string
+  // Undefined when the resolver gave no usable answer.
+  wildcard?: boolean
+  result: ProviderQueryResult
+}
 
-const isNxDomain = (result: ProviderQueryResult): boolean =>
-  result.status === 'fulfilled' && result.value.Status === DNS_STATUS_NXDOMAIN
+/** Wildcard tests of one run, by resolver and suffix. */
+export type WildcardTests = Map<string, Promise<WildcardTest>>
 
-const hasApexExistenceEvidence = (result: ProviderQueryResult, domain: string): boolean =>
-  result.status === 'fulfilled' &&
-  result.value.Status === DNS_STATUS_NOERROR &&
-  hasExactAnswer(result.value, domain, [DNS_RECORD_TYPE_NS, DNS_RECORD_TYPE_SOA])
+const RECORD_TYPES = { NS: DNS_RECORD_TYPE_NS, DS: DNS_RECORD_TYPE_DS }
 
-const throwIfAborted = (signal: AbortSignal | undefined, stage: string) => {
-  if (signal?.aborted) {
-    throw new Error(`Operation aborted ${stage}`)
+const describeResult = (result: ProviderQueryResult): string => {
+  if (result.status === 'rejected') return `Error - ${result.errorMessage}`
+  return DNS_STATUS_MESSAGES[result.value.Status] ?? `Unknown Status ${result.value.Status}`
+}
+
+const describeAnswer = ({ outcome, recordType, signed }: NameAnswer): string[] => {
+  const lines: string[] = []
+  if (signed) lines.push(' -> DNSSEC validated (AD flag).')
+  if (outcome === 'delegated') lines.push(' -> Found NS records for this name.')
+  if (outcome === 'not-delegated')
+    lines.push(` -> No ${recordType} records for this name, but no "does not exist" either.`)
+  if (outcome === 'exists') {
+    lines.push(
+      recordType === 'DS'
+        ? ' -> Found DS records for this name.'
+        : " -> No NS records for this name, and the answer is not from the registry's zone.",
+    )
   }
+  return lines
+}
+
+const createRandomLabel = (): string =>
+  `x${Array.from({ length: 2 }, () => Math.random().toString(36).slice(2, 10)).join('')}`
+
+const testWildcard = async (suffix: string, provider: DohProvider, signal?: AbortSignal): Promise<WildcardTest> => {
+  const randomName = `${createRandomLabel()}.${suffix}`
+  const result = await queryProvider(provider, randomName, DNS_RECORD_TYPE_NS, { signal })
+  const status = result.status === 'fulfilled' ? result.value.Status : undefined
+  const wildcard = status === DNS_STATUS_NXDOMAIN ? false : status === DNS_STATUS_NOERROR ? true : undefined
+  return { randomName, wildcard, result }
+}
+
+const readAddresses = (result: ProviderQueryResult): string => {
+  if (result.status !== 'fulfilled' || result.value.Status !== DNS_STATUS_NOERROR) return ''
+  const addresses = (result.value.Answer ?? []).filter(record => record.type === DNS_RECORD_TYPE_A)
+  return Array.from(new Set(addresses.map(record => record.data)))
+    .sort()
+    .join(', ')
 }
 
 /**
- * Decides a pending candidate. Every provider must have answered SOA with
- * NXDOMAIN. Answers already collected in the primary phase are reused:
- * re-asking the same resolver mostly returns its own negative-cache entry, so
- * it adds latency but no independent evidence. Only providers without a
- * definitive SOA NXDOMAIN are asked again. The wildcard probe runs alongside,
- * because it can only change the outcome for candidates.
- */
-async function confirmAvailability(
-  domain: string,
-  providers: DohProvider[],
-  primaryResults: ProviderQueryResult[],
-  signal: AbortSignal | undefined,
-  reasons: string[],
-): Promise<{ status: DomainAvailabilityStatus; wildcardDetected?: boolean }> {
-  const thirdLevelZone = getThirdLevelOnlyZone(domain)
-  if (thirdLevelZone) {
-    const tld = thirdLevelZone.split('.').pop()
-    reasons.push(
-      `Registry .${tld} only sells third-level names such as ${thirdLevelZone}; NXDOMAIN for ${domain} does not mean it can be registered.`,
-    )
-    return { status: DomainAvailabilityStatus.INDETERMINATE }
-  }
-
-  const confirmationOptions: FetchDnsJsonOptions = {
-    signal,
-    timeoutMs: CONFIRMATION_TIMEOUT_MS,
-    maxRetries: CONFIRMATION_RETRIES,
-  }
-  const providersNeedingSoa = providers.filter(
-    provider =>
-      !primaryResults.some(
-        result => result.provider === provider.name && result.queryType === DNS_RECORD_TYPE_SOA && isNxDomain(result),
-      ),
-  )
-
-  const [wildcardOutcomes, soaRetries] = await Promise.all([
-    Promise.allSettled(
-      providers
-        .slice(0, MAX_WILDCARD_PROBE_PROVIDERS)
-        .map(provider => checkWildcardDNS(domain, provider, confirmationOptions)),
-    ),
-    Promise.all(
-      providersNeedingSoa.map(provider => queryProvider(provider, domain, DNS_RECORD_TYPE_SOA, confirmationOptions)),
-    ),
-  ])
-
-  const failedWildcardChecks = wildcardOutcomes.filter(outcome => outcome.status === 'rejected').length
-  if (failedWildcardChecks > 0) {
-    reasons.push(
-      `${failedWildcardChecks}/${wildcardOutcomes.length} wildcard DNS probe(s) failed; continuing with lower confidence.`,
-    )
-  }
-
-  const wildcardDetected = wildcardOutcomes.some(outcome => outcome.status === 'fulfilled' && outcome.value)
-  if (wildcardDetected) {
-    reasons.push(
-      `Wildcard DNS detected with random subdomain checks for ${domain}; private DNS availability inference is unsafe. Marking as indeterminate.`,
-    )
-    return { status: DomainAvailabilityStatus.INDETERMINATE, wildcardDetected }
-  }
-
-  soaRetries.forEach(result => {
-    const outcome = result.status === 'fulfilled' ? `status ${result.value.Status}` : `error - ${result.errorMessage}`
-    reasons.push(`Confirmation SOA re-query from ${result.provider}: ${outcome}`)
-  })
-
-  if (soaRetries.some(result => hasApexExistenceEvidence(result, domain))) {
-    reasons.push('Confirmation check found exact SOA/NS evidence. Marking as registered.')
-    return { status: DomainAvailabilityStatus.REGISTERED, wildcardDetected }
-  }
-
-  const confirmedProviders = providers.length - providersNeedingSoa.length + soaRetries.filter(isNxDomain).length
-  if (confirmedProviders >= providers.length) {
-    reasons.push(
-      `Confirmation check supports availability finding (${confirmedProviders}/${providers.length} providers answered SOA with NXDOMAIN).`,
-    )
-    return { status: DomainAvailabilityStatus.AVAILABLE, wildcardDetected }
-  }
-
-  reasons.push(
-    `Confirmation check did not reach the required independent NXDOMAIN threshold (${confirmedProviders}/${providers.length}). Marking as indeterminate.`,
-  )
-  return { status: DomainAvailabilityStatus.INDETERMINATE, wildcardDetected }
-}
-
-/**
- * Main function to check domain availability
+ * Checks one domain. The first resolver is asked for NS records, which settles
+ * every working registered name in one query. Anything else goes to the second
+ * resolver as a DS query: the registry's own zone answers DS, so a name with
+ * broken nameservers cannot hide. An unclear answer leads to the question that
+ * the resolver has not had yet. analysis/interpretation.ts decides what the
+ * answers mean.
  *
  * @param domain The domain to check
- * @param providers List of DNS over HTTPS providers to use; the first is the primary
- * @param abortSignal Optional signal to abort the request
+ * @param providers DNS over HTTPS resolvers in order; the first two are used
+ * @param abortSignal Optional signal to abort the check; aborting rejects
  * @param updateProgress Optional callback to update progress
- * @returns Promise resolving to domain availability result
+ * @param wildcardTests Shared between the domains of one run, so that each
+ * suffix is tested once
  */
 export default async function checkDomainAvailability(
   domain: string,
   providers: DohProvider[],
   abortSignal?: AbortSignal,
   updateProgress?: (state: ProgressState) => void,
+  wildcardTests: WildcardTests = new Map(),
 ): Promise<DomainResult> {
   const startTime = performance.now()
   domain = domain.toLowerCase()
-  const [primaryProvider] = providers
-  if (!primaryProvider) {
+  const [first, second] = providers
+  if (!first) {
     throw new Error('No DNS providers configured')
   }
 
   // Longest-suffix match so multi-label suffixes like .co.uk are recognized
   // rather than reduced to .uk.
-  const tld = resolveTld(domain)
-  const knownWildcardTld = isKnownWildcardTld(tld)
-  const initialReasons: string[] = []
-  if (knownWildcardTld) {
-    initialReasons.push(`Note: TLD .${tld} is known to use wildcard DNS responses.`)
-  }
+  const suffix = resolveTld(domain) ?? domain
+  const thirdLevelOnlyZone = getThirdLevelOnlyZone(domain)
+
+  const log: string[] = []
+  const answers: NameAnswer[] = []
+  const providerStatuses = new Map<string, ProviderStatus>()
+  let queryCount = 0
+  let isParkedByNs = false
+  let wildcard: boolean | undefined
+  let sharesWildcardAddress: boolean | undefined
+  let testFailed = false
 
   const updateProgressState = (stage: CheckStage, percentage: number, detailedMessage: string) => {
     updateProgress?.({
@@ -166,92 +139,227 @@ export default async function checkDomainAvailability(
     })
   }
 
-  try {
-    throwIfAborted(abortSignal, 'before starting')
+  const throwIfAborted = () => {
+    if (abortSignal?.aborted) throw new Error('Operation aborted')
+  }
 
-    const standardQueryOptions: FetchDnsJsonOptions = {
-      signal: abortSignal,
-      timeoutMs: DNS_QUERY_TIMEOUT_MS,
-      maxRetries: DNS_QUERY_RETRIES,
+  const recordProviderHealth = (result: ProviderQueryResult) => {
+    const status = providerStatuses.get(result.provider) ?? { name: result.provider, ok: true }
+    if (result.status === 'rejected') {
+      status.ok = false
+      status.errorMessage ??= result.errorMessage
     }
-    const queryAllProviders = (queryType: number) =>
-      providers.map(provider => queryProvider(provider, domain, queryType, standardQueryOptions))
+    providerStatuses.set(result.provider, status)
+  }
 
-    // NS and SOA on every provider so registration evidence is not gated on
-    // a single resolver's cache state.
-    updateProgressState(CheckStage.PRIMARY_QUERY, 25, `Performing primary DNS queries for ${domain}...`)
-    const providerResults = await Promise.all([
-      ...queryAllProviders(DNS_RECORD_TYPE_NS),
-      ...queryAllProviders(DNS_RECORD_TYPE_SOA),
-    ])
-    throwIfAborted(abortSignal, 'during DNS queries')
+  const query = async (provider: DohProvider, name: string, recordType: number): Promise<ProviderQueryResult> => {
+    // After the first failure for this name, the next question is the retry.
+    // Otherwise a blocked resolver would hold up the whole list.
+    const hasFailure = Array.from(providerStatuses.values()).some(status => !status.ok)
+    const maxRetries = hasFailure ? 0 : DNS_QUERY_RETRIES
+    queryCount++
+    const result = await queryProvider(provider, name, recordType, { signal: abortSignal, maxRetries })
+    throwIfAborted()
+    recordProviderHealth(result)
+    return result
+  }
 
-    // TXT only feeds parking/premium/active-usage labels, which only apply
-    // to names that exist, so availability candidates skip it.
-    if (providerResults.some(result => hasApexExistenceEvidence(result, domain))) {
-      updateProgressState(CheckStage.PRIMARY_QUERY, 45, `Checking TXT signals for ${domain}...`)
-      providerResults.push(...(await Promise.all(queryAllProviders(DNS_RECORD_TYPE_TXT))))
-      throwIfAborted(abortSignal, 'during analysis')
-    }
+  const ask = async (provider: DohProvider, recordType: DnsEvidence['recordType']): Promise<NameAnswer> => {
+    const result = await query(provider, domain, RECORD_TYPES[recordType])
+    const answer = readAnswer(result, recordType, domain, suffix)
+    answers.push(answer)
 
-    updateProgressState(CheckStage.ANALYZING, 60, `Analyzing DNS query results for ${domain}...`)
-    const domainResult = interpretCombinedResults({
-      domain,
-      providerResults,
-      isKnownWildcardTld: knownWildcardTld,
-      primaryProviderNames: [primaryProvider.name],
-      initialReasons,
-    })
-
-    if (domainResult.status === DomainAvailabilityStatus.PENDING_CONFIRMATION) {
-      updateProgressState(CheckStage.CONFIRMATION_QUERY, 85, `Performing confirmation check for ${domain}...`)
-      const confirmation = await confirmAvailability(
-        domain,
-        providers,
-        providerResults,
-        abortSignal,
-        domainResult.confidenceReasons,
-      )
-      domainResult.status = confirmation.status
-      domainResult.wildcardDetected = confirmation.wildcardDetected
-      throwIfAborted(abortSignal, 'during confirmation check')
-    }
-
-    const duration = performance.now() - startTime
-    domainResult.confidenceReasons.push(
-      `Query completed in ${duration.toFixed(0)}ms with ${providers.length} providers.`,
+    const comment = result.status === 'fulfilled' && answer.detail ? ` (${answer.detail})` : ''
+    log.push(
+      `Provider ${provider.name} (${recordType}): ${describeResult(result)}${comment}`,
+      ...describeAnswer(answer),
     )
-    domainResult.link = generateLink(domain, domainResult.status)
+
+    if (answer.outcome === 'delegated' && result.status === 'fulfilled') {
+      const parking = getOwnRecords(result.value, domain, DNS_RECORD_TYPE_NS).find(isParkingNameserver)
+      if (parking) {
+        isParkedByNs = true
+        log.push(` -> Found parking nameserver: ${parking}`)
+      }
+    }
+    return answer
+  }
+
+  // Tests the ending on the resolver whose answer needs it. A failed test is
+  // forgotten, so the next name tries again.
+  const testEnding = async (provider: DohProvider): Promise<WildcardTest> => {
+    updateProgressState(CheckStage.WILDCARD_CHECK, 75, `Testing whether .${suffix} answers for every name...`)
+    const key = `${provider.name} ${suffix}`
+    let test = wildcardTests.get(key)
+    if (!test) {
+      queryCount++
+      test = testWildcard(suffix, provider, abortSignal)
+      wildcardTests.set(key, test)
+    }
+    const outcome = await test
+    throwIfAborted()
+    recordProviderHealth(outcome.result)
+
+    if (outcome.wildcard === undefined) wildcardTests.delete(key)
+    if (outcome.result.status === 'rejected') testFailed = true
+    wildcard = outcome.wildcard
+
+    const meaning =
+      outcome.wildcard === undefined
+        ? 'The test gave no result.'
+        : outcome.wildcard
+          ? 'This ending answers for names nobody registered.'
+          : 'This ending does not answer for names nobody registered.'
+    log.push(`Wildcard test for .${suffix} with a random name at ${provider.name}: ${describeResult(outcome.result)}`)
+    log.push(` -> ${meaning}`)
+    return outcome
+  }
+
+  // Compares the name with a random one. Cloudflare often refuses addresses
+  // under .ph (missing signatures), so each name may get its address from
+  // either resolver, and the confirming resolver goes first.
+  const compareAddresses = async (resolvers: DohProvider[], randomName: string) => {
+    let hasFailure = false
+    const findAddresses = async (name: string): Promise<string> => {
+      for (const provider of resolvers) {
+        const result = await query(provider, name, DNS_RECORD_TYPE_A)
+        const addresses = readAddresses(result)
+        if (addresses) return addresses
+        hasFailure ||= result.status === 'rejected'
+      }
+      return ''
+    }
+
+    const [own, random] = await Promise.all([findAddresses(domain), findAddresses(randomName)])
+    log.push(`Address test: ${domain} has ${own || 'none'}, a random name has ${random || 'none'}.`)
+    if (own && random) sharesWildcardAddress = own === random
+    else testFailed ||= hasFailure
+  }
+
+  // On a wildcard ending only NS answers count, and both resolvers must agree.
+  const examineWildcardName = async (lead: DohProvider, other: DohProvider, randomName: string) => {
+    for (const provider of [lead, other]) {
+      const wasAsked = answers.some(answer => answer.provider === provider.name && answer.recordType === 'NS')
+      if (!wasAsked) await ask(provider, 'NS')
+    }
+    if (isAgreedUndelegated(answers)) await compareAddresses([other, lead], randomName)
+  }
+
+  // A question is a waste when the resolver has answered it, has already said
+  // that the name does not exist, or did not even answer DS. DS needs only the
+  // registry's servers, so that failure is not the fault of the name.
+  const isWorthAsking = (provider: DohProvider, recordType: DnsEvidence['recordType']): boolean =>
+    !answers.some(
+      answer =>
+        answer.provider === provider.name &&
+        (answer.recordType === recordType ||
+          answer.outcome === 'no-such-name' ||
+          (answer.recordType === 'DS' && answer.outcome === 'no-answer')),
+    )
+
+  // Asks NS and DS in turn until an answer settles the name, or until both
+  // resolvers have said "no such name" or have nothing left to say.
+  const collectAnswers = async () => {
+    updateProgressState(CheckStage.PRIMARY_QUERY, 25, `Asking ${first.name} about ${domain}...`)
+    let answer = await ask(first, 'NS')
+    const isFirstSilent = answer.outcome === 'no-answer'
+    const lead = isFirstSilent && second ? second : first
+    const other = isFirstSilent && second ? first : second
+
+    const questions: Array<{ provider: DohProvider; recordType: DnsEvidence['recordType'] }> = [
+      { provider: lead, recordType: 'NS' },
+      ...(other ? [{ provider: other, recordType: 'DS' as const }] : []),
+      { provider: lead, recordType: 'DS' },
+      ...(other ? [{ provider: other, recordType: 'NS' as const }] : []),
+    ]
+
+    // The registry does not sell a name directly under a third-level-only
+    // ending, so there a second "no such name" changes nothing.
+    const isSettled = () =>
+      provesExistence(answer, undefined) ||
+      answer.outcome === 'not-delegated' ||
+      (answer.outcome === 'no-such-name' && thirdLevelOnlyZone !== null)
+
+    while (!isSettled()) {
+      const next = questions.find(({ provider, recordType }) => isWorthAsking(provider, recordType))
+      if (!next) return
+      updateProgressState(CheckStage.CONFIRMATION_QUERY, 60, `Asking ${next.provider.name} about ${domain}...`)
+      answer = await ask(next.provider, next.recordType)
+    }
+
+    if (answer.outcome === 'not-delegated') {
+      const test = await testEnding(answer.provider === lead.name || !other ? lead : other)
+      if (test.wildcard && other) await examineWildcardName(lead, other, test.randomName)
+    }
+  }
+
+  // The record sits on the name's own nameservers, so it is only worth asking
+  // where they just answered.
+  const findForSaleNotice = async (): Promise<ForSaleNotice | undefined> => {
+    const source = answers.find(
+      answer => answer.recordType === 'NS' && (answer.outcome === 'delegated' || answer.outcome === 'exists'),
+    )
+    const provider = providers.find(candidate => candidate.name === source?.provider)
+    if (!provider) return undefined
+
+    queryCount++
+    const result = await queryProvider(provider, getForSaleName(domain), DNS_RECORD_TYPE_TXT, {
+      signal: abortSignal,
+      timeoutMs: FOR_SALE_TIMEOUT_MS,
+      maxRetries: 0,
+    })
+    throwIfAborted()
+    const notice = result.status === 'fulfilled' ? parseForSaleNotice(result.value, domain) : undefined
+    if (notice) log.push('The owner published a for-sale record (_for-sale TXT).')
+    return notice
+  }
+
+  try {
+    throwIfAborted()
+    await collectAnswers()
+
+    updateProgressState(CheckStage.ANALYZING, 90, `Analyzing DNS answers for ${domain}...`)
+    const verdict = decideStatus({
+      domain,
+      answers,
+      wildcard,
+      sharesWildcardAddress,
+      testFailed,
+      thirdLevelOnlyZone,
+    })
+    log.push(verdict.reason)
+
+    const forSale = verdict.status === DomainAvailabilityStatus.REGISTERED ? await findForSaleNotice() : undefined
+    log.push(`Checked in ${(performance.now() - startTime).toFixed(0)}ms with ${queryCount} DNS queries.`)
 
     updateProgressState(CheckStage.COMPLETE, 100, `Check complete for ${domain}`)
-    return domainResult
-  } catch (error) {
-    const normalizedError = error instanceof Error ? error : new Error(String(error))
+    return {
+      domain,
+      status: verdict.status,
+      error: false,
+      link: generateLink(domain, verdict.status),
+      confidenceReasons: log,
+      dnssecValidated: verdict.dnssecValidated,
+      ...(wildcard !== undefined && { wildcardDetected: wildcard }),
+      isParkedByNs,
+      evidence: toEvidence(answers, wildcard),
+      ...(verdict.unsureReason && { unsureReason: verdict.unsureReason }),
+      ...(forSale && { forSale }),
+      providerStatuses: Array.from(providerStatuses.values()),
+    }
+  } catch (rawError) {
+    const error = rawError instanceof Error ? rawError : new Error(String(rawError))
 
-    if (normalizedError.name === 'AbortError' || abortSignal?.aborted) {
-      updateProgress?.({
-        percentage: 0,
-        stage: CheckStage.CANCELLED,
-        domainsProcessed: 0,
-        totalDomains: 1,
-        detailedMessage: `Check for ${domain} was cancelled`,
-      })
-
-      // Rethrow abort errors to be handled by caller
-      throw normalizedError
+    if (abortSignal?.aborted) {
+      updateProgressState(CheckStage.CANCELLED, 0, `Check for ${domain} was cancelled`)
+      // Abort errors are handled by the caller.
+      throw error
     }
 
-    console.error('Error checking domain availability:', normalizedError)
-    updateProgress?.({
-      percentage: 100,
-      stage: CheckStage.ERROR,
-      domainsProcessed: 0,
-      totalDomains: 1,
-      detailedMessage: normalizedError.message,
-    })
-
-    const { category, message } = handleError(normalizedError)
-
+    // Failed queries are facts, not exceptions, so this is a fault in the
+    // checker or an answer it cannot read.
+    updateProgressState(CheckStage.ERROR, 100, error.message)
+    const { category, message } = handleError(error)
     return {
       domain,
       status: DomainAvailabilityStatus.ERROR,
@@ -259,10 +367,11 @@ export default async function checkDomainAvailability(
       errorCategory: category,
       errorMessage: message,
       link: generateLink(domain, DomainAvailabilityStatus.ERROR),
-      confidenceReasons: ['Error: Failed to check domain availability.'],
+      confidenceReasons: [...log, 'Error: Failed to check domain availability.'],
       dnssecValidated: false,
       isParkedByNs: false,
-      isParkedByTxt: false,
+      evidence: toEvidence(answers, wildcard),
+      providerStatuses: Array.from(providerStatuses.values()),
     }
   }
 }
