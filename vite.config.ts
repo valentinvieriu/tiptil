@@ -26,11 +26,10 @@ export default defineConfig({
       'public/**',
       '**/*.md',
       'skills-lock.json',
-      'worker-configuration.d.ts',
     ],
   },
   lint: {
-    ignorePatterns: ['.agents/**', '.claude/**', '.codex/**', 'dist/**', 'worker-configuration.d.ts'],
+    ignorePatterns: ['.agents/**', '.claude/**', '.codex/**', 'dist/**'],
     rules: {
       'vite-plus/prefer-vite-plus-imports': 'error',
       'vite-plus/vitest-matcher-types': 'error',

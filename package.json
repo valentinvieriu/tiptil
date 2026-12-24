@@ -11,8 +11,7 @@
     "typecheck": "nuxt typecheck",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
-    "deploy": "npm run build && wrangler deploy",
-    "cf-typegen": "wrangler types"
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
@@ -23,9 +22,6 @@
     "vue-router": "^5.7.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250404.0",
-    "nitro-cloudflare-dev": "^0.2.2",
-    "nitropack": "^2.14.0",
     "typescript": "^6.0.3",
     "vite-plus": "1.12.0",
     "vue-tsc": "^3.4.4",
