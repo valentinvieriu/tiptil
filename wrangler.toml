@@ -1,12 +1,15 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "tiptil"
 compatibility_date = "2024-10-11"
-main = "./dist/worker/index.js"
-assets = { directory = "./dist/public", binding = "ASSETS" }
 routes = [{ pattern = "tiptil.app", custom_domain = true }]
 
-# Workers Logs
-# Docs: https://developers.cloudflare.com/workers/observability/logs/workers-logs/
-# Configuration: https://developers.cloudflare.com/workers/observability/logs/workers-logs/#enable-workers-logs
+# Static files only. There is no `main`, so no Worker script runs for any
+# request, and a name in a hand-written ?name= link reaches no code or log of ours.
+[assets]
+directory = "./.output/public"
+not_found_handling = "404-page"
+
+# Workers Logs record runs of a Worker script, and there is none. They are off
+# explicitly, so that a script added later does not start logging searched names.
 [observability]
-enabled = true
+enabled = false

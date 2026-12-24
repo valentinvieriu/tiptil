@@ -1,13 +1,61 @@
+import { readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { addPluginTemplate } from 'nuxt/kit'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2024-04-03',
   devtools: { enabled: true },
 
+  // The page is written to .output/public at build time and served as a plain
+  // file (see wrangler.toml), so no server code of ours sees a search.
   nitro: {
-    preset: './cloudflare-preset',
+    preset: 'static',
+    // The fallback for single-page apps. Served at /200, it would answer an
+    // unknown path with a success status.
+    prerender: { ignore: ['/200.html'] },
+  },
+  experimental: {
+    // Write the "not found" page as real HTML, not as an empty app shell.
+    prerenderErrorPages: true,
+    // Keep the page's data in the HTML; by default a prerendered page waits
+    // for a second request before it becomes interactive.
+    payloadExtraction: 'client',
   },
 
-  modules: ['nitro-cloudflare-dev', '@nuxtjs/tailwindcss'],
+  hooks: {
+    // Let browsers keep the hashed files for a year. One rule per file, because
+    // Cloudflare applies a /_nuxt/* rule to its 404s as well: a browser that asks
+    // for a new file while a deploy is still spreading would keep that 404 for a
+    // year. Everything without a rule (HTML, llms.txt, icons) is revalidated.
+    'nitro:build:public-assets': nitro => {
+      const { publicDir } = nitro.options.output
+      const rules = readdirSync(join(publicDir, '_nuxt'), { withFileTypes: true })
+        .filter(entry => entry.isFile())
+        .map(({ name }) => `/_nuxt/${name}\n  Cache-Control: public, max-age=31536000, immutable\n`)
+      writeFileSync(join(publicDir, '_headers'), rules.join(''))
+    },
+  },
+
+  modules: [
+    '@nuxtjs/tailwindcss',
+    // On a page marked as prerendered, Nuxt sets the address to a bare / until the
+    // page has mounted, and index.vue reads the search from the address on mount:
+    // no #name= or ?name= link would start (nuxt/nuxt#36916). The mark is only
+    // needed by pages that render from their query, so leave it out.
+    () => {
+      addPluginTemplate({
+        filename: 'keep-address.server.mjs',
+        getContents: () => `import { defineNuxtPlugin } from '#app'
+export default defineNuxtPlugin(nuxtApp => {
+  nuxtApp.hook('app:rendered', ({ ssrContext }) => {
+    delete ssrContext.payload.prerenderedAt
+  })
+})
+`,
+      })
+    },
+  ],
 
   // Nuxt's generated tsconfig covers app/ only; the tests import from it.
   typescript: { tsConfig: { include: ['../tests/**/*.ts'] } },
