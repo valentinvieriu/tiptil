@@ -84,7 +84,8 @@ export interface DnsResponse {
     TTL: number
     data: string
   }[]
-  Comment?: string
+  // Google sends one string, Cloudflare a list.
+  Comment?: string | string[]
 }
 
 /**
@@ -137,6 +138,7 @@ export async function sendDohMsg(
   headers: Record<string, string> = {},
   timeout: number = 5000,
   externalSignal?: AbortSignal,
+  extraParams: Record<string, string> = {},
 ): Promise<DnsResponse> {
   method = method.toUpperCase()
   if (!isMethodAllowed(method)) {
@@ -163,6 +165,7 @@ export async function sendDohMsg(
 
   try {
     const params = new URLSearchParams({
+      ...extraParams,
       name: question.name,
       type: question.type.toString(),
     })
@@ -180,7 +183,11 @@ export async function sendDohMsg(
 
     const contentType = response.headers.get('content-type')
     if (contentType?.includes('application/dns-json') || contentType?.includes('application/json')) {
-      return (await response.json()) as DnsResponse
+      const data = (await response.json()) as DnsResponse | null
+      // Without a status code this is not a DNS answer, so it must count as a
+      // failure and never as evidence.
+      if (typeof data?.Status !== 'number') throw new Error('Malformed DNS answer')
+      return data
     }
     throw new Error(`Unexpected content type: ${contentType}`)
   } catch (error) {
@@ -200,13 +207,16 @@ export async function sendDohMsg(
  */
 export class DohResolver {
   private nameserver_url: string
+  private params: Record<string, string>
 
   /**
    * Creates a new DoH resolver
    * @param nameserver_url The URL we're going to be sending DNS requests to
+   * @param params Extra URL parameters to send with every query
    */
-  constructor(nameserver_url: string) {
+  constructor(nameserver_url: string, params: Record<string, string> = {}) {
     this.nameserver_url = nameserver_url
+    this.params = params
   }
 
   /**
@@ -225,6 +235,6 @@ export class DohResolver {
     const packet = makeQuery(qname, qtype)
 
     // Send the DNS message and return the response
-    return sendDohMsg(packet, this.nameserver_url, method, headers, timeout, signal)
+    return sendDohMsg(packet, this.nameserver_url, method, headers, timeout, signal, this.params)
   }
 }

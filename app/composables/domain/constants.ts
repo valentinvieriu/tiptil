@@ -27,6 +27,7 @@ export const DNS_RECORD_TYPE_CNAME = 5
 export const DNS_RECORD_TYPE_SOA = 6
 export const DNS_RECORD_TYPE_TXT = 16
 export const DNS_RECORD_TYPE_AAAA = 28
+export const DNS_RECORD_TYPE_DS = 43
 export const DNS_RECORD_TYPE_RRSIG = 46
 export const DNS_RECORD_TYPE_NSEC3 = 50
 

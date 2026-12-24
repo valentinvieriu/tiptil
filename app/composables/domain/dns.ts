@@ -1,58 +1,19 @@
 import type { DnsResponse } from '~/utils/DohResolver'
 import { DohResolver } from '~/utils/DohResolver'
-import { TIMEOUT_MS, MAX_RETRIES, INITIAL_RETRY_DELAY_MS, MAX_RETRY_DELAY_MS } from '~/config/appConfig'
-import {
-  DNS_RECORD_TYPE_A,
-  DNS_RECORD_TYPE_AAAA,
-  DNS_RECORD_TYPE_CNAME,
-  DNS_RECORD_TYPE_NS,
-  DNS_RECORD_TYPE_SOA,
-  DNS_RECORD_TYPE_TXT,
-  DNS_STATUS_NOERROR,
-} from './constants'
+import { DNS_QUERY_RETRIES, DNS_QUERY_TIMEOUT_MS, DNS_RETRY_DELAY_MS } from '~/config/appConfig'
 import { ErrorCategory, type ProviderQueryResult } from './types'
 
-// We need to define this type here since it's not exported from DohResolver
 export interface DohProvider {
   name: string
   baseUrl: string
   headers?: Record<string, string>
+  params?: Record<string, string>
 }
 
 export interface FetchDnsJsonOptions {
   signal?: AbortSignal
   timeoutMs?: number
   maxRetries?: number
-  initialRetryDelayMs?: number
-  maxRetryDelayMs?: number
-}
-
-interface ResolvedFetchDnsJsonOptions {
-  signal?: AbortSignal
-  timeoutMs: number
-  maxRetries: number
-  initialRetryDelayMs: number
-  maxRetryDelayMs: number
-}
-
-const resolveFetchOptions = (signalOrOptions?: AbortSignal | FetchDnsJsonOptions): ResolvedFetchDnsJsonOptions => {
-  if (signalOrOptions && 'aborted' in signalOrOptions) {
-    return {
-      signal: signalOrOptions,
-      timeoutMs: TIMEOUT_MS,
-      maxRetries: MAX_RETRIES,
-      initialRetryDelayMs: INITIAL_RETRY_DELAY_MS,
-      maxRetryDelayMs: MAX_RETRY_DELAY_MS,
-    }
-  }
-
-  return {
-    signal: signalOrOptions?.signal,
-    timeoutMs: signalOrOptions?.timeoutMs ?? TIMEOUT_MS,
-    maxRetries: signalOrOptions?.maxRetries ?? MAX_RETRIES,
-    initialRetryDelayMs: signalOrOptions?.initialRetryDelayMs ?? INITIAL_RETRY_DELAY_MS,
-    maxRetryDelayMs: signalOrOptions?.maxRetryDelayMs ?? MAX_RETRY_DELAY_MS,
-  }
 }
 
 const HTTP_STATUS_PATTERN = /(?:status|http error:?)\s*(\d{3})/i
@@ -75,7 +36,8 @@ export const handleError = (error: Error): { category: ErrorCategory; message: s
     return { category: ErrorCategory.TIMEOUT, message: 'DNS request timed out' }
   }
 
-  if (error instanceof TypeError && (error.message.includes('NetworkError') || error.message.includes('fetch'))) {
+  // Chrome says "Failed to fetch", Firefox "NetworkError", Safari "Load failed".
+  if (error instanceof TypeError && /networkerror|fetch|load failed/.test(lowerMessage)) {
     return { category: ErrorCategory.NETWORK, message: 'Network connection issue' }
   }
 
@@ -91,77 +53,42 @@ export const handleError = (error: Error): { category: ErrorCategory; message: s
   return { category: ErrorCategory.DNS_ERROR, message: `DNS lookup error: ${error.message}` }
 }
 
-const RECORD_TYPE_LABELS: Record<number, string> = {
-  [DNS_RECORD_TYPE_A]: 'A',
-  [DNS_RECORD_TYPE_AAAA]: 'AAAA',
-  [DNS_RECORD_TYPE_CNAME]: 'CNAME',
-  [DNS_RECORD_TYPE_NS]: 'NS',
-  [DNS_RECORD_TYPE_SOA]: 'SOA',
-  [DNS_RECORD_TYPE_TXT]: 'TXT',
+// SERVFAIL and REFUSED are rcodes in a successful response, so they are never
+// retried here.
+const isRetryable = (error: Error): boolean => {
+  const { category } = handleError(error)
+  if (category === ErrorCategory.TIMEOUT || category === ErrorCategory.NETWORK) return true
+  const httpStatus = getHttpStatus(error)
+  return httpStatus !== null && (httpStatus === 429 || (httpStatus >= 500 && httpStatus <= 504))
 }
 
-export const recordTypeLabel = (recordType: number): string => RECORD_TYPE_LABELS[recordType] ?? String(recordType)
-
-// DNS Fetching Logic
 export const fetchDnsJson = async (
   provider: DohProvider,
   domain: string,
   recordType: number,
-  signalOrOptions?: AbortSignal | FetchDnsJsonOptions,
+  { signal, timeoutMs = DNS_QUERY_TIMEOUT_MS, maxRetries = DNS_QUERY_RETRIES }: FetchDnsJsonOptions = {},
 ): Promise<DnsResponse> => {
-  const { signal, timeoutMs, maxRetries, initialRetryDelayMs, maxRetryDelayMs } = resolveFetchOptions(signalOrOptions)
-  const resolver = new DohResolver(provider.baseUrl)
-  let lastError: Error = new Error('Unknown error during DNS fetch')
+  const resolver = new DohResolver(provider.baseUrl, provider.params)
 
-  for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
       return await resolver.query(domain, recordType, 'GET', provider.headers, timeoutMs, signal)
     } catch (rawError) {
-      lastError = toError(rawError)
+      if (signal?.aborted) throw new Error('Operation cancelled by user')
 
-      // Handle explicit abort signal - Non-retryable
-      if (signal?.aborted) {
-        throw new Error('Operation cancelled by user')
-      }
-
-      const { category, message } = handleError(lastError)
-      const httpStatus = getHttpStatus(lastError)
-      const isTransientHttp = httpStatus !== null && (httpStatus === 429 || (httpStatus >= 500 && httpStatus <= 504))
-
-      // SERVFAIL/REFUSED are rcodes in a successful response, so they never
-      // reach this retry path.
-      const isRetryable =
-        (category === ErrorCategory.TIMEOUT || category === ErrorCategory.NETWORK || isTransientHttp) &&
-        attempt <= maxRetries
-
-      if (!isRetryable) {
-        console.warn(
-          `[DNS] Non-retryable error for ${domain} (${recordTypeLabel(recordType)}) with ${provider.name} ` +
-            `after ${attempt} attempt(s): ${message}`,
-        )
-        break
-      }
+      const error = toError(rawError)
+      if (attempt >= maxRetries || !isRetryable(error)) throw error
 
       // Exponential backoff with +/- 10% jitter
-      const baseDelay = Math.min(initialRetryDelayMs * Math.pow(2, attempt - 1), maxRetryDelayMs)
-      const waitTime = Math.max(0, baseDelay + baseDelay * 0.2 * (Math.random() - 0.5))
-
-      console.warn(
-        `[DNS] Retrying query for ${domain} (${recordTypeLabel(recordType)}) with ${provider.name} ` +
-          `(Attempt ${attempt}/${maxRetries}) after ${category} error. ` +
-          `Waiting ${waitTime.toFixed(0)}ms. Error: ${message}`,
-      )
-
-      await new Promise(resolve => setTimeout(resolve, waitTime))
+      const delay = DNS_RETRY_DELAY_MS * 2 ** attempt * (0.9 + Math.random() * 0.2)
+      await new Promise(resolve => setTimeout(resolve, delay))
     }
   }
-
-  throw lastError
 }
 
 /**
- * Runs one query and folds fetch failures into a 'rejected' result, so callers
- * can Promise.all a batch without losing sibling answers.
+ * Runs one query and folds fetch failures into a 'rejected' result, so a
+ * failed resolver is one more fact for the checker instead of an exception.
  */
 export const queryProvider = async (
   provider: DohProvider,
@@ -184,92 +111,4 @@ export const queryProvider = async (
       errorMessage: message,
     }
   }
-}
-
-// Check Wildcard DNS
-//
-// Probes two random subdomains (one A, one AAAA) and flags a wildcard if
-// either resolves. Under RFC 8020 an NXDOMAIN apex has no descendants, so for
-// an availability candidate this only fires when something synthesizes
-// answers (a TLD wildcard, or a resolver rewriting NXDOMAIN). It is a cheap
-// guard, which is why the checker only runs it for availability candidates.
-const RESOLVING_RECORD_TYPES = [DNS_RECORD_TYPE_A, DNS_RECORD_TYPE_AAAA, DNS_RECORD_TYPE_CNAME]
-
-const generateRandomLabel = (): string =>
-  `check-${Math.random().toString(36).substring(2, 10)}-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`
-
-export const checkWildcardDNS = async (
-  domain: string,
-  provider: DohProvider,
-  options?: FetchDnsJsonOptions,
-): Promise<boolean> => {
-  const providerName = provider.name ?? 'Unknown Provider'
-  const probes = [
-    { label: generateRandomLabel(), recordType: DNS_RECORD_TYPE_A },
-    { label: generateRandomLabel(), recordType: DNS_RECORD_TYPE_AAAA },
-  ]
-
-  // Use allSettled so a sibling probe failure (e.g., one type times out)
-  // cannot wipe out a positive wildcard signal from the other probe. We
-  // still re-throw when no probe was positive AND at least one failed, so
-  // the caller can correctly decrement confidence on a fully-failed check.
-  const probeOutcomes = await Promise.allSettled(
-    probes.map(async probe => {
-      const probeDomain = `${probe.label}.${domain}`
-      const data = await fetchDnsJson(provider, probeDomain, probe.recordType, options)
-      const hasResolvingAnswer = data.Answer?.some(r => RESOLVING_RECORD_TYPES.includes(r.type)) ?? false
-      return {
-        probeDomain,
-        recordType: probe.recordType,
-        isWildcard: data.Status === DNS_STATUS_NOERROR && hasResolvingAnswer,
-        status: data.Status,
-        answerCount: data.Answer?.length ?? 0,
-      }
-    }),
-  )
-
-  const fulfilled = probeOutcomes
-    .filter(
-      (
-        o,
-      ): o is PromiseFulfilledResult<{
-        probeDomain: string
-        recordType: number
-        isWildcard: boolean
-        status: number
-        answerCount: number
-      }> => o.status === 'fulfilled',
-    )
-    .map(o => o.value)
-  const rejected = probeOutcomes.filter(o => o.status === 'rejected') as PromiseRejectedResult[]
-
-  const isWildcardDetected = fulfilled.some(result => result.isWildcard)
-
-  if (isWildcardDetected) {
-    const positives = fulfilled
-      .filter(result => result.isWildcard)
-      .map(result => `${result.probeDomain} (type ${result.recordType})`)
-    console.info(`[Domain Check Logic] Wildcard detected for ${domain} via ${providerName}: ${positives.join(', ')}`)
-    return true
-  }
-
-  if (fulfilled.length > 0) {
-    const summary = fulfilled
-      .map(result => `${result.probeDomain} status=${result.status} answers=${result.answerCount}`)
-      .join('; ')
-    console.info(`[Domain Check Logic] No wildcard detected for ${domain} via ${providerName} (${summary})`)
-    return false
-  }
-
-  // No probe succeeded — surface the failure so the caller can mark this
-  // provider's wildcard probe as failed.
-  const firstRejection =
-    rejected[0]?.reason instanceof Error
-      ? rejected[0].reason
-      : new Error(String(rejected[0]?.reason ?? 'Unknown wildcard probe error'))
-  const { message } = handleError(firstRejection)
-  console.warn(
-    `[Domain Check Logic] Wildcard check failed for ${domain} via ${providerName}: ${message}. Proceeding as non-wildcard.`,
-  )
-  throw firstRejection
 }

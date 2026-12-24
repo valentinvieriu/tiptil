@@ -4,7 +4,7 @@
  */
 
 // Import from domain module
-import checkDomainAvailability from './domain/checker'
+import checkDomainAvailability, { type WildcardTests } from './domain/checker'
 import {
   generateLink,
   handleError,
@@ -12,7 +12,6 @@ import {
   type DomainResult,
   type ProgressState,
   CheckStage,
-  type DohProvider,
 } from './domain'
 
 // Import constants from config
@@ -43,6 +42,10 @@ interface DomainCheckError {
   domain?: string // Specific domain error
 }
 
+// Names checked at the same time. Most names need one or two small queries, and
+// a browser sends them all over one connection per resolver.
+const DEFAULT_CONCURRENCY = 25
+
 // Simple concurrency limiter implementation for parallel processing
 class ConcurrencyLimiter {
   private running = 0
@@ -72,33 +75,13 @@ class ConcurrencyLimiter {
 }
 
 // --- Provider Management ---
-const configuredProviders = ACTIVE_DOH_PROVIDERS.map(provider => ({
-  name: provider.name,
-  baseUrl: provider.baseUrl,
-  headers: provider.headers,
-}))
-
-// Stable hash of the FQDN, used to pick the primary resolver deterministically
-// per-domain. Two checks of the same domain in different sessions produce the
-// same primary, which keeps results reproducible. Previously the worker used a
-// module-global counter, which made the primary depend on call order.
-const hashDomain = (input: string): number => {
-  let hash = 0
-  for (let i = 0; i < input.length; i++) {
-    hash = (hash * 31 + input.charCodeAt(i)) | 0
-  }
-  return Math.abs(hash)
-}
-
-const providerHealth = new Map(configuredProviders.map(provider => [provider.baseUrl, true]))
+// Every name asks the first resolver first and the second one to confirm.
+const providerHealth = new Map(ACTIVE_DOH_PROVIDERS.map(provider => [provider.baseUrl, true]))
 
 const getProviderProgress = (result?: DomainResult) => {
   if (result?.providerStatuses) {
-    // Use the structured per-provider status produced by the interpretation
-    // layer. Previously this function grepped human-readable strings out of
-    // confidenceReasons, which silently broke whenever the wording shifted.
     const statusByName = new Map(result.providerStatuses.map(status => [status.name, status]))
-    configuredProviders.forEach(provider => {
+    ACTIVE_DOH_PROVIDERS.forEach(provider => {
       const status = statusByName.get(provider.name)
       if (status && !status.ok) {
         providerHealth.set(provider.baseUrl, false)
@@ -107,12 +90,12 @@ const getProviderProgress = (result?: DomainResult) => {
   } else if (result?.error) {
     // Error-result branch (worker-level catch): no per-query evidence, so
     // mark every provider unhealthy for this domain.
-    configuredProviders.forEach(provider => {
+    ACTIVE_DOH_PROVIDERS.forEach(provider => {
       providerHealth.set(provider.baseUrl, false)
     })
   }
 
-  return configuredProviders.map(provider => ({
+  return ACTIVE_DOH_PROVIDERS.map(provider => ({
     url: provider.baseUrl,
     name: provider.name,
     active: providerHealth.get(provider.baseUrl) ?? true,
@@ -120,7 +103,7 @@ const getProviderProgress = (result?: DomainResult) => {
 }
 
 const resetProviderProgress = () => {
-  configuredProviders.forEach(provider => {
+  ACTIVE_DOH_PROVIDERS.forEach(provider => {
     providerHealth.set(provider.baseUrl, true)
   })
 }
@@ -133,17 +116,6 @@ const normalizeDomainProgressStage = (stage: CheckStage) => {
   return stage
 }
 
-// Pick the primary resolver deterministically per-domain. Every active resolver
-// is still queried; only the "primary" tiebreaker weight in the interpretation
-// layer differs between providers. Determinism makes results reproducible
-// across runs of the same domain.
-const getOrderedProviders = (domain: string): DohProvider[] => {
-  const primaryIndex = hashDomain(domain) % configuredProviders.length
-  const primary = configuredProviders[primaryIndex]
-  if (!primary) return []
-  return [primary, ...configuredProviders.filter((_, index) => index !== primaryIndex)]
-}
-
 // --- Main Worker Logic ---
 let currentRunController: AbortController | null = null
 
@@ -154,7 +126,7 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
   }
 
   // Initialize state
-  const { domainName, tlds, concurrencyLimit = 5 } = event.data as DomainCheckRequest
+  const { domainName, tlds, concurrencyLimit = DEFAULT_CONCURRENCY } = event.data as DomainCheckRequest
   let domainsProcessed = 0
   const totalDomains = tlds?.length ?? 0
   currentRunController?.abort()
@@ -191,6 +163,7 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
 
     // Create concurrency limiter
     const limiter = new ConcurrencyLimiter(concurrencyLimit)
+    const wildcardTests: WildcardTests = new Map()
 
     // Process each domain in parallel (but limited by concurrency)
     const checkPromises = tlds.map(tld =>
@@ -210,14 +183,10 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
             detailedMessage: `Checking ${fullDomain} (${domainsProcessed + 1}/${totalDomains})...`,
           })
 
-          // Use all configured providers for real consensus; primary is chosen
-          // deterministically per-domain.
-          const providers = getOrderedProviders(fullDomain)
-
           // Directly use the core domain checking function
-          let result = await checkDomainAvailability(
+          const result = await checkDomainAvailability(
             fullDomain,
-            providers,
+            ACTIVE_DOH_PROVIDERS,
             signal, // Pass abort signal
             progress => {
               // Forward progress updates to main thread, but preserve our counters
@@ -230,6 +199,7 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
                 currentDomain: fullDomain,
               })
             },
+            wildcardTests,
           )
 
           // Post single result immediately
@@ -257,8 +227,6 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
             return null // Skip on abort
           }
 
-          console.error(`Worker: Error checking ${fullDomain}:`, error)
-
           const { category, message } = handleError(error instanceof Error ? error : new Error(String(error)))
           const errorResult: DomainResult = {
             domain: fullDomain,
@@ -269,7 +237,6 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
             link: generateLink(fullDomain, DomainAvailabilityStatus.ERROR),
             confidenceReasons: [`Error during check: ${message}`],
             isParkedByNs: false,
-            isParkedByTxt: false,
           }
 
           // Post single error result
@@ -365,5 +332,3 @@ self.onerror = (event: any) => {
     console.error('Worker: Failed to post uncaught error message.', e)
   }
 }
-
-console.log('Domain Check Worker initialized.')

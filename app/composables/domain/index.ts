@@ -12,6 +12,7 @@ export * from './utils'
 // Analysis modules
 export * from './analysis/parking'
 export * from './analysis/interpretation'
+export * from './analysis/forSale'
 export * from './rdap'
 
 // Main functionality
