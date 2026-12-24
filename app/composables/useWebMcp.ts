@@ -1,4 +1,4 @@
-import { createAgent, registerTools, type AgentStep } from '@ui-sdk/vue/agent'
+import type { AgentAction } from '@ui-sdk/vue/agent'
 import { nextTick, onMounted, onUnmounted, watch } from 'vue'
 import type { SearchSession } from '~/composables/useSearchSession'
 import { registerWebMcpTools, type WebMcpHost } from '~/utils/webmcp'
@@ -69,7 +69,7 @@ export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
 
 // A control marked with data-agent-confirm stays with the visitor. The library
 // would only say "refused"; its own words for this case tell the agent what to do.
-export const allowAgentStep = ({ confirm, label }: Pick<AgentStep, 'confirm' | 'label'>): true => {
+export const allowAgentStep = ({ confirm, label }: Pick<AgentAction, 'confirm' | 'label'>): true => {
   if (confirm) throw new Error(`Needs a person: "${confirm}". Ask them to press "${label}" themselves.`)
   return true
 }
@@ -87,16 +87,24 @@ export const allowAgentStep = ({ confirm, label }: Pick<AgentStep, 'confirm' | '
  */
 export const useWebMcp = (session: SearchSession) => {
   const unregister: Array<() => void> = []
+  let isGone = false
 
-  onMounted(() => {
+  onMounted(async () => {
     // data-webmcp on <html> says whether the tools registered; see llms.txt.
     unregister.push(
       registerWebMcpTools(createWebMcpHost(session), window, status => {
         document.documentElement.dataset.webmcp = status
       }),
-      registerTools(createAgent(), { allow: allowAgentStep }),
     )
+
+    // The bridge to the controls is a large file that only such a browser needs.
+    if (!('modelContext' in document)) return
+    const { createAgent, registerTools } = await import('@ui-sdk/vue/agent')
+    if (!isGone) unregister.push(registerTools(createAgent(), { allow: allowAgentStep }))
   })
 
-  onUnmounted(() => unregister.forEach(stop => stop()))
+  onUnmounted(() => {
+    isGone = true
+    unregister.forEach(stop => stop())
+  })
 }

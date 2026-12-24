@@ -44,7 +44,9 @@ Rules:
 
 ## WebMCP tools
 
-In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers three tools to an agent in the same tab. In Chrome, turn on `chrome://flags/#enable-webmcp-testing` and restart Chrome. The `<html>` element has a `data-webmcp` attribute: `registered` when the tools are ready, `unsupported` when the browser has no WebMCP, and `partial` or `failed` when the browser refused some tools (the console says why). They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
+In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers six tools to an agent in the same tab: three for a whole search, and three for every control on the page. In Chrome, turn on `chrome://flags/#enable-webmcp-testing` and restart Chrome. The `<html>` element has a `data-webmcp` attribute: `registered` when the tools are ready, `unsupported` when the browser has no WebMCP, and `partial` or `failed` when the browser refused some tools (the console says why). They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
+
+### Tools for a whole search
 
 | Tool | Input | What it does |
 | --- | --- | --- |
@@ -60,6 +62,47 @@ Each tool returns JSON with `ok` (`false` when the page could not do what was as
 - `next_step`: a link, for example to register the name or to ask a registrar.
 
 The JSON has `registry_stopped` when a registry did not answer and the page stopped asking it. `not_asked` lists the names for which no request was sent. They keep their status. One company can run the registry server for many endings, and it can block an address for a day after too many requests, so do not repeat the lookups at once.
+
+### Tools for every control
+
+The controls on the page come from UI SDK (https://ui-sdk.dev), which adds three tools of its own. Use them for what the first three do not do: choose endings in the form, save names, filter the list, or change the theme.
+
+| Tool | What it does |
+| --- | --- |
+| `snapshot` | Lists the controls on the page with their label, value and actions (up to 100). |
+| `act` | Runs a list of steps in order. Each step names a control by its label, an action and its arguments. It stops at the first step that fails and says why. |
+| `query` | Finds controls by text, or returns the items of one list, up to 50 at a time (`from` asks for the next ones). |
+
+A step finds a control by any whole words in its label. These labels stay the same:
+
+| Label | Action | What it does |
+| --- | --- | --- |
+| `Name` | `setValue` | The name to check. |
+| `choose endings` | `setValue`, with a list | The exact endings to check, with the dot. |
+| `Popular`, `Country`, `Modern` | `setPressed` | Adds or removes a whole group of endings. |
+| `check` | `press` | Starts the check. The step ends when all results are in (or after 15 seconds, while the check goes on). |
+| `stop` | `press` | Stops a running check. |
+| `Results by ending` | read it with `query` | Each item is a domain and its label, such as `lumen.io: likely free`. `setValue` with a domain goes to its row. |
+| `Filter the results`, `Show endings` | `setValue` | The text filter, and the group filter (`all`, `popular`, `country`, `modern`). The page shows them only when a check covers more than 24 endings. |
+| `Save lumen.io` | `setPressed` | Saves the name on this device, or removes it. |
+| `why? lumen.io` | `setOpen` | Opens the DNS evidence for this name. |
+| `ask the registry: lumen.io` | `press` | Asks the registry about one name, after the visitor agrees. |
+| `Dark theme` | `setPressed` | Changes the theme. |
+
+One `act` call can run a whole search:
+
+    { "steps": [
+      { "ref": "Name", "action": "setValue", "args": ["lumen"] },
+      { "ref": "choose endings", "action": "setValue", "args": [[".com", ".io", ".dev"]] },
+      { "ref": "check", "action": "press" }
+    ] }
+
+Then `query` with `{ "within": "Results by ending" }` returns the answers. For more than about 30 endings, use `check_domains` and `get_results`: `act` also lists every new button on the page, so its reply gets long.
+
+Two things stay with the visitor:
+
+- **Agreeing to ask a registry.** The step fails with "Needs a person". Tell the visitor what the question says, and let them press the button. An agent can press "not now".
+- **Opening a registrar or another site.** These links are not in the list of controls. `get_results` has the address in `next_step`.
 
 ## How to read the results
 

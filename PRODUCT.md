@@ -40,7 +40,7 @@ Hard commitments (confirmed; future work must never break these):
 
 - **Browser-only lookups.** DNS checks go from the visitor's browser straight to public DoH resolvers. No tiptil server sits in between. The page copy "Nothing passes through us" must stay true.
 - **Zero tracking.** No analytics, no accounts and no third-party requests on page load. Fonts are bundled for this reason. Saved names and history stay on the device.
-- **Registry contact needs consent.** RDAP lookups reveal the exact name to the registry, so they happen only after the visitor explicitly agrees. The consent screen says what the registry can log (the name, the IP address and the time), and the choice is remembered on the device.
+- **Registry contact needs consent.** RDAP lookups reveal the exact name to the registry, so they happen only after the visitor explicitly agrees. The consent screen says what the registry can log (the name, the IP address and the time), and the choice is remembered on the device. An AI agent that uses the page cannot agree for the visitor.
 
 Status words used in the product: **free** (DNS suggests available), **confirmed** (the registry has no record), **unsure** (DNS cannot tell), **taken**, **for sale** (taken; the owner says so in DNS), **parked** (taken, maybe for sale), **expiring** (the registration ended, but nobody else can register it yet), **reserved** (nobody has it, but the registry does not sell it), **error**. Expiring and reserved come only from a registry lookup. There is no word for premium prices, because neither DNS nor RDAP shows them.
 

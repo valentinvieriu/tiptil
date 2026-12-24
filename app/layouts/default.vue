@@ -281,8 +281,7 @@ b {
   border: 2px solid var(--tt-ink);
   border-radius: var(--tt-radius-panel);
   color: var(--tt-ink);
-  background-color: var(--tt-paper);
-  background-image: var(--tt-grain);
+  background: var(--tt-paper-hi);
   transition:
     opacity 140ms ease,
     translate 140ms ease;

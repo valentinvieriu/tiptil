@@ -62,7 +62,9 @@
         <span class="stop-icon" aria-hidden="true"></span>
         stop
       </Button>
-      <EndingsPicker v-show="!checking" v-model="endings" class="endings" />
+      <div v-show="!checking" class="endings">
+        <EndingsPicker v-model="endings" />
+      </div>
     </div>
 
     <div class="scope">

@@ -34,10 +34,13 @@ For more certainty, you can ask the registry (RDAP). The registry can then log t
 - Check domain availability across multiple TLDs simultaneously
 - Choose from popular, country-specific, and custom modern TLDs
 - Stealth checking using DNS over HTTPS
+- Ready for AI agents: in a browser with WebMCP, an agent in the same tab can type a name, choose endings, run the check, and filter and save the results. Only you can agree to ask a registry. See [`llms.txt`](public/llms.txt)
 - Fast, client-side processing
 - Responsive design for desktop and mobile use
 
 ## Development
+
+The controls are [UI SDK](https://ui-sdk.dev) components, which also describe themselves to agents. The library is a beta, so its version is pinned.
 
 You need Node 22.12 or newer (`.nvmrc` has the exact version).
 

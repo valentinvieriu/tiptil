@@ -308,7 +308,7 @@ Tiptil is flat, like print. No element casts a drop shadow. Depth comes from the
 
 ## Shapes
 
-Everything is a printed box with near-square corners: 3px for stamps, count boxes, group letters and the numbered steps in How it works; 4px for ending chips, recent chips and variations; 6px for buttons, the search field and filter inputs; 8px for notices and evidence; 10px for panels, the consent box and the ending picker. Nothing is a pill. Borders are ink: 2px for panels, primary controls and major rules, 1.5px for stamps, notices, chips and column rules, and 1px Pencil Hairline for row dividers. Line style carries state. A dashed border means unsure or a warning, a dotted border means skipped, and a dashed 2px box holds "nothing looks free". The only curved forms are hand-drawn: loops, rings, the ?, the $, the footprints.
+Everything is a printed box with near-square corners: 3px for stamps, count boxes, group letters and the numbered steps in How it works; 4px for ending chips, recent chips and variations; 6px for buttons, the search field and filter inputs; 8px for notices and evidence; 10px for panels and for everything that opens over the page (the consent question, the endings list, the key to the marks). Nothing is a pill. Borders are ink: 2px for panels, primary controls and major rules, 1.5px for stamps, notices, chips and column rules, and 1px Pencil Hairline for row dividers. Line style carries state. A dashed border means unsure or a warning, a dotted border means skipped, and a dashed 2px box holds "nothing looks free". The only curved forms are hand-drawn: loops, rings, the ?, the $, the footprints.
 
 ## Components
 
@@ -316,7 +316,7 @@ Controls are printed boxes and underlined captions, with one solid ink fill per 
 
 ### Buttons
 - **Shape:** near-square (6px), 2px ink border, condensed caps at width 72 and weight 800.
-- **Ink** (`button-ink`): the one solid fill, Press Black with Newsprint type. It is the check button ("check 18 domains", 52px tall, full width on phones). The small version (`button-ink-sm`) confirms a consent ("ask the registry"). Hover cuts a paper line inside the fill.
+- **Ink** (`button-ink`): the one solid fill, Press Black with Newsprint type. It is the check button ("check 18 domains", 52px tall, full width on phones). The small version (`button-ink-sm`) agrees to the consent question ("ask the registry"). Hover cuts a paper line inside the fill.
 - **Box** (`button-box`, `button-box-sm`): a transparent box with an ink border. Used for Stop, Choose endings and Register (small, keeping the full 2px border, with an outward arrow). Hover or pressed adds the Double Line.
 - **Caption link** (`caption-link`): an underlined condensed caps label with a Worn Ink underline 4px below the baseline that darkens to Press Black on hover or when expanded. This is the default for everything secondary: "why?", "confirm", "show all", "not now", "clear".
 - **Hover / Focus:** 140ms ease on shadow, background and colour. Focus is a 2px Ballpoint Blue outline 3px out. Disabled drops to 45% opacity.
@@ -331,7 +331,7 @@ Controls are printed boxes and underlined captions, with one solid ink fill per 
 - **Background:** transparent on Newsprint for panels (Progress, Saved, How it works); Stamp Stock for notices, consent and evidence.
 - **Shadow Strategy:** none (see Elevation & Depth).
 - **Border:** 2px Press Black for panels and consent, 1.5px for notices and evidence. Warnings are dashed; the danger notice turns its border and bold text Red for Type.
-- **Internal Padding:** 14px × 16px for panels, 10px × 14px for notices, 16px × 18px for consent and evidence.
+- **Internal Padding:** 14px × 16px for panels, 10px × 14px for notices, 16px × 18px for evidence, 22px × 24px for the consent question.
 
 ### Inputs / Fields
 - **Style:** the search field is a 58px Stamp Stock box (54px on phones) with a 2px ink border, 6px corners, a search glass at the left and mono type at 1.3rem. Because the input is mono, a ghost ending in Worn Ink sits right after the typed text, followed by a "+17" count. A `/` key box sits on the right until you type.
@@ -339,15 +339,21 @@ Controls are printed boxes and underlined captions, with one solid ink fill per 
 - **Error:** the border and the note below turn Red for Type, and suggestions appear as mono words underlined in Ballpoint Blue.
 - **Secondary fields** (result filter, picker filter): 36 to 38px, 1.5px ink border, 6px corners, focus with the blue outline 2px out.
 
+### Over the Page
+- **Popups** (endings list, key to the marks): Stamp Stock with a 2px ink border and 10px corners, 8px from the button that opened them. They fade in over 140ms from 4px above. On a small touch screen they come up as a sheet from the bottom edge, with only a top border.
+- **Consent question:** a dialog in the middle of the page over a dimmed sheet, because nothing else can go on until it is answered. The focus starts on "not now".
+- **Hints:** one small ink box with Newsprint type, 3px corners, shared by every control that needs a word of explanation. Never the only place for something important, since touch screens do not show it.
+- **Messages:** a Stamp Stock box in the bottom right corner with a 2px ink border and 8px corners. "Remove all" acts at once and offers "undo" here for 10 seconds.
+
 ### Navigation
 - **Masthead nav:** condensed caps links in Press Black, underlined only on hover. There are no pills or boxes.
-- **Theme toggle:** a half-inked 11px circle and the words "Dark theme" or "Light theme", naming the edition it leads to.
+- **Theme toggle:** an 11px circle and the words "Dark theme". The circle is half inked by day and full at night; the words stay the same, so the control always has one name.
 - **Saved count:** a small Ballpoint Blue box with Newsprint figures, because saving is a mark you make.
 - **Mobile:** "How it works" hides and the nav wraps under the wordmark.
 - **Segmented filter:** joined 38px boxes sharing their 1.5px borders, with outer corners of 6px. The pressed segment fills with ink.
 
 ### Stamp Catalog (signature)
-Every chosen ending is printed as a near-square stamp (4:3, 1.5px ink border, Stamp Stock) with its ending in condensed black caps, and a caption under it with its code (A-01) and, once answered, its state word. Groups open with a red letter block, the group name and a count, over a 1.5px ink rule. Before a check, the catalog is an unmarked preview with a first-run key that explains each mark. During a check, a key strip lists only the marks on the page. As answers land, the pen draws over each stamp, running past its edges like a real biro. Free gets one of three hand-drawn loops (chosen per ending so a page never looks stamped); confirmed gets a second loop; unsure and error get a ? at the corner and a dashed border; taken gets a graphite strike with a thinner lifted tail, halftone and Worn Ink type. Three kinds of taken name add a blue mark to the strike, because they can still come to you: a price tag for parked, a $ for sale, a small clock for expiring. Reserved is crossed out twice in graphite, with no blue, because nobody can have it. Pending stamps print in Worn Ink, and skipped stamps are dotted at 45%. Hovering a marked stamp adds an ink outline 2px out, and clicking it jumps to its result row.
+Every chosen ending is printed as a near-square stamp (4:3, 1.5px ink border, Stamp Stock) with its ending in condensed black caps, and a caption under it with its code (A-01) and, once answered, its state word. Groups open with a red letter block, the group name and a count, over a 1.5px ink rule. Before a check, the catalog is an unmarked preview with a first-run key that explains each mark. During a check, a key strip lists only the marks on the page, and "what do the marks mean?" opens the full key. As answers land, the pen draws over each stamp, running past its edges like a real biro. Free gets one of three hand-drawn loops (chosen per ending so a page never looks stamped); confirmed gets a second loop; unsure and error get a ? at the corner and a dashed border; taken gets a graphite strike with a thinner lifted tail, halftone and Worn Ink type. Three kinds of taken name add a blue mark to the strike, because they can still come to you: a price tag for parked, a $ for sale, a small clock for expiring. Reserved is crossed out twice in graphite, with no blue, because nobody can have it. Pending stamps print in Worn Ink, and skipped stamps are dotted at 45%. Hovering a marked stamp adds an ink outline 2px out, and clicking it jumps to its result row. For the keyboard the stamps are one stop: the arrow keys move between them and Enter jumps.
 
 ### Progress Plan (signature)
 The Progress panel is a floor plan of the check: one small table per ending, grouped behind red letter blocks, with aisles between the rows and a faint dotted red route snaking through them. As answers arrive, footprints walk the route (alternating left and right, 240ms fade-in each). The latest print is red, and a red dot marks where the walk has reached. Tables take miniature marks: a blue ring for free (two for confirmed), a dashed blue box for unsure, a graphite strike on Pulp Shade for taken, and a small blue mark at the corner for parked, for sale and expiring. Reserved gets a second strike. The foot of the panel reads "Checking 12 of 40" in tabular figures and carries the progressbar semantics. Below desktop width, the pinned strip repeats the idea as a row of tiny tilted prints.

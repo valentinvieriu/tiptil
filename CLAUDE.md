@@ -10,10 +10,18 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 
 ## Key Files
 
-- `app/pages/index.vue`: main UI orchestration, progress display, cancellation, grouped results.
-- `app/components/DomainForm.vue`: domain label validation and TLD group selection.
-- `app/components/DomainResult.vue`: one result row, its actions and the evidence note.
+- `app/pages/index.vue`: the page layout; it connects the session below to the components.
+- `app/composables/useSearchSession.ts`: one search from form to results. The visitor, links and agents all change it through the same functions (`run`, `rerun`, `stop`, `openLink`).
+- `app/composables/useSearchForm.ts`: the name and the endings, with their validation.
+- `app/composables/useResultView.ts`: filter, order and groups of the results.
+- `app/composables/useRegistryLookups.ts`: registry support, the visitor's consent, and the lookups.
+- `app/composables/useSearchLink.ts`: keeps the address bar and the search in step.
+- `app/composables/useWebMcp.ts`: registers both sets of agent tools and decides what an agent may not do.
+- `app/components/SearchForm.vue`, `EndingsPicker.vue`: the form and the list of endings.
+- `app/components/EndingsBoard.vue`: the stamps, a preview before a check and a list to pick from after it.
+- `app/components/ResultLists.vue`, `ResultRow.vue`: the three lists, and one row with its actions and evidence.
 - `app/components/RegistryConsent.vue`: the question before a registry is contacted.
+- `app/layouts/default.vue`: global styles, the one shared tooltip and the messages (toasts).
 - `app/composables/useDomainCheck.ts`: Vue state, worker lifecycle, cache, cancellation, grouped results.
 - `app/composables/domainCheck.worker.ts`: batch processing, concurrency limiting, per-domain worker progress.
 - `app/composables/domain/checker.ts`: decides what to ask, and in which order.
@@ -30,9 +38,22 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 - `app/utils/resultPresentation.ts`, `app/utils/resultGroups.ts`: every word and group the page shows for a result.
 - `app/config/appConfig.ts`: provider URLs, timeout/retry settings, third-level-only ccTLDs, extra RDAP servers.
 - `app/utils/tlds.ts`: TLD groups and registrar-link support list.
-- `app/utils/urlState.ts`: the search link format (`#name=…&tlds=…`), read and written by `app/pages/index.vue`.
-- `app/utils/webmcp.ts`: WebMCP tools (`check_domains`, `get_results`, `verify_with_registry`) registered on `document.modelContext` (Chrome, behind `chrome://flags/#enable-webmcp-testing`) with `navigator.modelContext` as a fallback; they drive the page through a host object in `app/pages/index.vue`.
-- `public/llms.txt`: the agent guide for links, WebMCP tools and `data-*` attributes; keep it in step with the two files above.
+- `app/utils/urlState.ts`: the search link format (`#name=…&tlds=…`), read and written by `useSearchLink.ts`.
+- `app/utils/webmcp.ts`: WebMCP tools (`check_domains`, `get_results`, `verify_with_registry`) registered on `document.modelContext` (Chrome, behind `chrome://flags/#enable-webmcp-testing`) with `navigator.modelContext` as a fallback; they drive the page through a host object in `useWebMcp.ts`.
+- `public/llms.txt`: the agent guide for links, WebMCP tools and `data-*` attributes; keep it in step with `urlState.ts`, `webmcp.ts` and the labels of the controls.
+
+## Controls and Agents
+
+Every control is a [UI SDK](https://ui-sdk.dev) component (`@ui-sdk/vue`, imported by its Nuxt module). It is a beta, so both packages are pinned to one exact version; read `node_modules/@ui-sdk/vue/docs/` for that version, not the website. The components have no styles of their own. They carry `data-slot` and state attributes such as `data-open` and `data-pressed`.
+
+The library also gives agents the tools `snapshot`, `act` and `query`, which find controls by label. So a label is an interface:
+
+- Use a UI SDK component for each new control, not a bare `<button>`, or agents cannot see it.
+- Give each control its own words. `check` must match one control only, and a control in a row carries the domain (`Save lumen.io`). Keep a label the same when its state changes.
+- Return the promise from a button's `@click`, so that an agent's press waits for the result.
+- Mark what only the visitor may decide with `data-agent-confirm="what it does"`. Links that leave the site get `data-agent-hidden`.
+- Labels listed in `public/llms.txt` are public. Update that file when one changes.
+- Scoped styles do not reach a part that the library moves or wraps: the endings list as a sheet, or the items of a segmented control. Use `:deep()`, `:global()` or an unscoped block there.
 
 ## Current Availability Procedure
 
