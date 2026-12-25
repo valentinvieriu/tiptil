@@ -6,7 +6,7 @@ import { DomainAvailabilityStatus } from '~/composables/domain/types'
 import { generateLink } from '~/composables/domain/utils'
 import { THIRD_LEVEL_ONLY_TLDS } from '~/config/appConfig'
 import { parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
-import { ALL_TLDS, compareTlds, getEndingCodes, getTldGroupKey, splitDomain } from '~/utils/resultPresentation'
+import { ALL_TLDS, compareTlds, getTldGroupKey, splitDomain } from '~/utils/resultPresentation'
 import { countryTLDs, customTLDs, namecheapTLDs, popularTLDs } from '~/utils/tlds'
 
 const pairs = Object.entries(THIRD_LEVEL_ONLY_TLDS)
@@ -45,12 +45,6 @@ test('two-label endings resolve, split, group and sort like any other', () => {
     assert.deepEqual(splitDomain(domain), { label: 'lumen', tld: `.${zone}` })
     assert.equal(getTldGroupKey(`.${zone}`), 'country')
   }
-  // Same place on the board as before, so the codes did not move.
-  const codes = getEndingCodes(
-    countryTLDs.map(tld => ({ domain: `lumen${tld}`, tld, tone: 'pending', group: getTldGroupKey(tld) })),
-  )
-  assert.equal(codes.get('lumen.com.br'), 'B-07')
-  assert.equal(codes.get('lumen.co.za'), 'B-40')
   assert.deepEqual(['.co.za', '.com.br', '.de', '.com'].sort(compareTlds), ['.com', '.de', '.com.br', '.co.za'])
 })
 

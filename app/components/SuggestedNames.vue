@@ -1,0 +1,382 @@
+<template>
+  <!-- Names that came together: suggested, joined from the visitor's words, or compared by an agent. -->
+  <section ref="root" class="names" :class="{ nested }" :aria-label="title">
+    <header v-if="!nested" class="names-head">
+      <h2>{{ HEADINGS[block.kind] }} <strong>{{ block.text }}</strong></h2>
+    </header>
+
+    <p class="visually-hidden" role="status">{{ announcement }}</p>
+    <div v-if="block.run" ref="report" class="report" tabindex="-1">
+      <div v-if="isRunning" class="working">
+        <p class="working-title tt-display">{{ block.run.phase === 'checking' ? 'Checking' : 'Thinking' }}</p>
+        <!-- The latest thoughts stay in view: the box fills from below. -->
+        <div class="working-text">
+          <p>
+            {{ block.run.thoughts }}
+            <strong v-if="block.run.phase === 'checking'">{{ block.run.step }}</strong>
+            <span v-else class="caret" aria-hidden="true"></span>
+          </p>
+        </div>
+        <Button class="tt-btn" aria-label="stop the suggestions" @click="naming.stop()">
+          <span class="stop-icon" aria-hidden="true"></span>
+          stop
+        </Button>
+      </div>
+
+      <template v-else>
+        <p v-if="block.run.problem" class="says">
+          <strong>{{ block.run.problem }}</strong>
+          {{ hasOwnWords ? 'tiptil checked your words, joined.' : '' }}
+          <Button class="note-link" @click="openPanel({ name: 'settings' })">Look at the settings</Button>
+        </p>
+        <p v-else-if="answer.length" class="says">
+          <template v-for="(part, index) in answer" :key="index">
+            <strong v-if="part.isName" class="mono">{{ part.text }}</strong>
+            <template v-else>{{ part.text }}</template>
+          </template>
+        </p>
+        <Button
+          v-if="thoughts"
+          class="tt-link"
+          :aria-expanded="isPanelOpen(thoughts)"
+          :aria-label="`what it thought: ${nested ? 'names like ' : ''}${block.text}`"
+          @click="togglePanel(thoughts)"
+        >
+          what it thought
+        </Button>
+      </template>
+    </div>
+
+    <template v-for="group in groups" :key="group.title">
+      <h3 v-if="group.title" class="group-title tt-caps">{{ group.title }}</h3>
+      <NameRow v-for="item in group.names" :key="item.label" :session="session" :label="item.label" :why="item.why" />
+    </template>
+    <template v-if="isRunning">
+      <div v-for="index in blankRows" :key="index" class="sheet-row blank" aria-hidden="true"></div>
+    </template>
+
+    <footer v-if="canAskMore || hopeless.length" class="names-foot">
+      <template v-if="canAskMore">
+        <Button
+          v-for="what in MORE_KEYS"
+          :key="what"
+          class="tt-btn tt-btn-sm"
+          :aria-label="`${what}: ${block.text}`"
+          @click="naming.more(block, what)"
+        >
+          {{ what }}
+        </Button>
+      </template>
+      <p v-if="hopeless.length">
+        Nothing free {{ hopelessScope }}:
+        <!-- Opening one checks its other endings. -->
+        <Button
+          v-for="label in hopeless"
+          :key="label"
+          class="hopeless mono"
+          :aria-label="`open ${label}`"
+          @click="session.toggleName(label)"
+          >{{ label }}</Button
+        >
+      </p>
+    </footer>
+    <p v-if="offersAssistant" class="says">
+      To get new names from a description,
+      <Button class="note-link" @click="openPanel({ name: 'settings' })">connect your own AI model</Button>.
+    </p>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import type { NamesBlock, SheetName } from '~/composables/useNameSheet'
+import { MORE_NAMES, OWN_WORDS, SAME_FEEL, type MoreNames } from '~/composables/useNaming'
+import type { PageSession } from '~/composables/useSearchSession'
+import { MAX_COMPARED_ENDINGS } from '~/config/appConfig'
+import { splitAnswer } from '~/utils/answerParts'
+import { isDescription } from '~/utils/domainInput'
+import { isPanelOpen, openPanel, togglePanel, type PanelView } from '~/utils/panel'
+import { isFreeTone, joinNames } from '~/utils/resultPresentation'
+
+const props = defineProps<{
+  session: PageSession
+  block: NamesBlock
+  // It stands under the row of the name that it is like.
+  nested?: boolean
+}>()
+
+const HEADINGS: Record<NamesBlock['kind'], string> = {
+  words: 'Your words, joined:',
+  ideas: 'Names for',
+  compared: 'Compared by an agent',
+}
+const MORE_KEYS = Object.keys(MORE_NAMES) as MoreNames[]
+// The sheet keeps this many rows while the first names are on their way.
+const EXPECTED_ROWS = 6
+
+const { naming, checks, sheet, form, requested } = props.session
+const { isAssistantReady } = props.session.settings
+
+const isRunning = computed(() => naming.isRunning(props.block))
+const title = computed(() =>
+  props.nested ? `Names like ${props.block.text}` : `${HEADINGS[props.block.kind]} ${props.block.text}`.trim(),
+)
+
+// --- Which names get a row ---
+
+type Verdict = 'show' | 'wait' | 'hopeless'
+
+/** A suggestion gets a row when it has a free ending, or when DNS cannot rule that out. */
+const judge = (label: string): Verdict => {
+  if (props.block.kind !== 'ideas' || requested.value?.label === label) return 'show'
+  const tones = form.orderedEndings.value
+    .map(tld => checks.getTone(`${label}${tld}`))
+    .filter(tone => tone !== 'skipped')
+  if (tones.some(isFreeTone)) return 'show'
+  if (tones.includes('pending')) return 'wait'
+  return tones.length === 0 || tones.some(tone => tone === 'unclear' || tone === 'error') ? 'show' : 'hopeless'
+}
+
+const verdicts = computed(() => new Map(props.block.names.map(({ label }) => [label, judge(label)])))
+const hopeless = computed(() =>
+  props.block.names.flatMap(({ label }) => (verdicts.value.get(label) === 'hopeless' ? [label] : [])),
+)
+// Only the first few endings were asked about, so the line must not claim more.
+const hopelessScope = computed(() => {
+  const asked = form.orderedEndings.value.filter(tld =>
+    hopeless.value.some(label => checks.getTone(`${label}${tld}`) !== 'skipped'),
+  )
+  return asked.length > MAX_COMPARED_ENDINGS ? `with ${asked.length} endings` : `with ${joinNames(asked)}`
+})
+const shown = computed(() => props.block.names.filter(({ label }) => verdicts.value.get(label) === 'show'))
+
+// What was asked for last stands on top. "Close to yours" stays above "Same feel".
+const groups = computed(() => {
+  const byTitle = new Map<string, SheetName[]>()
+  shown.value.forEach(item => byTitle.set(item.group, [...(byTitle.get(item.group) ?? []), item]))
+  const all = Array.from(byTitle, ([name, names]) => ({ title: name, names }))
+  const added = all.filter(group => group.title in MORE_NAMES)
+  const first = all.filter(group => !(group.title in MORE_NAMES))
+  return [...added.reverse(), ...first.sort((a, b) => Number(a.title === SAME_FEEL) - Number(b.title === SAME_FEEL))]
+})
+
+const blankRows = computed(() => Math.max(0, (props.nested ? 3 : EXPECTED_ROWS) - shown.value.length))
+
+// --- What the model says ---
+
+const thoughts = computed<PanelView | null>(() =>
+  !isRunning.value && props.block.run?.thoughts.trim() ? { name: 'thoughts', block: props.block } : null,
+)
+const answer = computed(() => splitAnswer(props.block.run?.answer ?? '', sheet.labels.value))
+const hasOwnWords = computed(() => props.block.names.some(({ group }) => group === OWN_WORDS))
+const canAskMore = computed(() => props.block.kind === 'ideas' && isAssistantReady.value && !naming.isBusy.value)
+const offersAssistant = computed(
+  () => props.block.kind === 'words' && !isAssistantReady.value && isDescription(props.block.text),
+)
+
+const announcement = computed(() => {
+  const { run } = props.block
+  if (!run) return ''
+  if (isRunning.value) return run.phase === 'checking' ? run.step : 'Thinking'
+  return run.problem || `${shown.value.length} names with a free or unsure ending. ${run.answer}`
+})
+
+// --- Focus ---
+
+// The button that starts a run, and the one that stops it, are gone afterwards.
+const root = useTemplateRef<HTMLElement>('root')
+const report = useTemplateRef<HTMLElement>('report')
+watch(isRunning, async () => {
+  const hadFocus = root.value?.contains(document.activeElement)
+  await nextTick()
+  if (hadFocus && !root.value?.contains(document.activeElement)) report.value?.focus({ preventScroll: true })
+})
+</script>
+
+<style scoped>
+.names {
+  position: relative;
+}
+
+.names-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: baseline;
+  padding: 22px 0 9px;
+  border-bottom: 2px solid var(--tt-ink);
+}
+
+.names-head h2 {
+  margin: 0;
+  color: var(--tt-ink-2);
+  font-size: 1.13rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.names-head strong {
+  color: var(--tt-ink);
+}
+
+.thoughts-toggle {
+  margin-left: auto;
+}
+
+.report:focus {
+  outline: none;
+}
+
+.working {
+  display: grid;
+  grid-template-columns: var(--sheet-name) minmax(0, 1fr) auto;
+  align-items: start;
+  padding: 20px 0 18px;
+  border-bottom: 1.5px dashed var(--tt-ink);
+}
+
+.working-title {
+  margin: 0;
+  font-size: 2rem;
+}
+
+.working-text {
+  display: flex;
+  flex-direction: column-reverse;
+  max-width: 72ch;
+  height: 106px;
+  overflow: hidden;
+  padding-right: 24px;
+  color: var(--tt-ink-2);
+  font-size: 1.13rem;
+  line-height: 26.5px;
+}
+
+/* Short thoughts start at the top of the box. */
+.working-text p {
+  flex: 1 0 auto;
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.working-text strong {
+  color: var(--tt-ink);
+}
+
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  vertical-align: -0.18em;
+  background: var(--tt-biro);
+}
+
+.stop-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.says {
+  max-width: 84ch;
+  margin: 0;
+  padding: 14px 0 6px;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.says .mono {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--tt-biro);
+  text-underline-offset: 4px;
+}
+
+.group-title {
+  margin: 0;
+  padding: 18px 0 5px;
+  font-size: 0.87rem;
+}
+
+.blank {
+  height: 61px;
+}
+
+.names-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 14px 0 10px;
+  color: var(--tt-ink-3);
+  font-size: 0.9rem;
+}
+
+.names-foot p {
+  margin: 0;
+}
+
+.hopeless {
+  min-height: 32px;
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font-size: inherit;
+  text-decoration: line-through;
+  text-decoration-color: var(--tt-graphite);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hopeless:hover {
+  color: var(--tt-ink);
+}
+
+/* Under the name that these are like, with a rule at the side. */
+.nested {
+  margin-bottom: 18px;
+  padding-left: 26px;
+  --sheet-name: 274px;
+}
+
+.nested::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  border-left: 1.5px solid var(--tt-ink);
+}
+
+@media (max-width: 1180px) {
+  .working {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+
+  .working-text {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding: 0;
+    font-size: 1rem;
+  }
+
+  .nested {
+    padding-left: 18px;
+  }
+
+  .nested::before {
+    left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .names-foot .tt-btn {
+    min-height: 40px;
+  }
+}
+</style>

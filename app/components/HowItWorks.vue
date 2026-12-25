@@ -1,88 +1,87 @@
 <template>
-  <section id="how-it-works" class="how tt-panel" aria-labelledby="how-title">
-    <h2 id="how-title" class="how-title tt-caps">How it works</h2>
-    <ol>
-      <li>
-        <span class="how-n" aria-hidden="true">1</span>
-        <div>
-          <strong>Your browser asks DNS directly.</strong>
-          DNS is the address book of the internet. Your browser asks {{ firstProvider }} if each domain is in it. Your
-          search does not go through tiptil.
-        </div>
-      </li>
-      <li>
-        <span class="how-n" aria-hidden="true">2</span>
-        <div>
-          <strong>No record usually means free.</strong>
-          If {{ firstProvider }} has no record of a domain, or no clear answer, your browser asks
-          {{ secondProvider }} too. If both have no record, tiptil says “likely free”. DNS cannot prove it: some
-          registered domains are not in DNS.
-        </div>
-      </li>
-      <li>
-        <span class="how-n" aria-hidden="true">3</span>
-        <div>
-          <strong>You decide when to ask the registry.</strong>
-          A registry is the company that runs an ending, such as .com. Its lookup (RDAP) gives a more certain answer.
-          But your browser then sends the domain to the registry, so tiptil asks you first.
-        </div>
-      </li>
-    </ol>
-  </section>
+  <ol class="steps">
+    <li v-for="(step, index) in STEPS" :key="step.title">
+      <span class="step-number" aria-hidden="true">{{ index + 1 }}</span>
+      <div><strong>{{ step.title }}</strong> {{ step.text }}</div>
+    </li>
+  </ol>
+  <h3 class="marks-title tt-caps">What the marks mean</h3>
+  <MarkGuide />
 </template>
 
 <script setup lang="ts">
 import { DNS_SERVICES } from '~/config/appConfig'
 
-const [firstProvider, secondProvider] = DNS_SERVICES
+const [first, second] = DNS_SERVICES
+
+const STEPS = [
+  {
+    title: `First, ask ${first}.`,
+    text: `Who runs this name? If ${first} finds nameservers, somebody has it, and one question was enough. Most taken names end here.`,
+  },
+  {
+    title: `Then ask ${second} something else.`,
+    text: 'A name can be sold and still have broken nameservers. Then it looks free, but it is not. So tiptil asks a second company a different question, one that the registry’s own records answer.',
+  },
+  {
+    title: 'Try a nonsense name.',
+    text: 'Some endings, such as .ph, say yes to every name. So before tiptil believes a yes, it asks about a name that nobody has. If that one “exists” too, a yes means nothing, and the name needs better proof.',
+  },
+  {
+    title: 'Look for a sign in the window.',
+    text: 'Taken is not always the end. Some owners write in DNS that the name is for sale. Others park it on a page made for selling. tiptil marks both.',
+  },
+  {
+    title: 'Only now, draw a circle.',
+    text: 'Two companies, two questions, and both say that the name does not exist. Then it is “likely free”. If one of them stays silent, tiptil writes a question mark. It does not guess.',
+  },
+  {
+    title: 'Want to be sure? You decide.',
+    text: 'Only the registry, the company that runs an ending, can confirm it. It then sees the name and your IP address, so tiptil asks you first. Say yes once, and tiptil asks the registry after each search. A second circle means that the registry has no record of the name either.',
+  },
+]
 </script>
 
 <style scoped>
-/* How it works: numbered boxes, as in a catalog's visitor notes. */
-.how {
-  padding: 14px 16px 16px;
-}
-
-.how-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.how ol {
+.steps {
   display: grid;
-  gap: 14px;
-  margin: 12px 0 0;
+  gap: 16px;
+  margin: 0;
   padding: 0;
   color: var(--tt-ink-2);
-  font-size: 0.84rem;
-  line-height: 1.5;
+  font-size: 0.95rem;
   list-style: none;
 }
 
-.how li {
+.steps li {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
+  gap: 14px;
 }
 
-.how-n {
-  display: inline-grid;
+.steps strong {
+  display: block;
+  color: var(--tt-ink);
+}
+
+.step-number {
+  display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   border: 1.5px solid var(--tt-ink);
-  border-radius: 3px;
+  border-radius: var(--tt-radius-stamp);
   color: var(--tt-ink);
   font-family: var(--tt-display);
-  font-size: 0.85rem;
-  font-stretch: 70%;
-  font-weight: 850;
+  font-size: 0.87rem;
+  font-stretch: 75%;
+  font-weight: 800;
 }
 
-.how strong {
-  display: block;
-  color: var(--tt-ink);
-  font-weight: 650;
+.marks-title {
+  margin: 30px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid var(--tt-hair);
+  font-size: 0.95rem;
 }
 </style>

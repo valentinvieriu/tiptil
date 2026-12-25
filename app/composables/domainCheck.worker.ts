@@ -18,9 +18,9 @@ import {
 import { ACTIVE_DOH_PROVIDERS } from '../config/appConfig'
 
 // Define the interfaces needed for worker communication based on imported types
-interface DomainCheckRequest {
-  domainName: string
-  tlds: string[]
+export interface DomainCheckRequest {
+  // Full domains, such as lumen.io. They can have different names.
+  domains: string[]
   concurrencyLimit?: number // Optional concurrency limit parameter
 }
 
@@ -126,9 +126,9 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
   }
 
   // Initialize state
-  const { domainName, tlds, concurrencyLimit = DEFAULT_CONCURRENCY } = event.data as DomainCheckRequest
+  const { domains, concurrencyLimit = DEFAULT_CONCURRENCY } = event.data as DomainCheckRequest
   let domainsProcessed = 0
-  const totalDomains = tlds?.length ?? 0
+  const totalDomains = domains?.length ?? 0
   currentRunController?.abort()
   const abortController = new AbortController()
   currentRunController = abortController
@@ -147,8 +147,8 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
 
   try {
     // Validate input
-    if (!domainName || !tlds || !Array.isArray(tlds) || tlds.length === 0) {
-      throw new Error('Invalid request: domainName and tlds array are required')
+    if (!Array.isArray(domains) || domains.length === 0) {
+      throw new Error('Invalid request: a list of domains is required')
     }
 
     // Initialize progress
@@ -166,12 +166,10 @@ self.onmessage = async (event: MessageEvent<DomainCheckRequest | { type: 'abort'
     const wildcardTests: WildcardTests = new Map()
 
     // Process each domain in parallel (but limited by concurrency)
-    const checkPromises = tlds.map(tld =>
+    const checkPromises = domains.map(fullDomain =>
       limiter.add(async () => {
         // Check for abort signal
         if (signal.aborted) return null
-
-        const fullDomain = `${domainName}${tld}`
 
         try {
           // Update progress before checking

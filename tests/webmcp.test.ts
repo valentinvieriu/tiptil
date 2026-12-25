@@ -33,6 +33,7 @@ const snapshot = (overrides: Partial<PageSnapshot> = {}): PageSnapshot => ({
     makeResult(),
     makeResult({ domain: 'lumen.ph', status: DomainAvailabilityStatus.INDETERMINATE, unsureReason: 'cannot-tell' }),
   ],
+  compared: [],
   ignored: [],
   notAsked: [],
   rdapSupport: () => 'supported',
@@ -53,12 +54,15 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
       return { status: 'awaiting-consent', domains }
     },
     registrySupportReady: async () => {},
-    verifiable: async () => ['lumen.io'],
+    verifiable: async () => ({ searched: ['lumen.io'], compared: [] }),
     waitWhile: async () => {
       if (state === 'awaiting-consent') state = 'done'
       return state
     },
-    hasRegistryConsent: () => false,
+    wasRegistryRefused: () => true,
+    compareNames: async () => ({ labels: [], endings: [], invalid: [], ignored: [] }),
+    comparedEndings: () => ['.com', '.io'],
+    saveDomains: domains => domains,
     ...overrides,
   }
   return { host, calls }
@@ -209,7 +213,7 @@ test('verify_with_registry reports consent given and names not asked', async () 
     },
     waitWhile: async () => (state = 'done'),
     snapshot: () => snapshot({ state }),
-    hasRegistryConsent: () => true,
+    wasRegistryRefused: () => false,
   })
   const tool = createTools(host).find(candidate => candidate.name === 'verify_with_registry')!
   const report = parse(await tool.execute({ domains: ['lumen.io', 'lumen.com'] }))
@@ -256,10 +260,16 @@ test('tools register with registerTool and are removed on cleanup', () => {
     unregisterTool: (name: string) => registered.delete(name),
   }
   const cleanup = registerWebMcpTools(fakeHost().host, { document: { modelContext } })
-  assert.deepEqual([...registered].sort(), ['check_domains', 'get_results', 'verify_with_registry'])
+  assert.deepEqual([...registered].sort(), [
+    'check_domains',
+    'compare_names',
+    'get_results',
+    'save_domains',
+    'verify_with_registry',
+  ])
   cleanup()
   assert.equal(registered.size, 0)
-  assert.equal(removed.length, 3)
+  assert.equal(removed.length, 5)
 })
 
 test('document.modelContext, as Chrome has it, wins over navigator', () => {
@@ -298,7 +308,7 @@ test('tools register with provideContext where that is the API', () => {
       },
     },
   })
-  assert.equal(tools.length, 3)
+  assert.equal(tools.length, 5)
   cleanup()
   assert.ok(cleared)
 })
@@ -331,7 +341,7 @@ test('one failing tool does not stop the others, and the status says so', () => 
   } finally {
     console.warn = warn
   }
-  assert.deepEqual(registered, ['check_domains', 'verify_with_registry'])
+  assert.deepEqual(registered, ['compare_names', 'check_domains', 'verify_with_registry', 'save_domains'])
   assert.deepEqual(statuses, ['partial'])
 })
 
@@ -364,4 +374,70 @@ test('the status reports a browser without WebMCP', () => {
   const statuses: string[] = []
   registerWebMcpTools(fakeHost().host, {}, status => statuses.push(status))
   assert.deepEqual(statuses, ['unsupported'])
+})
+
+const toolOf = (host: WebMcpHost, name: string) => createTools(host).find(tool => tool.name === name)!
+
+test('compare_names reads names in any form and groups their endings', async () => {
+  const asked: unknown[] = []
+  const { host } = fakeHost({
+    snapshot: () =>
+      snapshot({
+        compared: [
+          makeResult({ domain: 'mote.com', status: DomainAvailabilityStatus.REGISTERED }),
+          makeResult({ domain: 'mote.io' }),
+          makeResult({ domain: 'hush.com', status: DomainAvailabilityStatus.REGISTERED, isParkedByNs: true }),
+          makeResult({ domain: 'hush.io', status: DomainAvailabilityStatus.INDETERMINATE }),
+        ],
+      }),
+    compareNames: async (names, endings) => {
+      asked.push(names, endings)
+      return { labels: ['mote', 'hush'], endings: ['.com', '.io'], invalid: [], ignored: [] }
+    },
+  })
+
+  const reply = parse(
+    await toolOf(host, 'compare_names').execute({ names: ['mote', { name: 'hush', why: 'quiet' }, 7] }),
+  )
+  assert.deepEqual(asked, [
+    [
+      { name: 'mote', why: undefined },
+      { name: 'hush', why: 'quiet' },
+    ],
+    ['.com', '.io'],
+  ])
+  assert.deepEqual(reply.names, [
+    { name: 'mote', taken: ['.com'], free: ['.io'] },
+    { name: 'hush', for_sale_or_parked: ['.com'], unsure: ['.io'] },
+  ])
+  assert.equal(reply.ok, true)
+  assert.equal(parse(await toolOf(host, 'compare_names').execute({ names: [] })).ok, false)
+})
+
+test('compared names can be verified before any search, but only when they are listed', async () => {
+  const { host, calls } = fakeHost({
+    snapshot: () => snapshot({ state: 'idle', results: [], compared: [makeResult({ domain: 'mote.io' })] }),
+    verifiable: async () => ({ searched: [], compared: ['mote.io'] }),
+    requestVerify: domains => {
+      calls.push(`verify:${domains.join(',')}`)
+      return { status: 'started', domains }
+    },
+  })
+  const verify = toolOf(host, 'verify_with_registry')
+
+  assert.equal(parse(await verify.execute({})).ok, false)
+  assert.deepEqual(calls, [])
+  const reply = parse(await verify.execute({ domains: ['mote.io'] }))
+  assert.deepEqual(calls, ['verify:mote.io'])
+  assert.deepEqual(
+    reply.results.map((result: { domain: string }) => result.domain),
+    ['mote.io'],
+  )
+})
+
+test('save_domains says which domains the page does not know', async () => {
+  const { host } = fakeHost({ saveDomains: domains => domains.filter(domain => domain === 'mote.io') })
+  const reply = parse(await toolOf(host, 'save_domains').execute({ domains: ['Mote.io', 'other.io'] }))
+  assert.deepEqual(reply.saved, ['mote.io'])
+  assert.deepEqual(reply.not_saved, ['other.io'])
 })

@@ -7,6 +7,7 @@ import {
 } from '~/composables/domain/types'
 import { isTransientRdapFailure } from '~/composables/domain/rdap'
 import { resolveTld } from '~/composables/domain/tld'
+import { DNS_SERVICES } from '~/config/appConfig'
 import { popularTLDs, countryTLDs, customTLDs } from '~/utils/tlds'
 
 // How a result reads to a person, independent of the checker's internal
@@ -29,6 +30,8 @@ export const RESULT_TONES = [
 ] as const
 export type ResultTone = (typeof RESULT_TONES)[number]
 export type BoardTone = ResultTone | 'pending' | 'skipped'
+
+export const isFreeTone = (tone: BoardTone): boolean => tone === 'free' || tone === 'confirmed'
 export type RdapSupportState = 'checking' | 'supported' | 'unsupported' | 'unknown'
 export type TldGroupKey = 'popular' | 'country' | 'modern'
 
@@ -43,13 +46,6 @@ export const GUIDE_TONES: ResultTone[] = [
   'taken',
   'reserved',
 ]
-
-export interface BoardEntry {
-  domain: string
-  tld: string
-  tone: BoardTone
-  group?: TldGroupKey
-}
 
 export interface TldGroup {
   key: TldGroupKey
@@ -89,24 +85,6 @@ export const getTldGroupKey = (tld: string): TldGroupKey | undefined => tldGroup
 
 // The catalog letters each ending group: A popular, B country, C modern.
 export const GROUP_LETTERS: Record<TldGroupKey, string> = { popular: 'A', country: 'B', modern: 'C' }
-const OTHER_GROUP_LETTER = 'D'
-
-export const getGroupLetter = (group?: TldGroupKey) => (group ? GROUP_LETTERS[group] : OTHER_GROUP_LETTER)
-
-// Codes like "A-01" number each ending within its group, in board order.
-export const getEndingCodes = (entries: BoardEntry[]) => {
-  const counters = new Map<string, number>()
-  const codes = new Map<string, string>()
-
-  entries.forEach(entry => {
-    const letter = getGroupLetter(entry.group)
-    const next = (counters.get(letter) ?? 0) + 1
-    counters.set(letter, next)
-    codes.set(entry.domain, `${letter}-${String(next).padStart(2, '0')}`)
-  })
-
-  return codes
-}
 
 export const splitDomain = (domain: string): { label: string; tld: string } => {
   const resolved = resolveTld(domain)
@@ -469,6 +447,30 @@ export const summarizeEvidence = (result: DomainResult): string => {
     byProvider.get(item.provider)!.add(outcomeWords(item))
   })
   return Array.from(byProvider, ([provider, words]) => `${provider}: ${Array.from(words).join(', then ')}`).join(' · ')
+}
+
+/** Who said what about the endings of one name, from the evidence of each answer. */
+export const describeCheck = (results: DomainResult[]): string => {
+  const [first = '', second = ''] = DNS_SERVICES
+  const says = (provider: string, outcomes: DnsOutcome[]) => (result: DomainResult) =>
+    result.evidence?.some(item => item.provider === provider && outcomes.includes(item.outcome)) ?? false
+
+  const held = results.filter(says(first, ['delegated'])).length
+  const free = results.filter(result => isFreeTone(getResultTone(result)))
+  const unknown = free.filter(says(second, ['no-such-name', 'not-delegated'])).length
+  const confirmed = free.filter(result => getResultTone(result) === 'confirmed').length
+  const which =
+    unknown < free.length
+      ? `${unknown} of the ${free.length} free ones`
+      : `the ${unknown === 1 ? 'free one' : `${unknown} free ones`}`
+
+  return [
+    held ? `${first} found an owner for ${held} of ${results.length}.` : '',
+    unknown ? `${second} has no record of ${which} either.` : '',
+    confirmed ? `The registry confirmed ${confirmed}.` : unknown ? 'Only the registry can be certain.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /** When the registration ends or ended, or null without a readable date. */

@@ -1,8 +1,7 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useSearchForm } from '~/composables/useSearchForm'
-import { TLD_GROUPS } from '~/utils/resultPresentation'
-import { popularTLDs } from '~/utils/tlds'
+import { isDescription, joinWords } from '~/utils/domainInput'
 
 const stubStorage = (initial: Record<string, string> = {}) => {
   const store = new Map(Object.entries(initial))
@@ -21,7 +20,8 @@ test('a plain name is checked with the chosen endings', () => {
   form.endings.value = ['.io', '.com']
 
   expect(form.canSubmit.value).toBe(true)
-  expect(form.submit()).toEqual({ label: 'lumen', tlds: ['.com', '.io'] })
+  expect(form.submit()).toEqual({ kind: 'name', label: 'lumen' })
+  expect(form.orderedEndings.value).toEqual(['.com', '.io'])
 })
 
 test('an ending that was typed with the name joins the chosen ones', () => {
@@ -31,16 +31,49 @@ test('an ending that was typed with the name joins the chosen ones', () => {
 
   expect(form.count.value).toBe(2)
   expect(form.note.value).toContain('add .co.za')
-  expect(form.submit()).toEqual({ label: 'lumen', tlds: ['.com', '.co.za'] })
+  expect(form.submit()).toEqual({ kind: 'name', label: 'lumen' })
+  expect(form.orderedEndings.value).toEqual(['.com', '.co.za'])
   expect(form.name.value).toBe('lumen')
 })
 
 test('a name that cannot be registered does not start a check, and says why', () => {
   const form = useSearchForm()
-  form.name.value = 'my shop'
+  form.name.value = '-lumen'
 
   expect(form.submit()).toBeNull()
-  expect(form.visibleProblem.value?.suggestions).toEqual(['myshop', 'my-shop'])
+  expect(form.visibleProblem.value?.suggestions).toEqual(['lumen'])
+})
+
+test('without an AI model, words with spaces are checked joined, and stay in the field', () => {
+  const form = useSearchForm()
+  form.name.value = ' My  Shop '
+
+  expect(form.isPhrase.value).toBe(true)
+  expect(form.submit()).toEqual({ kind: 'phrase', text: 'My Shop', labels: ['myshop', 'my-shop'] })
+  expect(form.name.value).toBe(' My  Shop ')
+})
+
+test('words that give no name need an AI model', () => {
+  const canSuggest = ref(false)
+  const form = useSearchForm({ canSuggest })
+  form.name.value = '静かな ツール'
+  expect(form.submit()).toBeNull()
+  expect(form.visibleProblem.value?.message).toContain('non-Latin')
+
+  canSuggest.value = true
+  expect(form.submit()).toEqual({ kind: 'phrase', text: '静かな ツール', labels: [] })
+})
+
+test('joined words: small ones are dropped, accents too, and a long text gives four at most', () => {
+  expect(joinWords('a quiet backup tool for hobby developers')).toEqual([
+    'quietbackup',
+    'backuptool',
+    'hobbydevelopers',
+  ])
+  expect(joinWords('café crème')).toEqual(['cafecreme', 'cafe-creme'])
+  expect(joinWords('one two three four five six seven')).toHaveLength(4)
+  expect(isDescription('quiet backup tool')).toBe(false)
+  expect(isDescription('a quiet backup tool')).toBe(true)
 })
 
 test('a short name is only called a problem once a check was tried', () => {
@@ -50,21 +83,6 @@ test('a short name is only called a problem once a check was tried', () => {
 
   expect(form.submit()).toBeNull()
   expect(form.visibleProblem.value?.message).toBe('Use at least 2 characters.')
-})
-
-test('a group can be chosen in full, in part, or not at all', () => {
-  const form = useSearchForm()
-  const country = TLD_GROUPS.find(group => group.key === 'country')!
-  expect(form.groupState(country)).toBe('none')
-
-  form.setGroup(country, true)
-  expect(form.groupState(country)).toBe('all')
-
-  form.endings.value = form.endings.value.filter(tld => tld !== '.de')
-  expect(form.groupState(country)).toBe('some')
-
-  form.setGroup(country, false)
-  expect(form.endings.value).toEqual(popularTLDs)
 })
 
 test('a shared link does not replace the endings this device remembers', async () => {

@@ -23,7 +23,7 @@ Parameters (all optional except `name`, which a check needs):
 | `search` | | text | Show only the results that contain this text. |
 | `filter` | | `all`, `popular`, `country` or `modern` | Show only the results from this group. |
 | `taken` | | `1` or `0` | `1` opens the list of taken domains, which is closed by default. |
-| `verify` | `rdap` | `1` | After the check, ask the registries (RDAP) about the free and unsure names. The visitor must agree first, because the registry can log the name, the IP address and the time. If the visitor has not agreed before on this device, the page asks and waits. |
+| `verify` | `rdap` | `1` | After the check, ask the registries (RDAP) about the free and unsure names. The visitor must agree first, because the registry can log the name, the IP address and the time. If the visitor has not agreed for good on this device, the page asks and waits. |
 
 Rules:
 
@@ -44,15 +44,17 @@ Rules:
 
 ## WebMCP tools
 
-In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers six tools to an agent in the same tab: three for a whole search, and three for every control on the page. In Chrome, turn on `chrome://flags/#enable-webmcp-testing` and restart Chrome. The `<html>` element has a `data-webmcp` attribute: `registered` when the tools are ready, `unsupported` when the browser has no WebMCP, and `partial` or `failed` when the browser refused some tools (the console says why). They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
+In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers eight tools to an agent in the same tab: five for a whole search, and three for every control on the page. In Chrome, turn on `chrome://flags/#enable-webmcp-testing` and restart Chrome. The `<html>` element has a `data-webmcp` attribute: `registered` when the tools are ready, `unsupported` when the browser has no WebMCP, and `partial` or `failed` when the browser refused some tools (the console says why). They drive the page that the visitor sees, so the checks still run in the browser, and the registry step still asks the visitor first.
 
 ### Tools for a whole search
 
 | Tool | Input | What it does |
 | --- | --- | --- |
 | `check_domains` | `name` (required), `tlds` (list), `groups` (list) | Starts a search, as a link does, and waits up to 90 seconds for the results. The rules for `name`, `tlds` and `groups` are the same as in a link. |
+| `compare_names` | `names` (required, a list of `{ "name": "lumen", "why": "short, means light" }`), `endings` (list) | Checks up to 12 names at once with the same few endings (up to 6), and puts each one on the page as a row. Use it to find out which of your name ideas are still free. The page shows `why` next to the name. It does not change the current search. |
 | `get_results` | `statuses` (optional list, such as `["free"]`) | Returns the results of the current search, whether an agent or the visitor started it. Use it to wait while `state` is `checking` or `verifying`. |
-| `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about `free` and `unclear` names. Without `domains`, it asks about every such name whose registry offers a lookup. If the visitor has not agreed before on this device, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. A name becomes `confirmed`, `taken`, `expiring` or `reserved`. The page asks each registry server about one name at a time, so many names take a while. If a registry does not answer, the name keeps its status, and the page asks that registry no more in this batch. Ask again later, not at once. |
+| `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about `free` and `unclear` names. Without `domains`, it asks about every such name whose registry offers a lookup. If the visitor has not agreed for good, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. If they agreed for good, the page asks about the first 10 free and unsure domains of each search by itself, so you may not need this tool. A name becomes `confirmed`, `taken`, `expiring` or `reserved`. The page asks each registry server about one name at a time, so many names take a while. If a registry does not answer, the name keeps its status, and the page asks that registry no more in this batch. Ask again later, not at once. |
+| `save_domains` | `domains` (required list) | Saves domains from the page in the visitor's list on this device. Use it only when the visitor asks for it. |
 
 Each tool returns JSON with `ok` (`false` when the page could not do what was asked), `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `label`, `reason`, and, where it applies:
 
@@ -65,7 +67,7 @@ The JSON has `registry_stopped` when a registry did not answer and the page stop
 
 ### Tools for every control
 
-The controls on the page come from UI SDK (https://ui-sdk.dev), which adds three tools of its own. Use them for what the first three do not do: choose endings in the form, save names, filter the list, or change the theme.
+The controls on the page come from UI SDK (https://ui-sdk.dev), which adds three tools of its own. Use them for what the first five do not do: choose endings, open the row of a name, filter a list, or change the theme.
 
 | Tool | What it does |
 | --- | --- |
@@ -77,36 +79,48 @@ A step finds a control by any whole words in its label. These labels stay the sa
 
 | Label | Action | What it does |
 | --- | --- | --- |
-| `Name` | `setValue` | The name to check. |
-| `choose endings` | `setValue`, with a list | The exact endings to check, with the dot. |
-| `Popular`, `Country`, `Modern` | `setPressed` | Adds or removes a whole group of endings. |
+| `Name` | `setValue` | The name to check. It can also be a few words, see below. |
+| `choose endings` | `press` | Opens the panel with the list of endings, or closes it. |
+| `Chosen endings` | `setValue`, with a list | The exact endings to check, with the dot. It is in that panel. |
+| `Popular`, `Country`, `Modern` | `setPressed` | Adds or removes a whole group of endings. They are in the same panel. |
 | `check` | `press` | Starts the check. The step ends when all results are in (or after 15 seconds, while the check goes on). |
 | `stop` | `press` | Stops a running check. |
-| `Results by ending` | read it with `query` | Each item is a domain and its label, such as `lumen.io: likely free`. `setValue` with a domain goes to its row. |
+| `open lumen` | `press` | Opens the row of a name with all its results, or closes it. The open name becomes the current search. |
 | `Filter the results`, `Show endings` | `setValue` | The text filter, and the group filter (`all`, `popular`, `country`, `modern`). The page shows them only when a check covers more than 24 endings. |
 | `Save lumen.io` | `setPressed` | Saves the name on this device, or removes it. |
-| `why? lumen.io` | `setOpen` | Opens the DNS evidence for this name. |
-| `ask the registry: lumen.io` | `press` | Asks the registry about one name, after the visitor agrees. |
-| `Dark theme` | `setPressed` | Changes the theme. |
+| `Show names` | `setValue` | `all`, or `saved` for the saved list. The page shows it only when something is saved. |
+| `why? lumen.io` | `press` | Opens the panel with the evidence for this domain, or closes it. |
+| `ask the registry: lumen.io` | `press` | Asks the registry about one domain, after the visitor agrees. It is in the panel that `why? lumen.io` opens. |
+| `ask the registries about` | `press` | Asks about all free and unsure domains of the current search, after the visitor agrees. |
+| `How it works` | `press` | Opens the panel with the explanation, or closes it. |
+| `Settings` | `press` | Opens the panel with the settings, or closes it. |
+| `Theme` | `setValue` | `system`, `light` or `dark`. It is in the settings. |
 
 One `act` call can run a whole search:
 
     { "steps": [
       { "ref": "Name", "action": "setValue", "args": ["lumen"] },
-      { "ref": "choose endings", "action": "setValue", "args": [[".com", ".io", ".dev"]] },
+      { "ref": "choose endings", "action": "press" },
+      { "ref": "Chosen endings", "action": "setValue", "args": [[".com", ".io", ".dev"]] },
       { "ref": "check", "action": "press" }
     ] }
 
-Then `query` with `{ "within": "Results by ending" }` returns the answers. For more than about 30 endings, use `check_domains` and `get_results`: `act` also lists every new button on the page, so its reply gets long.
+Then `get_results` returns the answers. For more than about 30 endings, use `check_domains` and `get_results`: `act` also lists every new button on the page, so its reply gets long.
 
 Two things stay with the visitor:
 
-- **Agreeing to ask a registry.** The step fails with "Needs a person". Tell the visitor what the question says, and let them press the button. An agent can press "not now".
+- **Agreeing to ask a registry.** The step fails with "Needs a person". Tell the visitor what the question says, and let them press a button: "yes, after each search" or "only this time". An agent can press "not now". The switch in the settings is for the visitor as well.
 - **Opening a registrar or another site.** These links are not in the list of controls. `get_results` has the address in `next_step`.
 
-## How to read the results
+## How to read the page
 
-The results section has a `data-check` attribute with the state of the check:
+The page is one sheet. Each name of the visit is a row, and each chosen ending is a column. One name at a time is the current search: the last one that was checked or opened. The address bar, `get_results` and the list of results are about that name.
+
+A panel on the right (on a phone, from the bottom) shows one thing at a time: the evidence for a domain, the endings, the settings, or how tiptil checks. The page behind it stays in use on a wide screen.
+
+A name has no spaces. If the field holds a few words, the button joins them and checks the names that this gives (`quiet backup` gives `quietbackup` and `quiet-backup`). If the visitor connected an AI model of their own (Ollama) in the settings, the button reads `suggest names` instead. An agent does not need this: think of names yourself and call `compare_names`.
+
+The sheet has a `data-check` attribute with the state of the current search:
 
 - `idle`: no check yet.
 - `checking`: the check is running. Wait.
@@ -117,7 +131,7 @@ The results section has a `data-check` attribute with the state of the check:
 - `error`: the check stopped with an error.
 - `invalid`: the link could not start a check. The name is not valid (the form shows why), or the link has no ending that tiptil checks.
 
-Each result is an `article` element with `data-domain` (for example `lumen.io`) and `data-status`:
+Each result of the current search is an `article` element with `data-domain` (for example `lumen.io`) and `data-status`:
 
 | `data-status` | Label on the page | Meaning |
 | --- | --- | --- |

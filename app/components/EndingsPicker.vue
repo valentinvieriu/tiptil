@@ -1,202 +1,159 @@
 <template>
-  <Combobox
-    v-model:open="isOpen"
-    v-model:value="endings"
-    v-model:query="query"
-    multiple
-    keep-query
-    :items="ITEMS"
-    presentation="auto"
-    @open-change="handleOpenChange"
-    @open-change-complete="open => open || button?.focus()"
-  >
-    <div>
-      <ComboboxTrigger ref="trigger" class="tt-btn picker-toggle">
-        choose endings
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
-      </ComboboxTrigger>
+  <div class="endings-top">
+    <Input
+      v-model="query"
+      type="search"
+      class="endings-filter mono"
+      aria-label="Filter endings"
+      placeholder="Filter, for example .de"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+    />
+    <span class="endings-count">{{ endings.length }} selected</span>
+    <Button class="tt-link endings-clear" :disabled="endings.length === 0" @click="endings = []">clear all</Button>
+  </div>
 
-      <ComboboxContent class="page-popup picker" :anchor="button" side="bottom" align="start" :side-offset="8">
-        <div class="picker-top">
-          <ComboboxInput
-            :autofocus="!isTouch"
-            class="picker-filter mono"
-            aria-label="Filter endings"
-            placeholder="Filter, for example .de"
-            autocomplete="off"
-            spellcheck="false"
-          />
-          <span class="picker-summary">{{ endings.length }} selected</span>
-          <Button class="tt-link" :disabled="endings.length === 0" @click="endings = []">clear all</Button>
-          <Button class="tt-btn tt-btn-sm picker-done" @click="isOpen = false">done</Button>
-        </div>
+  <!-- A whole group in one press. -->
+  <div class="endings-groups">
+    <Toggle
+      v-for="group in TLD_GROUPS"
+      :key="group.key"
+      class="tt-btn tt-btn-sm"
+      :pressed="hasAll(group)"
+      :aria-label="group.label"
+      @pressed-change="pressed => setGroup(group, pressed)"
+    >
+      all {{ group.tlds.length }} {{ group.label }}
+    </Toggle>
+  </div>
 
-        <ComboboxEmpty class="picker-empty">No endings match “{{ query }}”.</ComboboxEmpty>
-        <ComboboxList class="picker-groups" aria-label="Endings">
-          <ComboboxGroup v-for="group in TLD_GROUPS" :key="group.key" class="picker-group">
-            <div class="picker-group-head">
-              <span class="picker-letter" aria-hidden="true">{{ GROUP_LETTERS[group.key] }}</span>
-              <ComboboxGroupLabel class="picker-group-name tt-caps">{{ group.label }}</ComboboxGroupLabel>
-              <ComboboxSelectAll class="tt-link picker-all">all</ComboboxSelectAll>
-              <span class="picker-group-blurb">{{ group.blurb }}</span>
-            </div>
-            <div class="picker-chips">
-              <ComboboxItem v-for="tld in group.tlds" :key="tld" class="picker-chip mono" :value="tld" :label="tld">
-                {{ tld }}
-              </ComboboxItem>
-            </div>
-          </ComboboxGroup>
-        </ComboboxList>
-      </ComboboxContent>
-    </div>
-  </Combobox>
+  <p v-if="groups.length === 0" class="endings-empty" role="status">No endings match “{{ query }}”.</p>
+  <Listbox v-model:value="chosen" multiple orientation="horizontal" class="endings-list" aria-label="Chosen endings">
+    <ListboxGroup v-for="group in groups" :key="group.key" class="endings-group">
+      <div class="endings-group-head">
+        <span class="endings-letter" aria-hidden="true">{{ GROUP_LETTERS[group.key] }}</span>
+        <ListboxGroupLabel class="tt-caps">{{ group.label }}</ListboxGroupLabel>
+      </div>
+      <p class="endings-blurb">{{ group.blurb }}</p>
+      <div class="endings-chips">
+        <ListboxItem v-for="tld in group.shown" :key="tld" :value="tld" :label="tld" class="ending mono">
+          {{ tld }}
+        </ListboxItem>
+      </div>
+    </ListboxGroup>
+  </Listbox>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
-import { GROUP_LETTERS, TLD_GROUPS } from '~/utils/resultPresentation'
+import { computed, ref } from 'vue'
+import { GROUP_LETTERS, TLD_GROUPS, type TldGroup } from '~/utils/resultPresentation'
 
 const endings = defineModel<string[]>({ required: true })
 const query = ref('')
-const isOpen = ref(false)
 
-// The filter sits inside the popup, so the popup hangs from the button, and
-// focus goes back there.
-const trigger = useTemplateRef<ComponentPublicInstance>('trigger')
-const button = computed(() => (trigger.value?.$el as HTMLButtonElement | undefined) ?? null)
-// On a touch screen, focus in the filter would bring up the keyboard over the list.
-const isTouch = ref(false)
+const groups = computed(() => {
+  const text = query.value.trim().toLowerCase()
+  return TLD_GROUPS.map(group => ({ ...group, shown: group.tlds.filter(tld => tld.includes(text)) })).filter(
+    group => group.shown.length > 0,
+  )
+})
 
-const handleOpenChange = (open: boolean) => {
-  if (!open) return
-  query.value = ''
-  isTouch.value = window.matchMedia('(pointer: coarse)').matches
+// The list knows only the endings that match the filter, so the others are kept here.
+const shown = computed(() => new Set(groups.value.flatMap(group => group.shown)))
+const chosen = computed({
+  get: () => endings.value.filter(tld => shown.value.has(tld)),
+  set: tlds => (endings.value = [...endings.value.filter(tld => !shown.value.has(tld)), ...tlds]),
+})
+
+const hasAll = (group: TldGroup) => group.tlds.every(tld => endings.value.includes(tld))
+const setGroup = (group: TldGroup, pressed: boolean) => {
+  const others = endings.value.filter(tld => !group.tlds.includes(tld))
+  endings.value = pressed ? [...others, ...group.tlds] : others
 }
-
-// Also given as data, so an agent can read and choose endings while the list is closed.
-const ITEMS = TLD_GROUPS.map(group => ({
-  type: 'group' as const,
-  label: group.label,
-  items: group.tlds.map(tld => ({ value: tld, label: tld })),
-}))
 </script>
 
-<!-- Not scoped: as a sheet, the library moves the filter into a header of its own. -->
-<style>
-.picker-toggle {
-  width: 100%;
-  min-height: 52px;
-}
-
-.picker-toggle svg {
-  transition: transform 160ms ease;
-}
-
-.picker-toggle[data-open] svg {
-  transform: rotate(180deg);
-}
-
-.picker {
-  display: flex;
-  flex-direction: column;
-  width: min(520px, calc(100vw - 24px));
-  max-height: min(560px, var(--available-height, 560px));
-  overflow: hidden;
-  padding: 0;
-  color: var(--tt-ink);
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius-panel);
-  background: var(--tt-paper-hi);
-}
-
-.picker-top {
+<style scoped>
+/* Stays on top of the list, over the panel's own padding. */
+.endings-top {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
   align-items: center;
-  padding: 12px 14px;
-  border-bottom: 1.5px solid var(--tt-ink);
+  margin: -20px -22px 0;
+  padding: 16px 22px 12px;
+  background: var(--tt-paper-hi);
 }
 
-.picker-filter {
-  flex: 1 1 160px;
+.endings-filter {
+  flex: 1 1 100%;
   min-width: 0;
-  height: 36px;
-  padding: 0 10px;
+  height: 44px;
+  padding: 0 12px;
   border: 1.5px solid var(--tt-ink);
   border-radius: var(--tt-radius);
   color: var(--tt-ink);
   background: var(--tt-paper);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
-.picker-filter:focus {
+.endings-filter:focus {
   outline: 2px solid var(--tt-biro);
   outline-offset: 2px;
 }
 
-.picker-summary {
+.endings-count {
   color: var(--tt-ink-2);
-  font-size: 0.82rem;
+  font-size: 0.87rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.picker-groups {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 2px 14px 14px;
-  overscroll-behavior: contain;
+.endings-clear {
+  margin-left: auto;
 }
 
-.picker-group-head {
+.endings-groups {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tt-hair);
+}
+
+.endings-groups [data-pressed] {
+  color: var(--tt-paper);
+  background: var(--tt-ink);
+}
+
+.endings-empty {
+  color: var(--tt-ink-2);
+}
+
+.endings-group {
+  padding: 18px 0;
+}
+
+.endings-group + .endings-group {
+  border-top: 1px solid var(--tt-hair);
+}
+
+.endings-group-head {
+  display: flex;
+  gap: 10px;
   align-items: center;
-  padding: 14px 0 10px;
 }
 
-.picker-group-blurb {
-  width: 100%;
-  color: var(--tt-ink-2);
-  font-size: 0.8rem;
-}
-
-.picker-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.picker-chip {
-  min-width: 52px;
-  height: 30px;
-  padding: 0 9px;
-  border: 1.2px solid var(--tt-ink-3);
-  border-radius: 4px;
-  color: var(--tt-ink-2);
-  background: transparent;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition:
-    color 140ms ease,
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
-
-.picker-chip:hover {
-  border-color: var(--tt-ink);
-  color: var(--tt-ink);
-}
-
-.picker-letter {
-  display: inline-grid;
+.endings-letter {
+  display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
   border: 1.5px solid var(--tt-red);
-  border-radius: 3px;
+  border-radius: var(--tt-radius-stamp);
   color: var(--tt-red-ink);
   font-family: var(--tt-display);
   font-size: 0.85rem;
@@ -204,72 +161,45 @@ const ITEMS = TLD_GROUPS.map(group => ({
   font-weight: 850;
 }
 
-.picker-group {
-  padding-bottom: 12px;
+.endings-blurb {
+  margin: 4px 0 10px;
+  color: var(--tt-ink-2);
+  font-size: 0.87rem;
 }
 
-.picker-group + .picker-group {
-  border-top: 1px solid var(--tt-hair);
+.endings-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.picker-group-name {
-  font-size: 0.95rem;
-}
-
-.picker-all {
-  margin-left: auto;
-}
-
-.picker-chip {
+.ending {
   display: inline-grid;
   place-items: center;
+  min-width: 52px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1.2px solid var(--tt-ink-3);
+  border-radius: 4px;
+  color: var(--tt-ink-2);
+  font-size: 0.83rem;
+  cursor: pointer;
 }
 
-.picker-chip[data-selected] {
+.ending:hover {
+  border-color: var(--tt-ink);
+  color: var(--tt-ink);
+}
+
+.ending[data-selected] {
   border-color: var(--tt-ink);
   color: var(--tt-paper);
   background: var(--tt-ink);
 }
 
-/* The keyboard's place in the list. Focus itself stays in the filter. */
-.picker[data-modality='keyboard'] :is(.picker-chip, .picker-all)[data-highlighted] {
-  outline: 2px solid var(--tt-biro);
-  outline-offset: 2px;
-}
-
-.picker-empty:not(:empty) {
-  margin: 12px 14px;
-  color: var(--tt-ink-2);
-  font-size: 0.875rem;
-}
-
-/* Above its button, the filter would move each time the list gets shorter. */
-.picker[data-side='top'] {
-  height: min(560px, var(--available-height, 560px));
-}
-
-/* On a small touch screen the list comes up as a sheet, with its own way out. */
-.picker[data-presentation='sheet'] {
-  width: 100%;
-  height: 72vh;
-}
-
-.picker [data-slot='combobox-header'] {
-  padding: 14px 14px 0;
-}
-
-.picker [data-slot='combobox-header'] .picker-filter {
-  width: 100%;
-  height: 44px;
-  font-size: 1rem;
-}
-
-.picker-done {
-  display: none;
-}
-
-.picker[data-presentation='sheet'] .picker-done {
-  display: inline-flex;
-  margin-left: auto;
+@media (pointer: coarse) {
+  .ending {
+    height: 40px;
+  }
 }
 </style>

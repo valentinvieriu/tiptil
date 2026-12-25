@@ -1,14 +1,15 @@
-import { computed, ref, watch } from 'vue'
-import { compareTlds, type TldGroup } from '~/utils/resultPresentation'
-import { parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
+import { computed, ref, watch, type Ref } from 'vue'
+import { compareTlds } from '~/utils/resultPresentation'
+import { joinWords, parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
 import { popularTLDs } from '~/utils/tlds'
 
 const ENDINGS_KEY = 'tiptil:endings'
 
-export interface SearchRequest {
-  label: string
-  tlds: string[]
-}
+// One name, or a text with spaces: a description, or a name of several words.
+export type SearchRequest =
+  | { kind: 'name'; label: string }
+  // The names that its words give when they are joined.
+  | { kind: 'phrase'; text: string; labels: string[] }
 
 export interface NameProblem {
   message: string
@@ -18,9 +19,12 @@ export interface NameProblem {
   soft?: boolean
 }
 
-export type GroupState = 'all' | 'some' | 'none'
+const NOT_LATIN: NameProblem = {
+  message: 'tiptil cannot check accented or non-Latin letters yet.',
+  suggestions: [],
+}
 
-const findProblem = (label: string): NameProblem | null => {
+export const findNameProblem = (label: string): NameProblem | null => {
   if (!label) return null
 
   if (/\s/.test(label)) {
@@ -33,7 +37,7 @@ const findProblem = (label: string): NameProblem | null => {
   }
 
   if (/\P{ASCII}/u.test(label)) {
-    return { message: 'tiptil cannot check accented or non-Latin letters yet.', suggestions: [] }
+    return NOT_LATIN
   }
 
   if (/[^a-z0-9-]/.test(label)) {
@@ -59,8 +63,10 @@ const findProblem = (label: string): NameProblem | null => {
 /**
  * The name and the endings to check. The form shows this state, and links and
  * agents change the same state, so all of them follow the same rules.
+ *
+ * `canSuggest`: an AI model is connected, so any text can be searched for.
  */
-export const useSearchForm = () => {
+export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<boolean> } = {}) => {
   const name = ref('')
   const endings = ref<string[]>([...popularTLDs])
   const attempted = ref(false)
@@ -68,16 +74,21 @@ export const useSearchForm = () => {
   const chosen = computed(() => new Set(endings.value))
   const orderedEndings = computed(() => [...endings.value].sort(compareTlds))
 
-  const parsed = computed(() => parseDomainInput(name.value))
+  const isPhrase = computed(() => /\S\s+\S/.test(name.value))
+  const joined = computed(() => (isPhrase.value ? joinWords(name.value) : []))
+  const parsed = computed(() => parseDomainInput(isPhrase.value ? '' : name.value))
   const knownSuffix = computed(() => toKnownEnding(parsed.value.suffix) ?? '')
   const addsSuffix = computed(() => Boolean(knownSuffix.value) && !chosen.value.has(knownSuffix.value))
-  // How many domains a check covers, with an ending that was typed in the name.
+  // How many endings a check covers, with one that was typed in the name.
   const count = computed(() => endings.value.length + (addsSuffix.value ? 1 : 0))
 
-  const problem = computed(() => findProblem(parsed.value.label))
+  const problem = computed(() => {
+    if (!isPhrase.value) return findNameProblem(parsed.value.label)
+    return canSuggest.value || joined.value.length > 0 ? null : NOT_LATIN
+  })
   const visibleProblem = computed(() => (problem.value?.soft && !attempted.value ? null : problem.value))
   const label = computed(() => (problem.value ? '' : parsed.value.label))
-  const canSubmit = computed(() => Boolean(parsed.value.label) && count.value > 0)
+  const canSubmit = computed(() => (isPhrase.value || Boolean(parsed.value.label)) && count.value > 0)
 
   // What tiptil made of the input, when that is not what was typed.
   const note = computed(() => {
@@ -95,34 +106,18 @@ export const useSearchForm = () => {
       : `tiptil will check ${quoted}.`
   })
 
-  // The first ending can print behind the typed name while the name is plain.
-  const isPlainName = computed(() => !parsed.value.suffix && !parsed.value.rewritten && !problem.value)
-
-  const countInGroup = (group: TldGroup): number => group.tlds.filter(tld => chosen.value.has(tld)).length
-
-  const groupState = (group: TldGroup): GroupState => {
-    const chosenCount = countInGroup(group)
-    if (chosenCount === 0) return 'none'
-    return chosenCount === group.tlds.length ? 'all' : 'some'
-  }
-
-  const setGroup = (group: TldGroup, on: boolean) => {
-    const members = new Set(group.tlds)
-    endings.value = on
-      ? Array.from(new Set([...endings.value, ...group.tlds]))
-      : endings.value.filter(tld => !members.has(tld))
-  }
-
   /** Makes a request of the form, or returns null and shows why it cannot. */
   const submit = (): SearchRequest | null => {
     attempted.value = true
-    if (!parsed.value.label || problem.value) return null
+    if (!canSubmit.value || problem.value) return null
+    if (isPhrase.value) {
+      return { kind: 'phrase', text: name.value.trim().replace(/\s+/g, ' '), labels: joined.value }
+    }
     if (addsSuffix.value) endings.value = [...endings.value, knownSuffix.value]
-    if (endings.value.length === 0) return null
 
     name.value = parsed.value.label
     attempted.value = false
-    return { label: name.value.toLowerCase(), tlds: orderedEndings.value }
+    return { kind: 'name', label: name.value.toLowerCase() }
   }
 
   // Set when a link, not the visitor, changed the endings, so opening a
@@ -145,6 +140,9 @@ export const useSearchForm = () => {
       attempted.value = false
     }
   }
+
+  /** Adds endings that a tool asked for. The visitor did not choose them, so they are not remembered. */
+  const addEndings = (tlds: string[]) => fill({ tlds: Array.from(new Set([...endings.value, ...tlds])) })
 
   /** Reads the endings this device remembers and keeps them up to date. Call it once mounted. */
   const remember = () => {
@@ -173,17 +171,16 @@ export const useSearchForm = () => {
     endings,
     orderedEndings,
     count,
+    isPhrase,
+    joined,
     label,
     problem,
     visibleProblem,
     canSubmit,
     note,
-    isPlainName,
-    countInGroup,
-    groupState,
-    setGroup,
     submit,
     fill,
+    addEndings,
     remember,
   }
 }

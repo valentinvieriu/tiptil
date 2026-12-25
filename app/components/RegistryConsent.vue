@@ -1,7 +1,7 @@
 <template>
   <!-- Asking a registry reveals the name, so this question says what is
        revealed, and nothing is sent before the visitor agrees. -->
-  <AlertDialog :open="domains !== null" @open-change="open => open || emit('answer', false)">
+  <AlertDialog :open="domains !== null" @open-change="open => open || emit('answer', 'no')">
     <AlertDialogBackdrop class="page-backdrop" />
     <AlertDialogContent class="page-popup page-dialog consent">
       <AlertDialogTitle class="consent-title tt-display">
@@ -17,17 +17,21 @@
           (RDAP). A registry is the company that runs an ending, such as .com. Each registry can record the domain, your
           IP address, and the time.
         </template>
-        If you agree, tiptil will not ask again on this device.
       </AlertDialogDescription>
+      <p class="consent-body">
+        tiptil can also do this for you after each search, for up to {{ MAX_AUTO_REGISTRY_LOOKUPS }} domains that look
+        free or unsure. You can switch it off in the settings.
+      </p>
       <div class="consent-actions">
-        <!-- Only the visitor can agree: an agent's press on this button fails. -->
+        <!-- Only the visitor can agree: an agent's press on these two fails. -->
         <Button
-          class="tt-btn tt-btn-ink tt-btn-sm"
-          :data-agent-confirm="`Sends ${shown.single || `${shown.count} domains`}, the visitor's IP address and the time to ${shown.single ? 'the registry' : 'the registries'}`"
-          @click="emit('answer', true)"
+          class="tt-btn tt-btn-ink"
+          :data-agent-confirm="`${sends}, and does the same for up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains after each search`"
+          @click="emit('answer', 'always')"
         >
-          {{ shown.single ? 'ask the registry' : 'ask the registries' }}
+          yes, after each search
         </Button>
+        <Button class="tt-btn" :data-agent-confirm="sends" @click="emit('answer', 'once')">only this time</Button>
         <AlertDialogClose class="tt-link">not now</AlertDialogClose>
       </div>
     </AlertDialogContent>
@@ -35,7 +39,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { ConsentAnswer } from '~/composables/useRegistryLookups'
+import { MAX_AUTO_REGISTRY_LOOKUPS } from '~/config/appConfig'
 import { getDomainTld } from '~/utils/resultPresentation'
 
 const props = defineProps<{
@@ -45,7 +51,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  answer: [agreed: boolean]
+  answer: [answer: ConsentAnswer]
 }>()
 
 const describe = () => {
@@ -68,6 +74,11 @@ watch(
     if (domains) shown.value = describe()
   },
 )
+
+const sends = computed(() => {
+  const { single, count } = shown.value
+  return `Sends ${single || `${count} domains`}, the visitor's IP address and the time to ${single ? 'the registry' : 'the registries'}`
+})
 </script>
 
 <style scoped>
@@ -83,16 +94,17 @@ watch(
 
 .consent-body {
   max-width: 62ch;
-  margin: 6px 0 0;
+  margin: 10px 0 0;
   color: var(--tt-ink-2);
-  font-size: 0.86rem;
+  font-size: 0.93rem;
   line-height: 1.55;
 }
 
 .consent-actions {
-  margin-top: 18px;
+  margin-top: 20px;
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   align-items: center;
 }
 </style>

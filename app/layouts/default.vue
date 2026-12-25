@@ -28,24 +28,27 @@ import { hint } from '~/utils/hint'
  * Grey newsprint and soft ink. Red is the printer's spot colour and marks
  * only the halls; ballpoint blue is the hand that circles what is free.
  * Taken names are struck through in graphite, so they recede.
+ * In the dark theme, the same catalog is printed on ink-soaked charcoal stock.
  */
 :root {
-  color-scheme: light;
-  --tt-paper: #e5e1d7;
-  --tt-paper-hi: #eeebe4;
-  --tt-paper-lo: #d8d3c7;
-  --tt-ink: #1b1a18;
-  --tt-ink-2: #4c4843;
-  --tt-ink-3: #635e56;
-  --tt-hair: #b9b4a9;
-  --tt-dot: rgb(27 26 24 / 0.17);
-  --tt-red: #c02f2a;
-  --tt-red-ink: #a82824;
-  --tt-on-red: #f3efe6;
-  --tt-biro: #2b3f9e;
-  --tt-biro-wash: rgb(43 63 158 / 0.08);
-  --tt-graphite: #7b766d;
-  --tt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .08 .42 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  color-scheme: light dark;
+  --tt-paper: light-dark(#e5e1d7, #1a1917);
+  --tt-paper-hi: light-dark(#eeebe4, #22211e);
+  --tt-paper-lo: light-dark(#d8d3c7, #131210);
+  --tt-ink: light-dark(#1b1a18, #e4dfd3);
+  --tt-ink-2: light-dark(#4c4843, #bdb7ab);
+  --tt-ink-3: light-dark(#635e56, #948e83);
+  --tt-hair: light-dark(#b9b4a9, #4a463f);
+  --tt-dot: light-dark(rgb(27 26 24 / 0.17), rgb(228 223 211 / 0.13));
+  --tt-red: light-dark(#c02f2a, #e0584d);
+  --tt-red-ink: light-dark(#a82824, #ea7a70);
+  --tt-on-red: light-dark(#f3efe6, #1a1917);
+  --tt-biro: light-dark(#2b3f9e, #9aabff);
+  --tt-biro-wash: light-dark(rgb(43 63 158 / 0.08), rgb(154 171 255 / 0.1));
+  --tt-graphite: light-dark(#7b766d, #8a847a);
+  --tt-grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .08 .42 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tt-grain-dark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .83 .3 0 0 0 -.11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tt-grain: var(--tt-grain-light);
 
   --tt-radius-panel: 10px;
   --tt-radius: 6px;
@@ -56,24 +59,21 @@ import { hint } from '~/utils/hint'
   --tt-mono: 'Red Hat Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
-/* Dark theme: the same catalog printed on ink-soaked charcoal stock. */
-:root.night {
+/* The visitor's choice in the settings wins over the system. */
+:root[data-color-scheme='light'] {
+  color-scheme: light;
+}
+
+:root[data-color-scheme='dark'] {
   color-scheme: dark;
-  --tt-paper: #1a1917;
-  --tt-paper-hi: #22211e;
-  --tt-paper-lo: #131210;
-  --tt-ink: #e4dfd3;
-  --tt-ink-2: #bdb7ab;
-  --tt-ink-3: #948e83;
-  --tt-hair: #4a463f;
-  --tt-dot: rgb(228 223 211 / 0.13);
-  --tt-red: #e0584d;
-  --tt-red-ink: #ea7a70;
-  --tt-on-red: #1a1917;
-  --tt-biro: #9aabff;
-  --tt-biro-wash: rgb(154 171 255 / 0.1);
-  --tt-graphite: #8a847a;
-  --tt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .83 .3 0 0 0 -.11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tt-grain: var(--tt-grain-dark);
+}
+
+/* light-dark() is for colours only. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme='light']) {
+    --tt-grain: var(--tt-grain-dark);
+  }
 }
 
 html,
@@ -266,6 +266,20 @@ b {
     color 140ms ease;
 }
 
+/* A button within a sentence. */
+.note-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: var(--tt-ink);
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .tt-link:hover:not(:disabled),
 .tt-link:is([data-open], [aria-expanded='true']) {
   text-decoration-color: var(--tt-ink);
@@ -276,7 +290,7 @@ b {
   opacity: 0.55;
 }
 
-/* What opens over the page: the endings list, the marks and the registry question. */
+/* What opens over the page: the registry question and the list of AI models. */
 .page-popup {
   border: 2px solid var(--tt-ink);
   border-radius: var(--tt-radius-panel);

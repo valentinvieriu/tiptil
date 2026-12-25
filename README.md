@@ -1,6 +1,6 @@
 # Tiptil - Check domain names without tipping anyone off
 
-[tiptil.app](https://tiptil.app) is a private domain availability checker built with Nuxt 4. It lets you check the availability of a name across many Top-Level Domains (TLDs) without telling a domain registrar which name you are looking at.
+[tiptil.app](https://tiptil.app) is a private domain availability checker built with Nuxt 4. It checks a name with many endings (top-level domains) at once, and it does so through DNS. Nothing that you type goes into the search box of a company that sells domains.
 
 *Tiptil* is Romanian for "on tiptoe": quietly, without making a sound.
 
@@ -14,8 +14,8 @@ Traditional domain searches often involve querying domain registrars directly, w
 Tiptil takes a different approach:
 
 - It uses DNS over HTTPS (DoH) to check domain availability directly from your browser
-- This method is more discreet and doesn't interact with domain registrars' WHOIS servers
-- It allows you to scout for domains without alerting registrars or potential competitors
+- Cloudflare and Google each get a DNS question, as they do for every website that people visit. No registrar search and no WHOIS server is involved
+- No tiptil server sees what you type, and there is no account and no tracking
 
 ## How It Works
 
@@ -25,16 +25,17 @@ Your browser asks two public DNS over HTTPS resolvers directly, and no tiptil se
 2. If there are none, it asks Google for a record that the registry itself answers. This finds domains that are registered but have broken nameservers.
 3. A domain counts as "likely free" only when both resolvers say that it does not exist. If they disagree or do not answer, tiptil says "unsure".
 
-For more certainty, you can ask the registry (RDAP). The registry can then log the domain, your IP address and the time, so tiptil asks you first.
+For more certainty, you can ask the registry (RDAP). The registry can then log the domain, your IP address and the time, so tiptil asks you first. If you say yes for each search, it settles the first 10 free or unsure domains of a name by itself.
 
 **Note:** DNS cannot prove that a domain is free. Domains that are reserved, expired a short time ago or switched off can look free, and DNS does not show a higher price. Always check with a registrar before you decide.
 
 ## Features
 
-- Check domain availability across multiple TLDs simultaneously
+- One sheet for all your ideas: every name is a row, every ending is a column
 - Choose from popular, country-specific, and custom modern TLDs
-- Stealth checking using DNS over HTTPS
-- Ready for AI agents: in a browser with WebMCP, an agent in the same tab can type a name, choose endings, run the check, and filter and save the results. Only you can agree to ask a registry. See [`llms.txt`](public/llms.txt)
+- Type a few words in place of a name, and tiptil joins them and checks the names that this gives
+- Optional name ideas from an AI model on your own computer, through [Ollama](https://ollama.com). It is off until you connect it in the settings, and every idea is checked before you see it as free
+- Ready for AI agents: in a browser with WebMCP, an agent in the same tab can check and compare names, choose endings, and save the results. Only you can agree to ask a registry. See [`llms.txt`](public/llms.txt)
 - Fast, client-side processing
 - Responsive design for desktop and mobile use
 

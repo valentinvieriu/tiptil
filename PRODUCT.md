@@ -22,14 +22,16 @@ Tiptil is free and has no revenue. Success means people trust the answers, inclu
 
 ## Positioning
 
-The way tiptil checks a name is the privacy guarantee. Lookups go straight from the browser to public resolvers (Cloudflare and Google), so no registrar and no tiptil server sees the name. Tiptil presents each answer as an inference from DNS, with its limits stated: "free" means DNS strongly suggests nobody registered the name, not that the registry guarantees it. A registry check (RDAP) gives more certainty, but only as an explicit, informed choice by the visitor.
+The way tiptil checks a name is the privacy guarantee. Lookups go straight from the browser to public resolvers (Cloudflare and Google), so no tiptil server sees the name, and nothing goes into the search box of a company that sells domains. Do not claim more than that: Cloudflare gets the DNS question, and Cloudflare also sells domains. Tiptil presents each answer as an inference from DNS, with its limits stated: "free" means DNS strongly suggests nobody registered the name, not that the registry guarantees it. A registry check (RDAP) gives more certainty, but only as an explicit, informed choice by the visitor.
 
 The name is Romanian for "on tiptoe": quietly, without making a sound.
 
 ## Operating Context
 
-- Core flow: type a name → choose TLD groups (popular, country, modern) → results arrive per ending → results are grouped as free, unsure and taken, with expiring, for-sale and parked names listed first among the taken ones → the visitor can ask the registry about free and unsure names (RDAP, after consent) → register through a registrar link, or save the name to a shortlist.
-- Single page. Checks run in a Web Worker in the browser. Definitive results are cached per domain for 5 minutes.
+- Core flow: type a name → it becomes a row on one sheet, with a mark for each chosen ending → the open row lists its results as free, unsure and taken, with expiring, for-sale and parked names first among the taken ones → the visitor can ask the registry about free and unsure names (RDAP, after consent) → register through a registrar link, or save the name to a shortlist.
+- A few words in place of a name are never refused. Without an AI model, tiptil joins them and checks the names that this gives. With one, it suggests names.
+- Name suggestions are an extra, off by default. They come from an AI model that the visitor runs with Ollama and connects in the settings. This is a better search, not a chat: one request gives one set of names on the sheet, and each name is checked with DNS. With AI off, the page mentions it only to someone who types a description.
+- One page. Settings, the endings, the explanation and the evidence for a domain open in a panel over it. Checks run in a Web Worker in the browser. Definitive results are cached per domain for 5 minutes.
 - Saved names and recent searches are kept in `localStorage` on the visitor's device only.
 - Hosting: static files on Cloudflare at tiptil.app. There is no Worker script and Workers Logs are off, so no code or log of tiptil's own sees a request. Cloudflare, as the host, still receives each page request. A search lives in the URL fragment (`#name=`), which browsers do not send. A hand-written `?name=` link does send the name to Cloudflare before the page moves it into the fragment.
 - Registrar links are for convenience only and carry no affiliate relationship: Namecheap for the TLDs it supports, and domainr.com otherwise. A for-sale name links to the address its owner published in DNS, when there is one. A link sends the name to that site only when the visitor clicks it.
@@ -40,7 +42,8 @@ Hard commitments (confirmed; future work must never break these):
 
 - **Browser-only lookups.** DNS checks go from the visitor's browser straight to public DoH resolvers. No tiptil server sits in between. The page copy "Nothing passes through us" must stay true.
 - **Zero tracking.** No analytics, no accounts and no third-party requests on page load. Fonts are bundled for this reason. Saved names and history stay on the device.
-- **Registry contact needs consent.** RDAP lookups reveal the exact name to the registry, so they happen only after the visitor explicitly agrees. The consent screen says what the registry can log (the name, the IP address and the time), and the choice is remembered on the device. An AI agent that uses the page cannot agree for the visitor.
+- **Registry contact needs consent.** RDAP lookups reveal the exact name to the registry, so they happen only after the visitor explicitly agrees. The consent screen says what the registry can log (the name, the IP address and the time), and an agreement for good is remembered on the device. An AI agent that uses the page, or the visitor's own AI model, cannot agree for the visitor. The visitor can agree for one time or for good. After an agreement for good, tiptil asks by itself about the first 10 free or unsure domains of each name, so that a doubt is settled without another press. The same choice is a switch in the settings, and switching it off stops the lookups at once.
+- **AI stays on the visitor's side.** tiptil talks only to an Ollama address that the visitor entered, lists only models that run there (not Ollama's cloud models), and loads no AI code before the first request.
 
 Status words used in the product: **free** (DNS suggests available), **confirmed** (the registry has no record), **unsure** (DNS cannot tell), **taken**, **for sale** (taken; the owner says so in DNS), **parked** (taken, maybe for sale), **expiring** (the registration ended, but nobody else can register it yet), **reserved** (nobody has it, but the registry does not sell it), **error**. Expiring and reserved come only from a registry lookup. There is no word for premium prices, because neither DNS nor RDAP shows them.
 

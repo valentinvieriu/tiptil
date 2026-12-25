@@ -144,21 +144,6 @@ components:
     rounded: "{rounded.control}"
     padding: "0 52px 0 46px"
     height: "58px"
-  group-key:
-    backgroundColor: "transparent"
-    textColor: "{colors.press-black}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "0 11px 0 6px"
-    height: "36px"
-  group-key-all:
-    backgroundColor: "{colors.press-black}"
-    textColor: "{colors.newsprint}"
-  group-letter:
-    backgroundColor: "{colors.printers-red}"
-    textColor: "{colors.knockout-paper}"
-    rounded: "{rounded.stamp}"
-    size: "24px"
   ending-chip:
     backgroundColor: "transparent"
     textColor: "{colors.soft-ink}"
@@ -192,7 +177,12 @@ components:
     backgroundColor: "{colors.stamp-stock}"
     textColor: "{colors.soft-ink}"
     rounded: "{rounded.panel}"
-    padding: "16px 18px"
+    padding: "22px 24px"
+  side-panel:
+    backgroundColor: "{colors.stamp-stock}"
+    textColor: "{colors.press-black}"
+    padding: "20px 22px 32px"
+    width: "450px"
   saved-count:
     backgroundColor: "{colors.ballpoint-blue}"
     textColor: "{colors.newsprint}"
@@ -206,11 +196,11 @@ components:
 
 **Creative North Star: "The Marked-Up Catalog"**
 
-Tiptil is a catalog printed on grey newsprint and read with a pen. The name you type is printed once for every ending you choose, each as a numbered stamp in a lettered group, the way a convention circle catalog lists its tables. Answers come back as hand marks on that print. A ballpoint loop circles what is free. A graphite strike crosses out what is taken. A question mark sits on what is unsure. Everything else is soft black ink, 2px rules and one red spot colour, used the way a cheap two-colour print job would use it.
+Tiptil is a catalog printed on grey newsprint and read with a pen. Everything is on one sheet: each name is a row, each ending is a column, and where they meet there is a stamp. Answers come back as hand marks on that print. A ballpoint loop circles what is free. A graphite strike crosses out what is taken. A question mark sits on what is unsure. Everything else is soft black ink, 2px rules and one red spot colour, used the way a cheap two-colour print job would use it.
 
-The mood is **discreet**. The page stays quiet because the paper is grey, not white, the ink is soft, and the only saturated colours are a small red for the printer's structure and a single ballpoint blue for marks. It does not whisper in italic serif or lowercase phrases. The voice is plain condensed caps at small sizes, and the one loud element is the page question. The page is dense like a printed listing: three columns ruled apart in ink, stamps packed in a grid, and tight captions under every cell.
+The mood is **discreet**. The page stays quiet because the paper is grey, not white, the ink is soft, and the only saturated colours are a small red for the printer's structure and a single ballpoint blue for marks. It does not whisper in italic serif or lowercase phrases. The voice is plain condensed caps at small sizes, and the one loud element is the page question. The sheet is dense like a printed listing, and everything around it has room. Faint guide holes at both ends of a row remind of a loom card or a punched card. They are a hint, not a theme.
 
-The light "newsprint" edition is the default. The dark edition is the same catalog printed on ink-soaked charcoal stock, with pale ink, a lighter red and gel-pen blue. The system follows the visitor's system preference until they choose. The look rejects three things the user named: a registrar storefront (bright banners, green success ticks, BUY NOW urgency, cart upsells), the hacker-terminal cliché (green-on-black, an interface set entirely in mono), and generic SaaS gradients (purple-blue heroes, glassmorphism, stock dashboard chrome).
+There are two editions: light "newsprint", and the same catalog printed on ink-soaked charcoal stock, with pale ink, a lighter red and gel-pen blue. The page follows the visitor's system until they choose one in the settings. The look rejects three things the user named: a registrar storefront (bright banners, green success ticks, BUY NOW urgency, cart upsells), the hacker-terminal cliché (green-on-black, an interface set entirely in mono), and generic SaaS gradients (purple-blue heroes, glassmorphism, stock dashboard chrome).
 
 **Key Characteristics:**
 - Grey newsprint with visible paper grain; soft black ink; flat, with no structural shadows.
@@ -224,31 +214,31 @@ The light "newsprint" edition is the default. The dark edition is the same catal
 A low-chroma warm-grey paper-and-ink ramp carries the whole page; red and ballpoint blue are spent like a second and third plate, each with one job.
 
 ### Primary
-- **Ballpoint Blue** (`ballpoint-blue`; dark edition `gel-pen-blue`): the hand. It draws the loops around free stamps, the double loop on confirmed ones, the ? on unsure ones, the $ on names for sale, the small clock on expiring ones, the price tag on parked ones, the rings that dot the i's of the wordmark, and the loop around the "free" group title. It also colours what the pen has marked in text: the ending of a free name, the "likely free" state word, the free count, the filled save star, the saved count box, the text caret, the selection and the focus ring. **Ballpoint Wash** (`ballpoint-wash`) tints a result row for a moment when you arrive at it from its stamp.
+- **Ballpoint Blue** (`ballpoint-blue`; dark edition `gel-pen-blue`): the hand. It draws the loops around free stamps, the double loop on confirmed ones, the ? on unsure ones, the $ on names for sale, the small clock on expiring ones, the price tag on parked ones, the rings that dot the i's of the wordmark. It also colours what the pen has marked in text: the ending of a free name, the "likely free" state word, the free count, the filled save star, a saved stamp, the saved count box, the text caret, the selection and the focus ring. **Ballpoint Wash** (`ballpoint-wash`) tints a result row for a moment when you arrive at it from its stamp.
 
 ### Secondary
-- **Printer's Red** (`printers-red`; dark edition `night-printers-red`): the spot colour. It fills the group letter blocks (A, B, C) in the catalog, the group keys and the Progress plan, draws the 2px rule under the masthead, the dotted route across the Progress plan, the latest footprint and the stop dot. Type knocked out of it uses **Knockout Paper** (`knockout-paper`).
-- **Red for Type** (`printers-red-type`; dark edition `night-printers-red-type`): Printer's Red darkened (or lightened at night) so small type passes contrast. It is used for the group letters in legends, the "Now checking" line, and, as the one functional exception, for errors: the invalid field border and note, the danger notice, the "registered" fact, and a confirming "clear".
+- **Printer's Red** (`printers-red`; dark edition `night-printers-red`): the spot colour. It draws the 2px rule under the masthead and above the explanation on the first page, and the letter boxes (A, B, C) in the list of endings.
+- **Red for Type** (`printers-red-type`; dark edition `night-printers-red-type`): Printer's Red darkened (or lightened at night) so small type passes contrast. It is used for the group letters and, as the one functional exception, for errors: the invalid field border and note, the danger notice and the "registered" fact.
 
 ### Tertiary
-- **Graphite** (`graphite`; dark edition `night-graphite`): the pencil that crosses out taken names. It draws the strikes and their thin lifted tails over taken stamps, the strike on Progress tables, and the line-through on taken endings. It is never used for text.
+- **Graphite** (`graphite`; dark edition `night-graphite`): the pencil that crosses out taken names. It draws the strikes and their thin lifted tails over taken stamps, the line-through on taken endings, and the shadow inside a guide hole. It is never used for text.
 
 ### Neutral
 - **Newsprint** (`newsprint`; dark edition `night-newsprint`): the page, under a fractal-noise grain. It is also the `theme-color`.
-- **Stamp Stock** (`stamp-stock`): lighter paper inside anything printed as a box: stamps, the search field, notices, consent boxes, evidence, the ending picker.
-- **Pulp Shade** (`pulp-shade`): the darker stock of taken tables on the Progress plan.
+- **Stamp Stock** (`stamp-stock`): lighter paper inside anything printed as a box: stamps, the search field, the details under an open row, notices, the consent question and the side panel.
+- **Pulp Shade** (`pulp-shade`): the darker stock under a hovered item.
 - **Press Black** (`press-black`; dark edition `night-press-ink`): text, every border and rule, and the fill of the one solid button.
 - **Soft Ink** (`soft-ink`): the lede, notes, explanations and the shared label part of a domain name.
-- **Worn Ink** (`worn-ink`): counts, codes, pending stamps and taken stamp type. It still passes 4.5:1 on both papers.
-- **Pencil Hairline** (`pencil-hairline`): 1px dividers between result rows, saved items and picker groups.
+- **Worn Ink** (`worn-ink`): counts, pending stamps and taken stamp type. It still passes 4.5:1 on both papers.
+- **Pencil Hairline** (`pencil-hairline`): 1px dividers between rows of the sheet, results and parts of the side panel, and the guide holes.
 - **Halftone Dot** (`halftone-dot`): the 4px dot screen printed on taken stamps.
 
-Every neutral has a `night-*` twin. Add both when you add a token.
+Every colour has a `night-*` twin. In the code, one token holds both as a `light-dark()` pair. Give both when you add a token.
 
 ### Named Rules
 **The Hand Is Blue Rule.** Ballpoint blue means a mark made by a hand: tiptil's pen answering, or the visitor's own caret, selection, focus and saves. Never use it for structure, headings or decoration.
 
-**The Spot Colour Rule.** Printer's Red is the printer's structure: group letters, the masthead rule and the Progress plan's route and position. Its type-weight twin also marks errors. It never marks a result as free or taken.
+**The Spot Colour Rule.** Printer's Red is the printer's structure: group letters, the masthead rule and the rule above the explanation. Its type-weight twin also marks errors. It never marks a result as free or taken.
 
 **The Pencil Recedes Rule.** Taken is shown by graphite strikes, halftone and Worn Ink, so it steps back. Taken never gets a colour of its own.
 
@@ -261,14 +251,14 @@ Every neutral has a `night-*` twin. Add both when you add a token.
 **Character:** One grotesque family set at different widths gives the catalog both of its voices: condensed black caps for what is printed big (the page question, headings, stamp endings, codes) and a near-normal width for plain reading. Red Hat Mono appears only where a domain name appears, so names line up as exact strings. Both families are bundled with the app and never fetched from a font CDN.
 
 ### Hierarchy
-- **Display** (850, `clamp(3.1rem, 5vw, 5.3rem)`, line-height 0.86, uppercase): the page question "Is your name still free?", on three lines with balanced wrapping. One per page; 3.2rem on phones.
-- **Headline** (850, 1.45 to 2.6rem, line-height 0.82 to 0.95, uppercase): the masthead title (2.6rem), the "Endings" header (2.1rem), result group titles (1.9rem), consent titles (1.45rem) and the "nothing looks free" line (1.6rem).
-- **Title** (800, width 75, 1.05rem, uppercase, 0.02em): panel headings such as Progress, Saved and How it works.
-- **Lede** (400, width 94, 1.02rem, line-height 1.55, max 40ch): the sentence under the page question, in Soft Ink.
+- **Display** (850, `clamp(3.3rem, 7.6vw, 7.2rem)`, line-height 0.88, uppercase): the page question "Is your name still free?". Only the first page shows it; after a search the room belongs to the sheet.
+- **Headline** (850, 1.45 to 2.2rem, line-height 0.9, uppercase): the reasons on the first page (2.2rem), "Most are taken." (2.1rem), the title of the side panel (1.9rem) and the consent question (1.45rem). The title of the explanation is larger (`clamp(2.9rem, 6.4vw, 6.1rem)`).
+- **Title** (700, width 75, 0.9 to 1.07rem, uppercase, 0.02em): headings in the side panel and of the lists.
+- **Lede** (400, width 94, 1.13rem, line-height 1.55, max 60ch): the reasons on the first page, in Soft Ink.
 - **Body** (400, width 94, 15px, line-height 1.5): notes, explanations, consent and evidence text at 0.84 to 0.9rem, lines up to 62 to 70ch. `strong` is 650.
-- **Label** (700, width 75, 0.72 to 0.86rem, uppercase, 0.02em, tabular figures): codes such as A-01, state words, key entries, nav links, buttons, facts and counts.
-- **Stamp** (800, width 62, sized to the stamp): the ending printed inside a stamp. Its size is a share of the stamp's width (34% for three characters down to 12% for eleven or more), so long endings still fit.
-- **Name** (Red Hat Mono 400, 1.3rem, line-height 1.2): a domain name in a result row and in the search field. The label is Soft Ink; the ending is 600 in Press Black, or in Ballpoint Blue when free.
+- **Label** (700, width 75, 0.72 to 0.86rem, uppercase, 0.02em, tabular figures): state words, the names of the marks, nav links, buttons, facts and counts.
+- **Stamp** (800, width 62, 10 to 16px): the ending printed inside a stamp and at the head of its column. Long endings are set smaller, so each fits its column.
+- **Name** (Red Hat Mono 400, 1.13 to 1.5rem, line-height 1.2): a name at the start of a row, a domain in a result row, and the search field. The label is Soft Ink; the ending is 600 in Press Black, or in Ballpoint Blue when free.
 - **Wordmark** (900, width 62, line-height 0.8): "tiptil" in lowercase with dotless i's whose dots are hand-drawn ballpoint rings. 3.6rem in the masthead, 1.9rem in the imprint.
 
 ### Named Rules
@@ -280,26 +270,32 @@ Every neutral has a `night-*` twin. Add both when you add a token.
 
 ## Layout
 
-The page is a printed spread `min(100% - 48px, 1400px)` wide (32px of gutter under 640px). The masthead is a strip closed by a 2px red rule: the wordmark, a 2px vertical ink rule, "Domain checker" in condensed caps, the two-line tagline in label caps, and the nav at the right.
+The page is one column, `min(100% - 48px, 1392px)` wide (20px of gutter under 640px). The masthead is a strip closed by a 2px red rule: the wordmark at the left, "How it works" and "Settings" at the right.
 
-Below it, three columns sit side by side and are separated by 1.5px ink rules, like columns on a printed page: the index column (the page question, the form, then How it works on its own below it, `minmax(290px, 1fr)`), the catalog column (`1.9fr`), and the right rail (`minmax(280px, 0.95fr)`). Columns are 30px apart, with 30px of padding inside each rule. The rail holds the Progress panel and then the Saved panel, 22px apart, as one sticky unit 14px from the top. It is capped at the viewport height minus 28px and scrolls inside itself when the saved list grows long.
+**First page.** The page question, the search field with its button, and the sheet as a faint preview of what a check would fill. This is a complete first view. "Why trust a circle?" at its foot leads to three short reasons below it, one per row: DNS does the work, we never see it, the AI is your own.
 
-Under 1180px the rail dissolves and its panels become cells of a two-column spread. The left column runs index, Progress, Saved, How it works, and the catalog spans the right. The tagline hides. Under 820px everything stacks in the order index, catalog, Progress, Saved, How it works, so the answer comes right after the form, and a 2px ink rule separates the catalog and the side panels from what comes before them. Under 760px result rows stack, with actions moving below the name, spanning from the code column to the right edge so a free row's three actions stay on one line.
+**After a search.** The question and the reasons go. The search field stays at the top, and the sheet takes the rest.
 
-At every width, once a search exists, the **tally strip** sticks to the top of the catalog column. During a check it reads "Checking 12 of 40 · 3 free so far" (with the tiny footprints at 1180px and below). After the check it holds the tally as caption buttons ("21 free", "18 unsure", "66 taken"; zero counts hidden except free, the free count in Ballpoint Blue) that scroll to and focus each group title. With a result filter on, it counts the filtered rows, says "filtered" and offers "clear filter". In-page jumps (the tally, the masthead's Saved and How it works) scroll instead of changing the URL fragment, because the fragment holds the search.
+**The sheet.** A name column of 300px, then one column per ending, at most 92px wide, with 8px between them. Its head (the number of endings, "choose endings", and the endings) sticks to the top of the window. A row is one name. With more than 20 endings, the first 18 keep a column, and the others share one column per group that says how many are free. Under 1180px the heads go and the stamps wrap below the name. On a phone, a closed row shows its first ending and the free ones.
 
-**The Lists Stay Apart Rule.** Saved never sits next to the Recent names under the form. The two lists of names are kept in separate places at every width, so a saved name is never mistaken for a recent search.
+**The open row.** Pressing a name opens its details right under its row, on Stamp Stock: free, then unsure, then taken (closed). Rows of results sit in columns of at least 430px. When most endings are taken, a 360px box at the right offers other names.
 
-The catalog is an `auto-fill` grid of 92px-minimum stamps with 22px × 18px gaps, three columns on phones. Past 40 endings it packs: stamps become 70px wide at a 16:10 ratio with 12px × 10px gaps (four columns on phones), and captions drop their state word. Groups are ruled off by a 1.5px ink line under their header, 30px apart. Result groups sit 46px apart under a 2px rule. The spacing rhythm is 6, 8, 14, 22, 30 and 46px.
+**The side panel.** Details and choices lie over the page at the right, from top to bottom of the window. The page never moves for it. See Components.
+
+Saved names take no space until there are some. Then a switch "all names / saved 3" appears next to the search field.
+
+The spacing rhythm is 6, 8, 14, 22, 30 and 46px.
+
+**The Page Stays Put Rule.** Nothing that opens may move what the visitor just pressed. Details open below it, or in the side panel over the page.
 
 ## Elevation & Depth
 
-Tiptil is flat, like print. No element casts a drop shadow. Depth comes from the paper itself: Stamp Stock is lighter than Newsprint for anything printed as a box, Pulp Shade and halftone are darker for what has receded, and the grain sits under everything. Ink borders do the rest. The only `box-shadow` values in the system are inset second lines and a highlight ring, and both draw lines, not depth.
+Tiptil is flat, like print. No element casts a drop shadow. Depth comes from the paper itself: Stamp Stock is lighter than Newsprint for anything printed as a box, halftone is darker for what has receded, and the grain sits under everything. Ink borders do the rest. The only `box-shadow` values in the system are inset second lines and a highlight ring, and both draw lines, not depth.
 
 ### Shadow Vocabulary
-- **Double Line** (`box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-ink)`): a second ink line inside a box. Marks a hovered or pressed button, a half-picked group key and the focused search field. Small controls use 1.5px and 2.5px.
+- **Double Line** (`box-shadow: inset 0 0 0 2px var(--tt-paper), inset 0 0 0 3.5px var(--tt-ink)`): a second ink line inside a box. Marks a hovered or pressed button and the focused search field. Small controls use 1.5px and 2.5px.
 - **Paper Line** (`box-shadow: inset 0 0 0 2px var(--tt-paper)`): the hover state of solid ink buttons, a paper line cut inside the fill.
-- **Arrival Ring** (`box-shadow: 0 0 0 2px var(--tt-biro)` on a Ballpoint Wash): a result row you jumped to from its stamp.
+- **Arrival Ring** (`box-shadow: 0 0 0 2px var(--tt-biro)` on a Ballpoint Wash): a result row that the page points at, for a moment.
 
 ### Named Rules
 **The Double Line Rule.** A second line inside a box means pressed or active. Do not signal state with lift, glow or colour shift instead.
@@ -308,7 +304,7 @@ Tiptil is flat, like print. No element casts a drop shadow. Depth comes from the
 
 ## Shapes
 
-Everything is a printed box with near-square corners: 3px for stamps, count boxes, group letters and the numbered steps in How it works; 4px for ending chips, recent chips and variations; 6px for buttons, the search field and filter inputs; 8px for notices and evidence; 10px for panels and for everything that opens over the page (the consent question, the endings list, the key to the marks). Nothing is a pill. Borders are ink: 2px for panels, primary controls and major rules, 1.5px for stamps, notices, chips and column rules, and 1px Pencil Hairline for row dividers. Line style carries state. A dashed border means unsure or a warning, a dotted border means skipped, and a dashed 2px box holds "nothing looks free". The only curved forms are hand-drawn: loops, rings, the ?, the $, the footprints.
+Everything is a printed box with near-square corners: 3px for stamps, count boxes, group letters and the numbered steps in How it works; 4px for ending chips and variations; 6px for buttons, the search field and filter inputs; 8px for notices and the details of an open row; 10px for the consent question and the top corners of the side panel on a phone. Nothing is a pill. Borders are ink: 2px for panels, primary controls and major rules, 1.5px for stamps, notices, chips and column rules, and 1px Pencil Hairline for row dividers. Line style carries state. A dashed border means unsure or a warning, and a single dot means that nobody asked yet. The only curved forms are the guide holes and what is hand-drawn: loops, rings, the ?, the $.
 
 ## Components
 
@@ -316,68 +312,80 @@ Controls are printed boxes and underlined captions, with one solid ink fill per 
 
 ### Buttons
 - **Shape:** near-square (6px), 2px ink border, condensed caps at width 72 and weight 800.
-- **Ink** (`button-ink`): the one solid fill, Press Black with Newsprint type. It is the check button ("check 18 domains", 52px tall, full width on phones). The small version (`button-ink-sm`) agrees to the consent question ("ask the registry"). Hover cuts a paper line inside the fill.
-- **Box** (`button-box`, `button-box-sm`): a transparent box with an ink border. Used for Stop, Choose endings and Register (small, keeping the full 2px border, with an outward arrow). Hover or pressed adds the Double Line.
-- **Caption link** (`caption-link`): an underlined condensed caps label with a Worn Ink underline 4px below the baseline that darkens to Press Black on hover or when expanded. This is the default for everything secondary: "why?", "confirm", "show all", "not now", "clear".
+- **Ink** (`button-ink`): the one solid fill, Press Black with Newsprint type. It is the check button ("check 18 endings", full width on phones), Register in the side panel, and "yes, after each search" in the consent question. Hover cuts a paper line inside the fill.
+- **Box** (`button-box`, `button-box-sm`): a transparent box with an ink border. Used for "stop", "save", "only this time", and Register in a result row (small, with an outward arrow). Hover or pressed adds the Double Line.
+- **Caption link** (`caption-link`): an underlined condensed caps label with a Worn Ink underline 4px below the baseline that darkens to Press Black on hover or when expanded. This is the default for everything secondary: "why?", "choose endings", "show all", "not now", "clear".
 - **Hover / Focus:** 140ms ease on shadow, background and colour. Focus is a 2px Ballpoint Blue outline 3px out. Disabled drops to 45% opacity.
 
 ### Chips
-- **Group keys** (`group-key`): a 36px box with a red-outlined letter square, the group name in caps and a count. When all its endings are picked it fills with ink and its letter square fills red (`group-key-all`). When some are picked it gets the Double Line and a red letter.
-- **Ending chips** (`ending-chip`): 30px mono chips with a 1.2px Worn Ink border. When selected they fill with ink (`ending-chip-selected`).
-- **Recent and variation chips:** 30 to 32px mono boxes with an ink border that take the Double Line on hover.
+- **Whole groups:** small box buttons ("all 18 popular") that fill with ink when every ending of the group is chosen.
+- **Ending chips** (`ending-chip`): 32px mono chips (40px on touch screens) with a 1.2px Worn Ink border. When selected they fill with ink (`ending-chip-selected`).
+- **Variation chips:** 36px mono boxes with an ink border that take the Double Line on hover. Recent names are plain underlined words.
 
 ### Cards / Containers
-- **Corner Style:** 10px for panels and consent, 8px for notices and evidence.
-- **Background:** transparent on Newsprint for panels (Progress, Saved, How it works); Stamp Stock for notices, consent and evidence.
+- **Corner Style:** 10px for the consent question, 8px for notices and the details of an open row.
+- **Background:** Stamp Stock.
 - **Shadow Strategy:** none (see Elevation & Depth).
-- **Border:** 2px Press Black for panels and consent, 1.5px for notices and evidence. Warnings are dashed; the danger notice turns its border and bold text Red for Type.
-- **Internal Padding:** 14px × 16px for panels, 10px × 14px for notices, 16px × 18px for evidence, 22px × 24px for the consent question.
+- **Border:** 2px Press Black over the page, 1.5px on it. Warnings are dashed; the danger notice turns its border and bold text Red for Type.
+- **Internal Padding:** 14px × 18px for details, 10px × 14px for notices, 22px × 24px for the consent question.
 
 ### Inputs / Fields
-- **Style:** the search field is a 58px Stamp Stock box (54px on phones) with a 2px ink border, 6px corners, a search glass at the left and mono type at 1.3rem. Because the input is mono, a ghost ending in Worn Ink sits right after the typed text, followed by a "+17" count. A `/` key box sits on the right until you type.
+- **Style:** the search field is a Stamp Stock box with a 2px ink border, 6px corners and mono type. It takes a name or a few words, and grows with a long text. A `/` key box sits on the right until you type, then an X. One note below it says what the button will do.
 - **Focus:** the Double Line inside the field; keyboard focus adds the Ballpoint Blue outline.
 - **Error:** the border and the note below turn Red for Type, and suggestions appear as mono words underlined in Ballpoint Blue.
 - **Secondary fields** (result filter, picker filter): 36 to 38px, 1.5px ink border, 6px corners, focus with the blue outline 2px out.
 
+### Side Panel
+One panel for everything that would crowd the page: why a domain got its mark, the list of endings, the settings, how tiptil checks, and what the AI model thought. It is Stamp Stock with a 2px ink border on its open side, a head with a title and an X, and a body that scrolls by itself.
+
+- **Wide screens** (1000px and more): it lies over the right side of the page. The page is not dimmed and stays in use, so the visitor can press one mark after another. The ink border carries a small grip to change the width, and the device remembers it. Escape, the X, a press on empty page, or a second press on the same control closes it.
+- **Small screens:** a drawer over a dimmed page, from the right, or from the bottom on a phone, where it can be swiped away.
+- **Why a domain got its mark:** the stamp and its verdict large, one paragraph of meaning, the next steps (Register in ink, save, ask the registry), the facts, and a collapsible mono log. It opens with what each resolver said ("Cloudflare: no such domain · Google: no such domain") and shows only facts that apply. It never shows a score, so nothing reads as an accuracy figure.
+
 ### Over the Page
-- **Popups** (endings list, key to the marks): Stamp Stock with a 2px ink border and 10px corners, 8px from the button that opened them. They fade in over 140ms from 4px above. On a small touch screen they come up as a sheet from the bottom edge, with only a top border.
-- **Consent question:** a dialog in the middle of the page over a dimmed sheet, because nothing else can go on until it is answered. The focus starts on "not now".
+- **Consent question:** a dialog in the middle of the page over a dimmed sheet, because nothing else can go on until it is answered. Three answers: "yes, after each search", "only this time", "not now".
 - **Hints:** one small ink box with Newsprint type, 3px corners, shared by every control that needs a word of explanation. Never the only place for something important, since touch screens do not show it.
 - **Messages:** a Stamp Stock box in the bottom right corner with a 2px ink border and 8px corners. "Remove all" acts at once and offers "undo" here for 10 seconds.
 
 ### Navigation
 - **Masthead nav:** condensed caps links in Press Black, underlined only on hover. There are no pills or boxes.
-- **Theme toggle:** an 11px circle and the words "Dark theme". The circle is half inked by day and full at night; the words stay the same, so the control always has one name.
+- **Theme:** a segmented control in the settings: system, light, dark.
 - **Saved count:** a small Ballpoint Blue box with Newsprint figures, because saving is a mark you make.
-- **Mobile:** "How it works" hides and the nav wraps under the wordmark.
-- **Segmented filter:** joined 38px boxes sharing their 1.5px borders, with outer corners of 6px. The pressed segment fills with ink.
+- **Segmented controls:** joined 34 to 44px boxes sharing their 1.5px borders, with outer corners of 6px. The pressed segment fills with ink.
 
-### Stamp Catalog (signature)
-Every chosen ending is printed as a near-square stamp (4:3, 1.5px ink border, Stamp Stock) with its ending in condensed black caps, and a caption under it with its code (A-01) and, once answered, its state word. Groups open with a red letter block, the group name and a count, over a 1.5px ink rule. Before a check, the catalog is an unmarked preview with a first-run key that explains each mark. During a check, a key strip lists only the marks on the page, and "what do the marks mean?" opens the full key. As answers land, the pen draws over each stamp, running past its edges like a real biro. Free gets one of three hand-drawn loops (chosen per ending so a page never looks stamped); confirmed gets a second loop; unsure and error get a ? at the corner and a dashed border; taken gets a graphite strike with a thinner lifted tail, halftone and Worn Ink type. Three kinds of taken name add a blue mark to the strike, because they can still come to you: a price tag for parked, a $ for sale, a small clock for expiring. Reserved is crossed out twice in graphite, with no blue, because nobody can have it. Pending stamps print in Worn Ink, and skipped stamps are dotted at 45%. Hovering a marked stamp adds an ink outline 2px out, and clicking it jumps to its result row. For the keyboard the stamps are one stop: the arrow keys move between them and Enter jumps.
+### Stamp (signature)
+Where a name meets an ending there is a stamp: 36px high, 1.5px ink border, Stamp Stock, the ending in condensed black type. As answers land, the pen draws over it, running past its edges like a real biro.
 
-### Progress Plan (signature)
-The Progress panel is a floor plan of the check: one small table per ending, grouped behind red letter blocks, with aisles between the rows and a faint dotted red route snaking through them. As answers arrive, footprints walk the route (alternating left and right, 240ms fade-in each). The latest print is red, and a red dot marks where the walk has reached. Tables take miniature marks: a blue ring for free (two for confirmed), a dashed blue box for unsure, a graphite strike on Pulp Shade for taken, and a small blue mark at the corner for parked, for sale and expiring. Reserved gets a second strike. The foot of the panel reads "Checking 12 of 40" in tabular figures and carries the progressbar semantics. Below desktop width, the pinned strip repeats the idea as a row of tiny tilted prints.
+- **Free:** one of three hand-drawn loops (always the same for the same domain). **Confirmed:** a second loop.
+- **Unsure and error:** a ? at the corner and a dashed border.
+- **Taken:** a graphite strike with a thinner lifted tail, halftone and Worn Ink. Under a column head the ending is left out, so taken steps back.
+- **Parked, for sale, expiring:** the strike and a blue mark, because these can still come to you: a price tag, a $, a small clock. **Reserved:** crossed out twice in graphite, with no blue.
+- **Pending:** Worn Ink, no mark yet. **Not asked:** a single dot.
+- **Saved:** filled in with the same pen.
+
+Pressing a stamp opens the side panel with the reason for its mark, and the stamp keeps an ink outline 2px out while the panel shows it. For the keyboard only the free ones are stops; the open row lists them all.
+
+### Suggested Names
+Names that the visitor's own AI model suggests are ordinary rows on the same sheet, under a heading with the description. Each row carries a few words on why the name fits. While the model works, a strip shows "Thinking" or "Checking" in the display voice, with its latest thoughts filling the box from below, and "stop". Then one or two sentences say which name it would take. Names with nothing free are only listed in one line. "more names", "shorter" and "more playful" add to the block. There are no bubbles, avatars or sparkles: it is a search result, not a chat.
 
 ### Result Row
-A save star, the code in Worn Ink caps, the name in mono (label in Soft Ink, ending leading), the state word in caps in its tone, one plain line of reason, and actions on the right: caption links for "confirm" and "why?", then the boxed Register. Rows are divided by 1px Pencil Hairline. "why?" opens a boxed evidence note under the name with the meaning, a grid of facts (caps terms in Worn Ink) and a collapsible mono technical log. The "free" group title is circled by the same pen as the stamps.
+A save star, the name in mono (label in Soft Ink, ending leading), the state word in caps when the heading does not say it, and two actions at the right: "why?" and the boxed Register. Rows are divided by 1px Pencil Hairline. Everything else about a domain is in the side panel.
 
-Groups are split by what the visitor can do next. **Unsure** holds up to two sub-lists, each with a caps subhead, a count and one plain line: "no answer" (a resolver did not answer; a "check these again" link re-asks DNS, which is as private as the first check) and "DNS cannot tell" (rows as usual, with the boxed "ask a registrar"). **Taken** has a sub-list per kind, in the order expiring, for sale, parked, taken, reserved, so names that can still come to you lead. Collapsed, it is a single line of struck-through endings (1px Graphite strike) in the same order.
-
-Compact rows (taken, parked, reserved) are one line: the name, a short state, and actions in a fixed grid pinned to the right so "why?" lines up down a list. Every ending in the taken group is struck through. The evidence note opens with what each resolver said ("Cloudflare: no such domain · Google: no such domain"), and shows only facts that apply to the row's state: no parking fact on a free name, no wildcard fact unless it was tested. It never shows a score, so nothing reads as an accuracy figure. On touch screens the star and caption links get a 44px hit area without changing how they look.
+Lists are split by what the visitor can do next. **Unsure** holds up to two lists, each with one plain line: "no answer" (a resolver did not answer; "try these again" asks DNS again, which is as private as the first check) and "DNS cannot tell". **Taken** has a list per kind, in the order expiring, for sale, parked, taken, reserved, so names that can still come to you lead. Closed, it is a single line of struck-through endings in the same order. On touch screens the star and caption links get a 44px hit area without changing how they look.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** keep Ballpoint Blue for marks made by hand: pen answers on stamps, free endings, saves, the caret, selection and focus.
-- **Do** keep Printer's Red for group letters, the masthead rule and the Progress plan; use Red for Type for error text.
+- **Do** keep Printer's Red for group letters and the rules under the masthead and above the explanation; use Red for Type for error text.
 - **Do** show taken with graphite strikes, halftone and Worn Ink, so it recedes.
 - **Do** keep one solid ink button per decision (the check button, or the consent confirm) and make everything secondary an underlined caption link.
-- **Do** draw state with line: a second inner line for pressed or active, dashed for unsure or warning, dotted for skipped.
+- **Do** draw state with line: a second inner line for pressed or active, dashed for unsure or warning, a dot for not asked.
 - **Do** use 2px ink borders and 3 to 10px corners, and print boxes on Stamp Stock over grained Newsprint.
 - **Do** set display, headings, codes and labels in condensed Archivo caps, sentences in Archivo at width 94, and domain names in Red Hat Mono.
-- **Do** animate only pen strokes, each drawn once (640ms loops, 260ms strikes), and footprints fading in. Remove all motion under `prefers-reduced-motion`.
+- **Do** animate only pen strokes, each drawn once (640ms loops, 260ms strikes), and what comes in over the page. Remove all motion under `prefers-reduced-motion`.
+- **Do** put details and choices in the side panel, and keep the page behind it still.
 - **Do** define a light newsprint value and a dark charcoal value for every new token.
-- **Do** label the signature panels in plain words: "Progress", "Groups of endings", group letters A, B, C and codes like A-01.
 
 ### Don't:
 - **Don't** make it look like a registrar storefront: no bright banners, green success ticks, "BUY NOW" urgency or cart upsells.
@@ -388,5 +396,6 @@ Compact rows (taken, parked, reserved) are one line: the name, a short state, an
 - **Don't** add drop shadows, glows or blur for elevation; tiptil is flat print.
 - **Don't** use pills or large radii; every box is near-square.
 - **Don't** track caps labels wider than 0.02em.
-- **Don't** use the word "hall" in visible copy.
+- **Don't** overdo the punched card: faint guide holes are enough.
+- **Don't** advertise AI to someone who has it switched off.
 - **Don't** load fonts, icons or images from a third-party CDN. Everything ships with the app.

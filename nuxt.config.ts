@@ -25,6 +25,11 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    // By default the browser fetches every file that the page might import later.
+    // Here that is the AI code and the agent bridge, which most visitors never use.
+    'build:manifest': manifest => {
+      Object.values(manifest).forEach(file => (file.prefetch = false))
+    },
     // Let browsers keep the hashed files for a year. One rule per file, because
     // Cloudflare applies a /_nuxt/* rule to its 404s as well: a browser that asks
     // for a new file while a deploy is still spreading would keep that 404 for a
@@ -98,7 +103,7 @@ export default defineNuxtPlugin(nuxtApp => {
         {
           name: 'description',
           content:
-            'See which endings of a name are still free. The checks run in your browser, so no registrar sees your search.',
+            'See which endings of a name are still free. Your browser asks DNS directly: no account, no tracking, and no domain shop’s search box.',
         },
         { name: 'theme-color', content: '#e5e1d7', media: '(prefers-color-scheme: light)' },
         { name: 'theme-color', content: '#1a1917', media: '(prefers-color-scheme: dark)' },
@@ -108,11 +113,11 @@ export default defineNuxtPlugin(nuxtApp => {
         { rel: 'apple-touch-icon', href: '/tiptil-icon.svg' },
       ],
       script: [
-        // Pick the edition before first paint: a saved choice wins, otherwise
-        // follow the system, so the page never flashes the wrong paper.
+        // Before there was a choice for "system", a dark theme was saved as "night".
+        // The script of <Preferences> in app.vue reads the value right after this.
         {
           innerHTML:
-            "try{var t=localStorage.getItem('tiptil:theme');if(t==='night'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('night')}catch(e){}",
+            "try{if(localStorage.getItem('tiptil:theme')==='night')localStorage.setItem('tiptil:theme','dark')}catch(e){}",
         },
       ],
     },

@@ -43,7 +43,7 @@ const { search, filter, filterOptions, isFiltered, clearFilters } = props.view
   flex-wrap: wrap;
   gap: 12px 16px;
   align-items: center;
-  margin-top: 30px;
+  margin: 2px 0 12px;
 }
 
 .toolbar-filter {

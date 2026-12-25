@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { computed, effectScope, ref, type EffectScope } from 'vue'
+import { effectScope, ref, type EffectScope } from 'vue'
 import { resetRdapBootstrapCacheForTests } from '~/composables/domain/rdap'
 import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 import { useRegistryLookups } from '~/composables/useRegistryLookups'
+import { createSettings } from '~/composables/useSettings'
 import { allowAgentStep } from '~/composables/useWebMcp'
 
 const makeResult = (domain: string): DomainResult => ({
@@ -20,11 +21,10 @@ let store: Map<string, string>
 beforeEach(() => {
   scope = effectScope()
   store = new Map()
-  // The composable reads the stored consent when its page mounts; there is no page here.
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
   })
   // The list of registries, with a made-up server for each ending.
   vi.stubGlobal('fetch', async () =>
@@ -52,8 +52,9 @@ const setUp = async () => {
   const lookups = scope.run(() =>
     useRegistryLookups({
       results,
-      byDomain: computed(() => new Map(results.value.map(result => [result.domain, result]))),
-      isChecking: ref(false),
+      find: domain => results.value.find(result => result.domain === domain),
+      isWaiting: () => false,
+      settings: createSettings(),
       verify: async domain => {
         asked.push(domain)
         return null
@@ -74,26 +75,42 @@ test('no registry is asked before the visitor agrees', async () => {
   expect(lookups.pendingCounts.value).toEqual({ free: 2, unsure: 0 })
   expect(asked).toEqual([])
 
-  lookups.answerConsent(false)
+  lookups.answerConsent('no')
+  expect(lookups.wasRefused.value).toBe(true)
   expect(lookups.pending.value).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(asked).toEqual([])
   expect(store.size).toBe(0)
 })
 
-test('once the visitor agrees, the names are asked, and later ones without a question', async () => {
+test('after "after each search", the names are asked, and later ones without a question', async () => {
   const { lookups, asked } = await setUp()
 
   await lookups.request(['lumen.dev'])
-  lookups.answerConsent(true)
+  lookups.answerConsent('always')
   // Busy at once, so nobody waiting on the page takes it for finished.
   expect(lookups.isBusy.value).toBe(true)
   await vi.waitFor(() => expect(asked).toEqual(['lumen.dev']))
-  expect(store.get('tiptil:rdap-privacy-acknowledged')).toBe('1')
+  expect(JSON.parse(store.get('tiptil:settings')!).registry).toBe('auto')
 
   await lookups.request(['lumen.app'])
   expect(lookups.pending.value).toBeNull()
   expect(asked).toEqual(['lumen.dev', 'lumen.app'])
+})
+
+test('"only this time" asks about these names, and the next ones need a new answer', async () => {
+  const { lookups, asked } = await setUp()
+
+  await lookups.request(['lumen.dev'])
+  lookups.answerConsent('once')
+  await vi.waitFor(() => expect(asked).toEqual(['lumen.dev']))
+  expect(lookups.wasRefused.value).toBe(false)
+  expect(lookups.hasConsent.value).toBe(false)
+  expect(store.size).toBe(0)
+
+  await lookups.request(['lumen.app'])
+  expect(lookups.pending.value).toEqual(['lumen.app'])
+  expect(asked).toEqual(['lumen.dev'])
 })
 
 test('a new search drops the open question', async () => {

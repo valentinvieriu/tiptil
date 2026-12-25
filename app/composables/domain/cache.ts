@@ -20,11 +20,13 @@ export const isCacheableResult = (result: DomainResult): boolean =>
 // Results held by Vue are reactive proxies, which structuredClone rejects.
 const cloneResult = (result: DomainResult): DomainResult => JSON.parse(JSON.stringify(result))
 
+const CACHE_TTL_MS = 5 * 60 * 1000
+
 /**
  * Per-domain result cache, so overlapping searches ("foo" with popular TLDs,
  * then popular + country) only re-check the domains that are new or stale.
  */
-export const createResultCache = (ttlMs: number, now: () => number = Date.now) => {
+export const createResultCache = (ttlMs: number = CACHE_TTL_MS, now: () => number = Date.now) => {
   const entries = new Map<string, { result: DomainResult; storedAt: number }>()
 
   return {
@@ -52,3 +54,5 @@ export const createResultCache = (ttlMs: number, now: () => number = Date.now) =
     },
   }
 }
+
+export type ResultCache = ReturnType<typeof createResultCache>

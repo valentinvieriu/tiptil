@@ -1,18 +1,13 @@
 <template>
-  <section id="saved" class="saved tt-panel" aria-labelledby="saved-title">
+  <section class="saved" aria-labelledby="saved-title">
     <header class="saved-head">
-      <h2 id="saved-title" class="saved-title tt-caps">
-        Saved
-        <span v-if="items.length" class="saved-count">{{ items.length }}</span>
-      </h2>
-      <Button v-if="items.length" class="tt-link" @click="copyList">copy list</Button>
+      <h2 id="saved-title" class="saved-title tt-caps">Saved on this device</h2>
+      <Button class="tt-link" @click="copyList">copy list</Button>
+      <!-- Removes at once; the page offers to undo it. -->
+      <Button v-if="items.length > 1" class="tt-link" @click="emit('clear')">remove all</Button>
     </header>
 
-    <p v-if="!items.length" class="saved-empty">
-      Click the star next to a domain to save it here. The list stays on this device.
-    </p>
-
-    <ul v-else class="saved-list" role="list">
+    <ul class="saved-list" role="list">
       <li v-for="item in items" :key="item.domain" class="saved-item" :class="item.tone">
         <span class="saved-dot" aria-hidden="true"></span>
         <span class="saved-main">
@@ -35,9 +30,6 @@
         </Button>
       </li>
     </ul>
-
-    <!-- Removes at once; the page offers to undo it. -->
-    <Button v-if="items.length > 1" class="tt-link saved-clear" @click="emit('clear')">remove all</Button>
   </section>
 </template>
 
@@ -66,49 +58,26 @@ const copyList = async () => {
 </script>
 
 <style scoped>
-.saved {
-  padding: 14px 16px 16px;
-}
-
 .saved-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  padding: 7px 0 5px;
+  border-top: 2px solid var(--tt-ink);
+  border-bottom: 1.5px solid var(--tt-ink);
 }
 
 .saved-title {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0;
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.saved-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 20px;
-  padding: 0 5px;
-  border-radius: 3px;
-  color: var(--tt-paper);
-  background: var(--tt-biro);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.saved-empty {
-  margin: 8px 0 0;
-  color: var(--tt-ink-2);
-  font-size: 0.84rem;
-  line-height: 1.5;
+  margin: 0 auto 0 0;
+  font-size: 0.95rem;
 }
 
 .saved-list {
   display: grid;
-  margin: 10px 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 0 34px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -119,7 +88,7 @@ const copyList = async () => {
   gap: 10px;
   align-items: center;
   padding: 9px 0;
-  border-top: 1px solid var(--tt-hair);
+  border-bottom: 1px solid var(--tt-hair);
 }
 
 /* The row's mark in miniature: ring for free, strike for taken. */
@@ -166,7 +135,7 @@ const copyList = async () => {
 
 .saved-name {
   overflow: hidden;
-  font-size: 0.9rem;
+  font-size: 1.07rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -225,10 +194,5 @@ const copyList = async () => {
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
-}
-
-.saved-clear {
-  margin-top: 6px;
-  font-size: 0.74rem;
 }
 </style>

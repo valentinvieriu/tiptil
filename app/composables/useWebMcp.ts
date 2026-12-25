@@ -1,5 +1,7 @@
 import type { AgentAction } from '@ui-sdk/vue/agent'
 import { nextTick, onMounted, onUnmounted, watch } from 'vue'
+import type { DomainResult } from '~/composables/domain/types'
+import type { NamesBlock } from '~/composables/useNameSheet'
 import type { SearchSession } from '~/composables/useSearchSession'
 import { registerWebMcpTools, type WebMcpHost } from '~/utils/webmcp'
 
@@ -19,9 +21,21 @@ const until = (done: () => boolean, timeoutMs: number) =>
     })
   })
 
+export interface HostOptions {
+  // Where compared names go, for the page's own AI model.
+  block?: NamesBlock
+  group?: (label: string) => string
+}
+
 /** What the search lends the WebMCP tools in utils/webmcp.ts. */
-export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
-  const { form, view, lookups } = session
+export const createWebMcpHost = (session: SearchSession, { block, group }: HostOptions = {}): WebMcpHost => {
+  const { view, lookups, sheet, checks } = session
+
+  // Every other answer on the page.
+  const others = () => {
+    const inFocus = new Set(session.results.value.map(result => result.domain))
+    return Array.from(checks.answers.values()).filter(({ domain }) => !inFocus.has(domain))
+  }
 
   const registrySupportReady = async () => {
     // Which registries offer a lookup is fetched once results arrive.
@@ -35,11 +49,10 @@ export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
       label: session.requested.value?.label,
       tlds: session.requested.value?.tlds ?? [],
       results: session.results.value,
+      compared: others(),
       ignored: session.linkIgnored.value,
       notAsked: lookups.notAsked.value,
-      invalidReason: session.linkInvalid.value
-        ? form.visibleProblem.value?.message || 'None of the endings given is one tiptil checks.'
-        : undefined,
+      invalidReason: session.linkProblem.value,
       checkError: session.checkError.value || undefined,
       rdapSupport: lookups.getSupportState,
     }),
@@ -50,7 +63,8 @@ export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
     registrySupportReady,
     verifiable: async () => {
       await registrySupportReady()
-      return session.results.value.filter(lookups.canAsk).map(result => result.domain)
+      const askable = (results: DomainResult[]) => results.filter(lookups.canAsk).map(result => result.domain)
+      return { searched: askable(session.results.value), compared: askable(others()) }
     },
     requestVerify: domains => {
       if (domains.length === 0) return { status: 'nothing-to-verify' }
@@ -63,7 +77,14 @@ export const createWebMcpHost = (session: SearchSession): WebMcpHost => {
       await until(() => !busy.includes(session.state.value), timeoutMs)
       return session.state.value
     },
-    hasRegistryConsent: () => lookups.hasConsent.value,
+    wasRegistryRefused: () => lookups.wasRefused.value,
+    compareNames: (names, endings, signal) => sheet.compare(names, endings, { signal, block, group }),
+    comparedEndings: sheet.firstEndings,
+    saveDomains: domains => {
+      const found = domains.filter(domain => checks.answers.has(domain))
+      found.forEach(domain => session.setSaved(domain, true))
+      return found
+    },
   }
 }
 
@@ -78,7 +99,7 @@ export const allowAgentStep = ({ confirm, label }: Pick<AgentAction, 'confirm' |
  * Where the browser offers WebMCP (document.modelContext), an agent in this tab
  * can use the page. It gets two sets of tools:
  *
- * - check_domains, get_results and verify_with_registry: a whole search in one call.
+ * - check_domains, compare_names and the others in utils/webmcp.ts: a whole task in one call.
  * - snapshot, act and query, from UI SDK: every control on the page, by its label.
  *
  * Both drive the page that the visitor sees. A control marked with

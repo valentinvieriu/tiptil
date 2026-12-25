@@ -55,3 +55,41 @@ export const readStoredEndings = (stored: string | null): string[] | undefined =
     .filter(ending => ending !== undefined)
   return known.length > 0 ? Array.from(new Set(known)) : undefined
 }
+
+// Words that carry no meaning in a name.
+const SMALL_WORDS = new Set(
+  'a an the for of to and or with my our your in on at by is are that this which who it i we want need some'.split(' '),
+)
+const MAX_JOINED = 4
+// Up to this many words can be a name as they are. More are a description.
+const MAX_WORDS_IN_NAME = 3
+
+const splitWords = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .split(/\s+/)
+    .map(word => word.replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, ''))
+    .filter(Boolean)
+
+/** True for a text that describes something, and is not just a name with spaces. */
+export const isDescription = (text: string): boolean => splitWords(text).length > MAX_WORDS_IN_NAME
+
+/**
+ * The names that a text with spaces can give without any help: "quiet backup"
+ * becomes "quietbackup" and "quiet-backup". From a longer description, words
+ * that stand next to each other are joined, without small words such as "for".
+ */
+export const joinWords = (text: string): string[] => {
+  const words = splitWords(text)
+  const pairs = words.flatMap((word, index) => {
+    const next = words[index + 1]
+    return next && !SMALL_WORDS.has(word) && !SMALL_WORDS.has(next) ? [word + next] : []
+  })
+  const telling = words.filter(word => !SMALL_WORDS.has(word)).join('')
+  const names = words.length <= MAX_WORDS_IN_NAME ? [words.join(''), words.join('-')] : pairs.length ? pairs : [telling]
+  return Array.from(new Set(names))
+    .filter(name => name.length >= 2 && name.length <= 63)
+    .slice(0, MAX_JOINED)
+}

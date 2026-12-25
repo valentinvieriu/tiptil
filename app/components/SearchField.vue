@@ -1,0 +1,320 @@
+<template>
+  <!-- One field: a name to check, or a few words to find names for. -->
+  <form novalidate @submit.prevent>
+    <div class="line">
+      <Field class="field" :invalid="visibleProblem ? true : undefined">
+        <!-- The same words whatever the button does, so that a tool can find the field. -->
+        <FieldLabel class="visually-hidden">Name, or a few words</FieldLabel>
+        <Textarea
+          ref="input"
+          v-model:value="name"
+          auto-resize
+          rows="1"
+          class="field-input mono"
+          :maxlength="MAX_LENGTH"
+          :placeholder="isAssistantReady ? 'a name, or what you are naming' : 'yourname'"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          @input="editCount++"
+          @keydown.enter="pressGo"
+        />
+        <kbd v-if="!name" class="field-kbd" aria-hidden="true">/</kbd>
+        <Button v-else class="field-clear" aria-label="Clear the field" data-agent-hidden @click="clear">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </Button>
+      </Field>
+
+      <!-- New text gets a new button, because a button waits until its own press is done. -->
+      <Button
+        :key="editCount"
+        ref="go"
+        type="submit"
+        class="tt-btn tt-btn-ink go"
+        :class="{ busy: isBusy }"
+        :disabled="!canSubmit"
+        :pending-announcement="isPhrase ? 'Looking for names' : 'Checking'"
+        @click="handleGo"
+      >
+        {{ buttonText }}
+      </Button>
+    </div>
+
+    <div class="under">
+      <p v-if="visibleProblem" class="note error" role="alert">
+        {{ visibleProblem.message }}
+        <template v-if="visibleProblem.suggestions.length">
+          Try
+          <template v-for="(suggestion, index) in visibleProblem.suggestions" :key="suggestion">
+            <Button class="inline-suggestion mono" @click="session.run(suggestion)">{{ suggestion }}</Button
+            >{{ index < visibleProblem.suggestions.length - 1 ? ' or ' : '.' }}
+          </template>
+        </template>
+      </p>
+      <p v-else-if="offersAssistant" class="note">
+        {{ note }} For new names from a description,
+        <Button class="note-link" @click="openPanel({ name: 'settings' })">connect your own AI model</Button>.
+      </p>
+      <p v-else-if="note" class="note">{{ note }}</p>
+      <slot />
+    </div>
+  </form>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
+import { useShortcut } from '@ui-sdk/vue/shortcuts'
+import type { PageSession } from '~/composables/useSearchSession'
+import { isDescription } from '~/utils/domainInput'
+import { openPanel } from '~/utils/panel'
+import { joinNames } from '~/utils/resultPresentation'
+
+const props = defineProps<{ session: PageSession }>()
+
+// A long sentence. More would only slow the model down.
+const MAX_LENGTH = 300
+
+const { form, sheet, naming, requested, isChecking, done, total } = props.session
+const { name, count, isPhrase, joined, label, visibleProblem, canSubmit } = form
+const { isAssistantReady } = props.session.settings
+
+const input = useTemplateRef<ComponentPublicInstance>('input')
+const go = useTemplateRef<ComponentPublicInstance>('go')
+const inputElement = () => input.value?.$el as HTMLTextAreaElement | undefined
+
+const editCount = ref(0)
+const text = computed(() => name.value.trim().replace(/\s+/g, ' '))
+const isStart = computed(() => sheet.blocks.value.length === 0)
+// The sheet already answers this text.
+const isAnswered = computed(() => sheet.blocks.value.some(block => block.kind !== 'name' && block.text === text.value))
+
+const isFinding = computed(() => naming.running.value?.text === text.value && !naming.running.value.like)
+const isCheckingThis = computed(() => isChecking.value && requested.value?.label === label.value)
+const isBusy = computed(() => (isPhrase.value ? isFinding.value : isCheckingThis.value))
+
+const counted = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`
+
+const buttonText = computed(() => {
+  if (isPhrase.value && isAssistantReady.value) return isFinding.value ? 'finding names…' : 'suggest names'
+  if (isPhrase.value) return `check ${counted(joined.value.length, 'name')}`
+  return isCheckingThis.value ? `checking ${done.value} of ${total.value}` : `check ${counted(count.value, 'ending')}`
+})
+
+const offersAssistant = computed(
+  () => isPhrase.value && !isAssistantReady.value && !isAnswered.value && isDescription(name.value),
+)
+
+const note = computed(() => {
+  if (count.value === 0) return 'Choose at least one ending.'
+  if (form.note.value) return form.note.value
+  if (isPhrase.value) {
+    if (isAnswered.value) return ''
+    if (!isAssistantReady.value) return `A name has no spaces, so tiptil checks ${joinNames(joined.value)}.`
+    return isDescription(name.value) || joined.value.length === 0
+      ? 'You get names that fit. Each one is checked before you see it.'
+      : `${joinNames(joined.value)} ${joined.value.length === 1 ? 'is' : 'are'} checked first.`
+  }
+  return isStart.value
+    ? 'Each name becomes a row, and each ending gets a mark. Nothing goes into a domain shop’s search box.'
+    : ''
+})
+
+const pressGo = (event: KeyboardEvent) => {
+  // Enter also confirms a word in some input methods.
+  if (event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  ;(go.value?.$el as HTMLButtonElement | undefined)?.click()
+}
+
+const handleGo = async (event: MouseEvent) => {
+  event.preventDefault()
+  const running = props.session.run()
+  await nextTick()
+  if (visibleProblem.value) inputElement()?.focus()
+  // On a phone, the keyboard would cover the answer.
+  else if (window.matchMedia('(pointer: coarse)').matches) inputElement()?.blur()
+  await running
+}
+
+const clear = () => {
+  name.value = ''
+  inputElement()?.focus()
+}
+
+// "/" goes to the search from anywhere, like in most search-first tools.
+useShortcut(
+  '/',
+  () => {
+    inputElement()?.focus()
+    inputElement()?.select()
+  },
+  { description: 'Go to the search field' },
+)
+</script>
+
+<style scoped>
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.field {
+  position: relative;
+}
+
+.field-input {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  max-height: 200px;
+  padding: 14px 56px 14px 18px;
+  border: 2px solid var(--tt-ink);
+  border-radius: var(--tt-radius);
+  color: var(--tt-ink);
+  background: var(--tt-paper-hi);
+  font-size: 1.47rem;
+  line-height: 28px;
+  resize: none;
+}
+
+.field-input:focus {
+  outline: none;
+  box-shadow:
+    inset 0 0 0 2px var(--tt-paper-hi),
+    inset 0 0 0 3.5px var(--tt-ink);
+}
+
+.field-input:focus-visible {
+  outline: 2px solid var(--tt-biro);
+  outline-offset: 3px;
+}
+
+.field[data-invalid] .field-input {
+  border-color: var(--tt-red-ink);
+}
+
+.field-kbd {
+  position: absolute;
+  top: 18px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--tt-ink-3);
+  border-radius: 4px;
+  color: var(--tt-ink-2);
+  font-family: var(--tt-mono);
+  font-size: 0.87rem;
+  pointer-events: none;
+}
+
+.field-clear {
+  position: absolute;
+  top: 8px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--tt-ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.field-clear:hover {
+  color: var(--tt-ink);
+}
+
+.field-clear svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.go {
+  min-width: 220px;
+  min-height: 60px;
+  font-size: 1.13rem;
+}
+
+/* A running check is no dead end, so the button counts instead of fading. */
+.go.busy {
+  cursor: progress;
+  font-variant-numeric: tabular-nums;
+}
+
+.under {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  margin: 6px 0 14px;
+  color: var(--tt-ink-2);
+  font-size: 0.97rem;
+}
+
+.note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.note.error {
+  color: var(--tt-red-ink);
+}
+
+.inline-suggestion {
+  padding: 0 3px;
+  border: 0;
+  color: var(--tt-ink);
+  background: none;
+  font-size: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--tt-biro);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* No keyboard, no shortcut. */
+@media (pointer: coarse) {
+  .field-kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-input {
+    min-height: 56px;
+    padding: 12px 50px 12px 14px;
+    font-size: 1.2rem;
+  }
+
+  .field-kbd {
+    top: 16px;
+  }
+
+  .field-clear {
+    top: 6px;
+    right: 4px;
+  }
+
+  .go {
+    min-height: 52px;
+  }
+}
+</style>

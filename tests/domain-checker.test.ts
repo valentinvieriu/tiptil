@@ -724,7 +724,7 @@ test('the worker checks 25 names at a time and keeps its message protocol', asyn
     return NX
   })
   const tlds = Array.from({ length: 60 }, (_, index) => `.t${index}`)
-  await scope.onmessage!({ data: { domainName: 'name', tlds } })
+  await scope.onmessage!({ data: { domains: tlds.map(tld => `name${tld}`) } })
 
   assert.equal(most, 25)
   const results = messages.filter(message => message.type === 'single_result').map(message => message.result!)

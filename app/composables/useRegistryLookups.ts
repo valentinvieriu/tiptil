@@ -1,4 +1,4 @@
-import { computed, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, ref, watch, type Ref } from 'vue'
 import {
   canRequestRdapVerification,
   getRdapRootTld,
@@ -9,14 +9,18 @@ import {
 } from '~/composables/domain'
 import { describeRegistryStop, type RdapSupportState } from '~/utils/resultPresentation'
 import { getResultGroup } from '~/utils/resultGroups'
+import type { Settings } from '~/composables/useSettings'
 import { createRegistryQueue, type AskOutcome } from '~/utils/registryQueue'
 
-const CONSENT_KEY = 'tiptil:rdap-privacy-acknowledged'
+// "always" covers later searches as well, "once" only the domains in the question.
+export type ConsentAnswer = 'always' | 'once' | 'no'
 
 interface RegistryLookupOptions {
   results: Ref<DomainResult[]>
-  byDomain: Ref<Map<string, DomainResult>>
-  isChecking: Ref<boolean>
+  find: (domain: string) => DomainResult | undefined
+  // DNS is asked about this domain right now.
+  isWaiting: (domain: string) => boolean
+  settings: Pick<Settings, 'hasRegistryConsent' | 'setRegistryConsent'>
   verify: (domain: string) => Promise<DomainResult | null>
   // The answer about a single name moved its row to another list.
   onMoved: (domain: string) => void
@@ -26,7 +30,7 @@ interface RegistryLookupOptions {
  * Registry (RDAP) lookups. Asking a registry reveals the name, the visitor's
  * IP address and the time, so nothing is sent before the visitor agrees.
  */
-export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMoved }: RegistryLookupOptions) => {
+export const useRegistryLookups = ({ results, find, isWaiting, settings, verify, onMoved }: RegistryLookupOptions) => {
   // --- Which registries offer a lookup ---
 
   const supportByRootTld = ref<Record<string, RdapSupport>>({})
@@ -77,26 +81,20 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
   const isAskable = (result: DomainResult): boolean =>
     canRequestRdapVerification(result) && getSupport(result)?.supported === true
 
-  const canAsk = (result: DomainResult): boolean => !isChecking.value && isAskable(result)
+  const canAsk = (result: DomainResult): boolean => !isWaiting(result.domain) && isAskable(result)
 
   // --- Consent ---
 
-  const hasConsent = ref(false)
+  const hasConsent = settings.hasRegistryConsent
   // The names the visitor is being asked about right now.
   const pending = ref<string[] | null>(null)
-
-  onMounted(() => {
-    try {
-      hasConsent.value = localStorage.getItem(CONSENT_KEY) === '1'
-    } catch {
-      hasConsent.value = false
-    }
-  })
+  // The visitor said no to the last question.
+  const wasRefused = ref(false)
 
   // What the consent question says will be sent.
   const pendingCounts = computed(() => {
     const free = (pending.value ?? []).filter(domain => {
-      const result = byDomain.value.get(domain)
+      const result = find(domain)
       return result && getResultGroup(result) === 'free'
     }).length
     return { free, unsure: (pending.value?.length ?? 0) - free }
@@ -123,7 +121,7 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
 
   const ask = async (domain: string): Promise<AskOutcome> => {
     // The row can be settled, or gone, by the time its turn comes.
-    const result = byDomain.value.get(domain)
+    const result = find(domain)
     if (!result || !canAsk(result)) return 'skipped'
 
     setAsking(domain, true)
@@ -145,7 +143,7 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
   const run = async (domains: string[]) => {
     const { signal } = searchEnd
     const questions = Array.from(new Set(domains)).flatMap(domain => {
-      const result = byDomain.value.get(domain)
+      const result = find(domain)
       return result && canAsk(result) && !isAsking(domain)
         ? [{ domain, baseUrl: getSupport(result)?.baseUrl, group: getResultGroup(result) }]
         : []
@@ -159,7 +157,7 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
       await queue.run(questions, signal)
       if (signal.aborted) return
       setAsking(first.domain, false)
-      const answered = byDomain.value.get(first.domain)
+      const answered = find(first.domain)
       if (answered && getResultGroup(answered) !== first.group) onMoved(first.domain)
       return
     }
@@ -182,21 +180,18 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
   const request = async (domains: string[]) => {
     if (domains.length === 0) return
     if (hasConsent.value) await run(domains)
-    else pending.value = domains
+    else {
+      wasRefused.value = false
+      pending.value = domains
+    }
   }
 
-  const answerConsent = (agreed: boolean) => {
+  const answerConsent = (answer: ConsentAnswer) => {
     const domains = pending.value
-    if (agreed) {
-      hasConsent.value = true
-      try {
-        localStorage.setItem(CONSENT_KEY, '1')
-      } catch {
-        // The consent holds for this visit only.
-      }
-      // Before the question closes, so that the page never looks idle between.
-      if (domains) void run(domains)
-    }
+    wasRefused.value = answer === 'no'
+    if (answer === 'always') settings.setRegistryConsent(true)
+    // Before the question closes, so that the page never looks idle between.
+    if (answer !== 'no' && domains) void run(domains)
     pending.value = null
   }
 
@@ -213,7 +208,7 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
   // The names a stopped batch left out, as long as they can still be asked.
   const notAsked = computed(() =>
     stop.value.notAsked.filter(domain => {
-      const result = byDomain.value.get(domain)
+      const result = find(domain)
       return result && canAsk(result)
     }),
   )
@@ -230,6 +225,7 @@ export const useRegistryLookups = ({ results, byDomain, isChecking, verify, onMo
     isAskable,
     canAsk,
     hasConsent,
+    wasRefused,
     pending,
     pendingCounts,
     answerConsent,

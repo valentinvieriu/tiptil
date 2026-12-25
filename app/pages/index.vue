@@ -1,117 +1,92 @@
 <template>
   <div class="page">
-    <SiteMasthead :saved-count="saved.length" />
+    <SiteMasthead />
 
-    <main class="spread">
-      <section class="index-col" aria-labelledby="page-title">
-        <h1 id="page-title" class="tt-display">Is your name still free?</h1>
-        <p class="lede">
-          Type a name, and tiptil checks it with each ending that you choose, such as .com or .io. The checks run in
-          your browser, so registrars (the companies that sell domains) do not see your search.
-        </p>
+    <main>
+      <div :class="{ first: isStart }">
+        <h1 v-if="isStart" class="title tt-display">Is your name still free?</h1>
+        <h1 v-else class="visually-hidden">Is your name still free?</h1>
+
         <PageNotice v-if="linkIgnored.length" role="status">
           This link asked for {{ joinNames(linkIgnored) }}. tiptil does not check
           {{ linkIgnored.length === 1 ? 'it' : 'them' }}, so
           {{ linkIgnored.length === 1 ? 'it was' : 'they were' }} left out.
         </PageNotice>
-        <SearchForm
-          :form="session.form"
-          :recent="recent"
-          :checking="isChecking"
-          :done="done"
-          :total="total"
-          :run="session.run"
-          :stop="session.stop"
-          @clear-recent="clearRecent"
-        />
-      </section>
 
-      <section class="catalog-col" aria-labelledby="catalog-title" :data-check="state">
-        <header class="catalog-head">
-          <h2 id="catalog-title" class="catalog-title">
-            <span class="tt-display">Endings</span>
-            <span class="catalog-for">for <span class="mono catalog-label">{{ shownLabel }}</span></span>
-          </h2>
-          <p v-if="!requested" class="summary">
-            {{ entries.length }} {{ entries.length === 1 ? 'ending' : 'endings' }} selected
+        <SearchField :session="session">
+          <p v-if="isStart && recent.length" class="recent">
+            Recent:
+            <Button
+              v-for="label in recent"
+              :key="label"
+              class="recent-name mono"
+              :aria-label="`search ${label} again`"
+              @click="session.run(label)"
+              >{{ label }}</Button
+            >
+            <Button class="tt-link" aria-label="clear recent names" @click="clearRecent">clear</Button>
           </p>
-        </header>
+          <SegmentedControl v-if="saved.length" v-model="shown" class="shown" aria-label="Show names">
+            <SegmentedControlItem value="all" class="tt-caps">all names</SegmentedControlItem>
+            <SegmentedControlItem value="saved" class="tt-caps">
+              saved <span class="shown-count">{{ saved.length }}</span>
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </SearchField>
 
-        <CheckStrip v-if="requested" :session="session" />
         <p class="visually-hidden" role="status">{{ announcement }}</p>
-        <CheckNotices v-if="requested" :session="session" />
+        <SavedList v-if="showsSaved" :items="saved" @remove="removeSaved" @clear="clearList" />
+        <NameSheet v-else :session="session" />
 
-        <EndingsBoard :entries="entries" :idle="!requested" :selected="highlighted" @select="session.showResult" />
-
-        <div v-if="requested" class="results">
-          <ResultsToolbar v-if="entries.length > TOOLBAR_THRESHOLD" :view="session.view" />
-
-          <p v-if="isFiltered && visible.length === 0" class="empty-filter">
-            No results match this filter.
-            <Button class="tt-link" @click="clearFilters">show all results</Button>
-          </p>
-
-          <NothingFree
-            v-if="!lists.free.length && !isChecking && !isFiltered && results.length > 0"
-            :label="requested.label"
-            :run="session.run"
-          />
-          <ResultLists :session="session" />
-        </div>
-      </section>
-
-      <!-- The right rail: progress, then the names you starred, kept in view
-           together so a new star lands where you can see it. -->
-      <div class="map-col">
-        <div class="rail">
-          <ScrollArea class="rail-scroll">
-            <ScrollAreaViewport class="rail-view">
-              <ScrollAreaContent class="rail-content">
-                <ProgressMap
-                  class="rail-progress"
-                  :entries="entries"
-                  :done="done"
-                  :total="total"
-                  :checking="isChecking"
-                  :idle="!requested"
-                />
-                <SavedList class="rail-saved" :items="saved" @remove="removeSaved" @clear="clearList" />
-              </ScrollAreaContent>
-            </ScrollAreaViewport>
-            <ScrollAreaScrollbar orientation="vertical" class="rail-bar">
-              <ScrollAreaThumb class="rail-thumb" />
-            </ScrollAreaScrollbar>
-          </ScrollArea>
-        </div>
+        <Button v-if="isStart" class="invite" @click="jumpTo('why-trust')">
+          <span class="tt-display">Why trust a circle?</span>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6L8 10.5 12.5 6" /></svg>
+        </Button>
       </div>
 
-      <aside class="side-col">
-        <HowItWorks />
-      </aside>
+      <WhyTrust v-if="isStart" />
     </main>
 
     <SiteFooter />
-    <RegistryConsent :domains="pending" :counts="pendingCounts" @answer="answerConsent" />
   </div>
+  <SidePanel :session="session" />
+  <RegistryConsent :domains="pending" :counts="pendingCounts" @answer="answerConsent" />
 </template>
 
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { toast } from '@ui-sdk/vue/toast'
 import { useSearchSession } from '~/composables/useSearchSession'
 import { useWebMcp } from '~/composables/useWebMcp'
+import { jumpTo } from '~/utils/jumpTo'
+import { closePanel, panelView } from '~/utils/panel'
 import { joinNames } from '~/utils/resultPresentation'
 
-// A short list needs no filter.
-const TOOLBAR_THRESHOLD = 24
-
 const session = useSearchSession()
-const { requested, isChecking, state, announcement, results, shownLabel, entries, total, done } = session
-const { highlighted, linkIgnored } = session
-const { lists, visible, isFiltered, clearFilters } = session.view
+const { announcement, linkIgnored } = session
+const { blocks } = session.sheet
 const { pending, pendingCounts, answerConsent } = session.lookups
 const { saved, recent, removeSaved, clearSaved, restoreSaved, clearRecent } = session.shortlist
 
 useWebMcp(session)
+
+// Nobody searched yet.
+const isStart = computed(() => blocks.value.length === 0)
+
+const shown = ref('all')
+const showsSaved = computed(() => shown.value === 'saved' && saved.value.length > 0)
+// New names on the sheet want to be seen, and an empty list is not shown again by itself.
+watch([() => blocks.value.length, session.requested], () => (shown.value = 'all'))
+watch(
+  () => saved.value.length,
+  length => length === 0 && (shown.value = 'all'),
+)
+
+// Another name is in focus now, so the details of a domain are old news.
+watch(
+  () => session.requested.value?.label,
+  () => panelView.value?.name === 'domain' && closePanel(),
+)
 
 const clearList = () => {
   const removed = clearSaved()
@@ -124,248 +99,145 @@ const clearList = () => {
 
 <style scoped>
 .page {
-  width: min(100% - 48px, 1400px);
+  width: min(100% - 48px, 1392px);
   margin: 0 auto;
 }
 
-/*
- * The spread: index, catalog and the right rail sit side by side, separated by
- * ink rules like columns on a printed page. How it works runs under the form;
- * the rail (progress, then saved names) stays in view while the catalog
- * scrolls. Saved lives away from Recent so the two name lists never touch.
- */
-.spread {
-  display: grid;
-  grid-template-columns: minmax(290px, 1fr) minmax(0, 1.9fr) minmax(280px, 0.95fr);
-  grid-template-areas:
-    'index catalog map'
-    'side catalog map';
-  grid-template-rows: auto 1fr;
-  column-gap: 30px;
-  padding: 34px 0 64px;
+main {
+  padding: 20px 0 64px;
 }
 
-.index-col {
-  grid-area: index;
-  min-width: 0;
+/* The first view is complete by itself. The explanation starts below it. */
+.first {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 102px);
 }
 
-.catalog-col {
-  grid-area: catalog;
-  min-width: 0;
-  padding-left: 30px;
-  border-left: 1.5px solid var(--tt-ink);
+.title {
+  margin: 24px 0 26px;
+  font-size: clamp(3.3rem, 7.6vw, 7.2rem);
+  line-height: 0.88;
 }
 
-.map-col {
-  grid-area: map;
-  min-width: 0;
-  padding-left: 30px;
-  border-left: 1.5px solid var(--tt-ink);
-}
-
-.rail {
-  position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 14px);
-  margin: -6px;
-}
-
-/* A long saved list scrolls inside the rail; the padding keeps focus rings
-   clear of the scroll edge. */
-.rail-view {
-  max-height: calc(100vh - 28px);
-  padding: 6px;
-  overscroll-behavior: contain;
-}
-
-.rail-content {
-  display: grid;
-  gap: 22px;
-}
-
-.rail-bar {
-  width: 8px;
-  padding: 2px;
-  opacity: 0;
-  transition: opacity 160ms ease;
-}
-
-.rail-bar[data-visible] {
-  opacity: 1;
-}
-
-.rail-thumb {
-  width: 100%;
-  border-radius: 3px;
-  background: var(--tt-hair);
-}
-
-.side-col {
-  grid-area: side;
-  display: grid;
-  gap: 22px;
-  align-content: start;
-  min-width: 0;
-  padding-top: 40px;
-}
-
-.index-col h1 {
-  margin: 0;
-  font-size: clamp(3.1rem, 5vw, 5.3rem);
-  line-height: 0.86;
-  letter-spacing: -0.005em;
-  text-wrap: balance;
-}
-
-.lede {
-  max-width: 40ch;
-  margin: 18px 0 26px;
-  color: var(--tt-ink-2);
-  font-size: 1.02rem;
-  line-height: 1.55;
-}
-
-/* Catalog header */
-.catalog-head {
+.recent {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 22px;
-}
-
-.catalog-title {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
+  gap: 0 14px;
+  align-items: center;
   margin: 0;
-  font-weight: 400;
 }
 
-.catalog-title .tt-display {
-  font-size: 2.1rem;
-}
-
-.catalog-for {
-  color: var(--tt-ink-2);
-  font-size: 1rem;
-}
-
-.catalog-label {
+.recent-name {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
   color: var(--tt-ink);
-  font-size: 1.15rem;
-  font-weight: 500;
+  background: none;
+  font-size: 0.93rem;
+  text-decoration: underline;
+  text-decoration-color: var(--tt-hair);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0;
-  color: var(--tt-ink-2);
-  font-family: var(--tt-display);
-  font-size: 0.86rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+.recent-name:hover {
+  text-decoration-color: var(--tt-ink);
 }
 
-.results {
-  margin-top: 12px;
+.shown {
+  display: inline-flex;
+  margin-left: auto;
 }
 
-.empty-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  margin: 24px 0 0;
-  color: var(--tt-ink-2);
+.shown :deep([data-slot='segmented-control-item']) {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 13px;
+  border: 1.5px solid var(--tt-ink);
+  color: var(--tt-ink);
+  background: none;
+  font-size: 0.87rem;
+  cursor: pointer;
 }
 
-/*
- * Narrower: the progress map joins the index column and scrolls with it, so a
- * pinned strip of footsteps takes over during a check.
- */
-@media (max-width: 1180px) {
-  .spread {
-    grid-template-columns: minmax(280px, 1fr) minmax(0, 1.8fr);
-    grid-template-areas:
-      'index catalog'
-      'progress catalog'
-      'saved catalog'
-      'side catalog';
-    grid-template-rows: auto auto auto 1fr;
-  }
-
-  /* The rail dissolves: its panels become cells of the spread. */
-  .map-col,
-  .rail,
-  .rail-scroll,
-  .rail-view,
-  .rail-content {
-    display: contents;
-  }
-
-  .rail-bar {
-    display: none;
-  }
-
-  .rail-progress {
-    grid-area: progress;
-    margin-top: 30px;
-  }
-
-  .rail-saved {
-    grid-area: saved;
-    margin-top: 22px;
-  }
-
-  .side-col {
-    padding-top: 22px;
-  }
+.shown :deep([data-slot='segmented-control-item']:first-of-type) {
+  border-radius: var(--tt-radius) 0 0 var(--tt-radius);
 }
 
-@media (max-width: 820px) {
-  .spread {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'index'
-      'catalog'
-      'progress'
-      'saved'
-      'side';
-    grid-template-rows: none;
-    padding-top: 24px;
-  }
+.shown :deep([data-slot='segmented-control-item']:last-of-type) {
+  margin-left: -1.5px;
+  border-radius: 0 var(--tt-radius) var(--tt-radius) 0;
+}
 
-  .catalog-col {
-    margin-top: 34px;
-    padding: 26px 0 0;
-    border-top: 2px solid var(--tt-ink);
-    border-left: 0;
-  }
+.shown :deep([data-slot='segmented-control-item'][data-checked]) {
+  color: var(--tt-paper);
+  background: var(--tt-ink);
+}
 
-  .rail-saved {
-    margin-top: 40px;
-  }
+.shown-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 3px;
+  color: var(--tt-paper);
+  background: var(--tt-biro);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.invite {
+  display: inline-flex;
+  gap: 14px;
+  align-items: center;
+  align-self: center;
+  min-height: 60px;
+  margin-top: auto;
+  padding: 0 8px;
+  border: 0;
+  color: var(--tt-ink);
+  background: none;
+  font-size: 1.73rem;
+  cursor: pointer;
+}
+
+.invite:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.invite svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 @media (max-width: 640px) {
   .page {
-    width: min(100% - 32px, 1400px);
+    width: min(100% - 40px, 1392px);
   }
 
-  .index-col h1 {
-    font-size: 3.2rem;
+  .title {
+    margin: 10px 0 18px;
   }
 
-  .lede {
-    margin-bottom: 22px;
-    font-size: 0.98rem;
+  .invite {
+    font-size: 1.47rem;
+  }
+
+  .shown :deep([data-slot='segmented-control-item']) {
+    min-height: 42px;
   }
 }
 </style>

@@ -1,4 +1,6 @@
 import type { DomainResult } from '~/composables/domain/types'
+import type { CompareOutcome, NameIdea } from '~/composables/useNameSheet'
+import { MAX_COMPARED_ENDINGS, MAX_COMPARED_NAMES } from '~/config/appConfig'
 import {
   RESULT_TONES,
   TONE_LABELS,
@@ -16,12 +18,12 @@ import {
 import { parseUrlRequest, type UrlRequest } from './urlState'
 
 /*
- * WebMCP: the page offers its search to an AI agent in the same browser tab,
- * through document.modelContext (a W3C draft; in Chrome behind
- * chrome://flags/#enable-webmcp-testing). The
- * tools drive the page the visitor sees, so every lookup still runs in the
- * browser and the registry step still asks the visitor first. Nothing here
- * talks to a tiptil server. Documented in public/llms.txt; keep in step.
+ * The tools of the page, for an AI agent. An agent in the browser reaches them
+ * through WebMCP: document.modelContext, a W3C draft; in Chrome behind
+ * chrome://flags/#enable-webmcp-testing. The visitor's own AI model gets the
+ * same list (app/assistant/tools.ts). The tools drive the page the visitor
+ * sees, so every lookup still runs in the browser and the registry step still
+ * asks the visitor first. Nothing here talks to a tiptil server. Documented in public/llms.txt; keep in step.
  */
 
 export type CheckState =
@@ -39,6 +41,8 @@ export interface PageSnapshot {
   label?: string
   tlds: string[]
   results: DomainResult[]
+  // Answers about the names that were compared side by side.
+  compared: DomainResult[]
   ignored: string[]
   // Names the last registry batch left out, because their registry did not answer.
   notAsked: string[]
@@ -52,7 +56,7 @@ export type VerifyRequest =
   | { status: 'started' | 'awaiting-consent'; domains: string[] }
   | { status: 'nothing-to-verify' }
 
-/** What the page lends the tools. Implemented in pages/index.vue. */
+/** What the page lends the tools. Implemented in composables/useWebMcp.ts. */
 export interface WebMcpHost {
   snapshot: () => PageSnapshot
   /** Starts a search as a link would. Resolves once the check has started or failed to. */
@@ -61,11 +65,21 @@ export interface WebMcpHost {
   requestVerify: (domains: string[]) => VerifyRequest
   /** Resolves once the page knows which registries offer a lookup (or at the timeout). */
   registrySupportReady: () => Promise<void>
-  /** Domains the registry step can take now: free or unsure, not answered yet, registry offers lookups. */
-  verifiable: () => Promise<string[]>
+  /**
+   * Domains the registry step can take now: free or unsure, not answered yet, registry offers lookups.
+   * Those of the search come first; the compared names are in the second list.
+   */
+  verifiable: () => Promise<{ searched: string[]; compared: string[] }>
   /** Resolves with the state once it leaves every state in `busy`, or at the timeout. */
   waitWhile: (busy: CheckState[], timeoutMs: number) => Promise<CheckState>
-  hasRegistryConsent: () => boolean
+  /** Whether the visitor said no to the last question about registry lookups. */
+  wasRegistryRefused: () => boolean
+  /** Shows these names side by side, each checked with the same endings. */
+  compareNames: (names: NameIdea[], endings: string[], signal?: AbortSignal) => Promise<CompareOutcome>
+  /** The endings to compare with when a request names none. */
+  comparedEndings: () => string[]
+  /** Saves these domains on this device. Returns the ones the page knows, and so could save. */
+  saveDomains: (domains: string[]) => string[]
 }
 
 const GROUP_VALUES = ['popular', 'country', 'modern', 'all'] as const
@@ -194,7 +208,11 @@ export const buildReport = (
   const counts: Partial<Record<ResultTone, number>> = {}
   const results: ResultSummary[] = []
 
-  for (const result of snapshot.results) {
+  // A request for certain domains can mean compared names as well.
+  const searched = new Set(snapshot.results.map(result => result.domain))
+  const compared = only ? snapshot.compared.filter(({ domain }) => only.has(domain) && !searched.has(domain)) : []
+
+  for (const result of [...snapshot.results, ...compared]) {
     const summary = summarizeResult(result, snapshot.rdapSupport(result))
     counts[summary.status] = (counts[summary.status] ?? 0) + 1
     if (wanted && !wanted.has(summary.status)) continue
@@ -228,6 +246,47 @@ export const buildReport = (
   }
 }
 
+export interface ComparisonReport {
+  endings: string[]
+  // Domains by what one can do with them, for each name.
+  names: Array<{ name: string } & Partial<Record<'free' | 'unsure' | 'for_sale_or_parked' | 'taken', string[]>>>
+  // No name here has a free ending left.
+  all_taken?: true
+  not_valid?: CompareOutcome['invalid']
+  ignored?: string[]
+  note: string
+}
+
+/** The compared names, short enough for a model to read many of them. */
+export const buildComparison = (outcome: CompareOutcome, compared: DomainResult[]): ComparisonReport => {
+  const byDomain = new Map(compared.map(result => [result.domain, result]))
+  const names = outcome.labels.map(name => {
+    const row: ComparisonReport['names'][number] = { name }
+    for (const ending of outcome.endings) {
+      const result = byDomain.get(`${name}${ending}`)
+      const tone = result ? getResultTone(result) : 'error'
+      const key =
+        tone === 'free' || tone === 'confirmed'
+          ? 'free'
+          : tone === 'unclear' || tone === 'error'
+            ? 'unsure'
+            : tone === 'forsale' || tone === 'parked'
+              ? 'for_sale_or_parked'
+              : 'taken'
+      row[key] = [...(row[key] ?? []), ending]
+    }
+    return row
+  })
+  return {
+    endings: outcome.endings,
+    names,
+    ...(names.length && names.every(row => !row.free && !row.unsure) ? { all_taken: true as const } : {}),
+    ...(outcome.invalid.length ? { not_valid: outcome.invalid } : {}),
+    ...(outcome.ignored.length ? { ignored: outcome.ignored } : {}),
+    note: '"free" is likely, not certain: DNS has no record of the domain. verify_with_registry can confirm it. No tool knows the price.',
+  }
+}
+
 // --- Tools -----------------------------------------------------------------
 
 // The browser hands the returned object to the agent as JSON, so tools return
@@ -238,6 +297,8 @@ const reply = (payload: object, isError = false): ToolResult => ({ ok: !isError,
 
 interface ToolClient {
   requestUserInteraction?: (callback: () => Promise<unknown>) => Promise<unknown>
+  // Aborts when the caller no longer wants the answer.
+  signal?: AbortSignal
 }
 
 export interface WebMcpTool {
@@ -258,6 +319,55 @@ const stringList = (description: string, items: Record<string, unknown> = { type
 // Results can hold text that a domain owner or a registry wrote (for_sale,
 // registry.note), so every tool marks its content as untrusted.
 export const createTools = (host: WebMcpHost): WebMcpTool[] => [
+  {
+    name: 'compare_names',
+    title: 'Compare names',
+    description:
+      `Check up to ${MAX_COMPARED_NAMES} different names at once with the same few endings, and show them side by side on the page. ` +
+      'Use it to find out which of your name ideas are still free. It leaves the search on the page alone. ' +
+      'Returns the free, unsure and taken endings of each name. Uses public DNS from this browser tab.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        names: {
+          type: 'array',
+          maxItems: MAX_COMPARED_NAMES,
+          description: 'The names, without an ending.',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string', description: 'Such as "lumen". Letters a to z, digits and hyphens.' },
+              why: { type: 'string', description: 'Why it fits, in a few words. The page shows it.' },
+            },
+            required: ['name'],
+            additionalProperties: false,
+          },
+        },
+        endings: stringList(
+          `Up to ${MAX_COMPARED_ENDINGS} endings, such as [".com", ".io"]. Leave out to use the ones the visitor compares with.`,
+        ),
+      },
+      required: ['names'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: async (input, client) => {
+      const names = (Array.isArray(input.names) ? input.names : [])
+        // A model can send plain strings in spite of the schema.
+        .map(item => (typeof item === 'string' ? { name: item } : item))
+        .filter((item): item is NameIdea => typeof item?.name === 'string')
+        .map(({ name, why }) => ({ name, why: typeof why === 'string' ? why : undefined }))
+      const asked = Array.isArray(input.endings)
+        ? input.endings.filter((ending): ending is string => typeof ending === 'string')
+        : []
+      if (names.length === 0) return reply({ note: 'Give at least one name, such as [{ "name": "lumen" }].' }, true)
+
+      const outcome = await host.compareNames(names, asked.length ? asked : host.comparedEndings(), client?.signal)
+      const { results, compared } = host.snapshot()
+      const report = buildComparison(outcome, [...results, ...compared])
+      return reply(report, outcome.labels.length === 0)
+    },
+  },
   {
     name: 'check_domains',
     title: 'Check domain names',
@@ -327,11 +437,12 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     title: 'Confirm names with the registry',
     description:
       'Ask the registries (RDAP) whether names that DNS shows as free, or cannot decide ("unclear"), are really unregistered. ' +
-      'This leaves the browser: the registry can log the name, the IP address and the time, so the page asks the visitor to agree first ' +
-      '(once per device) and waits up to 2 minutes for them. Only free and unclear names whose registry offers lookups can be asked. ' +
+      'This leaves the browser: the registry can log the name, the IP address and the time, so the page asks the visitor first, ' +
+      'unless they agreed for good, and waits up to 2 minutes for them. After that, the page asks about the first free and unclear names of each search by itself. Only free and unclear names whose registry offers lookups can be asked. ' +
       'A name becomes "confirmed", "taken", "expiring" (its registration ended, but it is not free yet) or "reserved" (the registry does not sell it). ' +
       'The page asks each registry server about one name at a time, so many names take a while: call get_results while state is "verifying". ' +
-      'If a registry does not answer, the name keeps its DNS status, and the page asks that registry no more in this batch. It may limit requests, so ask again later, not at once.',
+      'If a registry does not answer, the name keeps its DNS status, and the page asks that registry no more in this batch. It may limit requests, so ask again later, not at once. ' +
+      'Compared names can be asked as well, when you list their domains.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -349,11 +460,13 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
             .map(domain => domain.trim().toLowerCase())
         : []
       const state = host.snapshot().state
-      if (state === 'checking' || state === 'idle' || state === 'invalid') {
+      const hasCompared = asked.length > 0 && host.snapshot().compared.length > 0
+      if (state === 'checking' || ((state === 'idle' || state === 'invalid') && !hasCompared)) {
         return reply({ state, note: `${STATE_NOTES[state]} Registry lookups need a finished check.` }, true)
       }
 
-      const verifiable = new Set(await host.verifiable())
+      const { searched, compared } = await host.verifiable()
+      const verifiable = new Set(asked.length ? [...searched, ...compared] : searched)
       const domains = asked.length ? asked.filter(domain => verifiable.has(domain)) : [...verifiable]
       const skipped = asked.filter(domain => !verifiable.has(domain))
       const request = host.requestVerify(domains)
@@ -378,7 +491,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
             note: 'The visitor has not answered the registry notice yet. Call get_results later.',
           })
         }
-        if (!host.hasRegistryConsent()) {
+        if (host.wasRegistryRefused()) {
           return reply(
             {
               state: host.snapshot().state,
@@ -400,6 +513,31 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
             }
           : {}),
       })
+    },
+  },
+  {
+    name: 'save_domains',
+    title: 'Save domains',
+    description:
+      'Save domains to the list "Saved" on the page, which stays on this device. Only domains that the page has checked can be saved. ' +
+      'Save what the visitor chose or asked you to keep, not every free name.',
+    inputSchema: {
+      type: 'object',
+      properties: { domains: stringList('Full domains, such as ["lumen.io"].') },
+      required: ['domains'],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, untrustedContentHint: true },
+    execute: async input => {
+      const asked = (Array.isArray(input.domains) ? input.domains : [])
+        .filter((domain): domain is string => typeof domain === 'string')
+        .map(domain => domain.trim().toLowerCase())
+      const saved = host.saveDomains(asked)
+      const unknown = asked.filter(domain => !saved.includes(domain))
+      return reply(
+        { saved, ...(unknown.length ? { not_saved: unknown, note: 'The page has not checked these domains.' } : {}) },
+        saved.length === 0,
+      )
     },
   },
 ]

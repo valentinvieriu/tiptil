@@ -168,7 +168,6 @@ export interface ProgressState {
   totalDomains: number
   detailedMessage?: string
   providers?: Array<{ url: string; name?: string; active: boolean }>
-  errors?: string[]
   currentQueryType?: string
   currentStageStartTime?: number
 }

@@ -142,3 +142,22 @@ export const RDAP_EXTRA_SERVERS: Record<string, string> = {
   sk: 'https://rdap.sk-nic.sk/sk/',
   us: 'https://rdap.nic.us/',
 }
+
+// Registry lookups that start by themselves, for one name, once the visitor
+// agreed. They stay well below the hundred or so after which a registry blocked
+// our address for a day.
+export const MAX_AUTO_REGISTRY_LOOKUPS = 10
+
+// Names compared side by side: how many in one go, and with how many endings.
+export const MAX_COMPARED_NAMES = 12
+export const MAX_COMPARED_ENDINGS = 6
+// Used when the visitor's own selection is too long to compare.
+export const DEFAULT_COMPARED_ENDINGS = ['.com', '.io', '.dev', '.app']
+
+// The assistant runs on the visitor's own Ollama.
+export const DEFAULT_OLLAMA_URL = 'http://localhost:11434'
+// Room for the instructions, the thoughts and the tool results. Ollama's own default can be
+// so small that it silently forgets the instructions.
+export const ASSISTANT_CONTEXT_TOKENS = 32_768
+// Rounds of thinking and tool use for one search.
+export const MAX_ASSISTANT_STEPS = 6
