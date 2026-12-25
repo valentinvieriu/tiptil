@@ -47,7 +47,7 @@ It must never look like:
 
 ## Design system
 
-Start with the task and look for a [UI SDK](https://ui-sdk.dev) component in `node_modules/@ui-sdk/vue/docs/`. It brings the behaviour, the keyboard and the state. Then style it: a shared class first, tokens for the rest. Use plain CSS in the component's `<style scoped>`, no Tailwind utilities.
+Start with the task and look for a [UI SDK](https://ui-sdk.dev) component in `node_modules/@ui-sdk/vue/docs/`. It brings the behaviour, the keyboard and the state. Then style it: a shared class first, tokens for the rest. Use plain CSS in the component's `<style scoped>`.
 
 ### Find a value
 

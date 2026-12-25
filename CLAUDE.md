@@ -77,7 +77,7 @@ The library also gives agents the tools `snapshot`, `act` and `query`, which fin
 - Find a value with `npm run tokens <word>`. Use `--ds-*` roles in components. The palette (`--tt-*`) and raw colours stay in `tokens.css`; `tests/design-tokens.test.ts` checks this.
 - Use a shared class (`.tt-btn`, `.tt-link`, `.tt-input`, `.tt-segments`, …) before you write a new rule. When a second component needs the same rule, move it to `shared.css`.
 - A size or a drawing that only one component needs stays in that component.
-- Use plain CSS, no Tailwind utilities.
+- Use plain CSS. `shared.css` starts with a small reset, so an element has no margin, border or size of its own.
 - When you change a role, a class or a pattern, change `DESIGN.md` in the same commit. Do not copy values into it.
 
 ## Current Availability Procedure

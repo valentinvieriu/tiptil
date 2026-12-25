@@ -1,5 +1,63 @@
 /* The base styles and the classes that components share. Values are in tokens.css. */
 
+/* What browsers add by themselves goes first, so that a component starts from nothing. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border: 0 solid;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+:where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure, pre, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(h1, h2, h3, h4) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(ul, ol) {
+  list-style: none;
+}
+
+:where(a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(button, input, select, textarea) {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background-color: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+:where(code, kbd, pre) {
+  font-family: var(--ds-font-mono);
+  font-size: 1em;
+}
+
+:where(svg, img) {
+  display: block;
+  vertical-align: middle;
+}
+
+[hidden] {
+  display: none;
+}
+
+/* The page */
+
 html,
 body,
 #__nuxt {
@@ -20,10 +78,6 @@ body {
   text-rendering: optimizeLegibility;
   caret-color: var(--ds-pen);
   scrollbar-color: var(--ds-rule) transparent;
-}
-
-* {
-  box-sizing: border-box;
 }
 
 ::selection {

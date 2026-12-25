@@ -44,7 +44,6 @@ export default defineNuxtConfig({
   },
 
   modules: [
-    '@nuxtjs/tailwindcss',
     // Imports the UI SDK's parts (Button, Combobox, …) into templates by name.
     '@ui-sdk/vue',
     // On a page marked as prerendered, Nuxt sets the address to a bare / until the
