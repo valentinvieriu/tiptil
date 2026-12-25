@@ -1,8 +1,9 @@
-import { parseDomainInput, toKnownEnding } from './domainInput'
-import { ALL_TLDS, TLD_GROUPS, compareTlds, type TldGroupKey } from './resultPresentation'
+import { parseDomainInput, splitList, toKnownEnding } from './domainInput'
+import { ALL_TLDS, TLD_GROUPS, compareTlds } from './resultPresentation'
 
 /*
  * A search lives in the URL fragment: #name=lumen&groups=popular&tlds=de,fr
+ * Several names: #names=lumen,pebble,tide&tlds=com
  *
  * The fragment, unlike a ?query, is never sent to the server, so a shared or
  * agent-built link keeps the promise that no tiptil server sees the name.
@@ -11,10 +12,9 @@ import { ALL_TLDS, TLD_GROUPS, compareTlds, type TldGroupKey } from './resultPre
  * public/llms.txt; keep the two in step.
  */
 
-export type ResultFilter = 'all' | TldGroupKey
-
 export interface UrlRequest {
-  // The name as given; the form validates it like typed input.
+  // The name as given, or several with commas between them. The form validates
+  // it like typed input.
   name?: string
   // Known endings to check, with a leading dot, in curated order; "br" in a
   // link gives ".com.br". Undefined means the link did not choose endings, so
@@ -22,9 +22,6 @@ export interface UrlRequest {
   tlds?: string[]
   // Endings and groups tiptil does not know, as display text.
   ignored: string[]
-  search?: string
-  filter?: ResultFilter
-  taken?: boolean
   // Ask the registries (RDAP) about free names once the check ends. The
   // visitor still has to agree before any registry is contacted.
   verify: boolean
@@ -33,15 +30,15 @@ export interface UrlRequest {
 }
 
 export interface UrlView {
-  label: string
+  names: string[]
   tlds: string[]
-  search?: string
-  filter?: ResultFilter
-  taken?: boolean
 }
 
-// Every parameter the page reads, aliases included.
+// Every parameter the page reads, aliases included. "search", "filter" and
+// "taken" set up a list that older versions had. They do nothing now, but the
+// page still moves them out of a ?query.
 export const URL_PARAM_KEYS = [
+  'names',
   'name',
   'q',
   'domain',
@@ -59,10 +56,8 @@ export const URL_PARAM_KEYS = [
 ] as const
 
 const GROUP_KEYS = new Set<string>(TLD_GROUPS.map(group => group.key))
-const RESULT_FILTERS = new Set<string>(['all', ...GROUP_KEYS])
-const MAX_SEARCH_LENGTH = 100
 
-/** True for a fragment that carries a search, not a plain anchor like #saved. */
+/** True for a fragment that carries a search, not a plain anchor like #why-trust. */
 export const isStateHash = (hash: string): boolean => hash.replace(/^#/, '').includes('=')
 
 /**
@@ -105,7 +100,7 @@ const parseFlag = (value: string | undefined): boolean | undefined => {
 
 export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
   const ignored: string[] = []
-  const name = first(params, 'name', 'q', 'domain')?.trim() || undefined
+  const name = list(params, 'names')?.join(', ') || first(params, 'name', 'q', 'domain')?.trim() || undefined
 
   const groups = list(params, 'groups', 'group')
   const endings = list(params, 'tlds', 'tld', 'endings')
@@ -134,45 +129,29 @@ export const parseUrlRequest = (params: URLSearchParams): UrlRequest => {
   } else if (name) {
     // "#name=lumen.ai" alone means that one domain, not lumen with every
     // ending the visitor happened to select last time.
-    const { suffix } = parseDomainInput(name)
-    if (suffix) {
-      const ending = toKnownEnding(suffix)
-      if (ending) {
-        tlds = [ending]
-      } else {
-        tlds = []
-        ignored.push(suffix)
-      }
+    const suffixes = (splitList(name) ?? [name]).map(item => parseDomainInput(item).suffix)
+    if (suffixes.every(Boolean)) {
+      const known = suffixes.map(suffix => ({ suffix, ending: toKnownEnding(suffix) }))
+      tlds = Array.from(new Set(known.flatMap(({ ending }) => ending ?? []))).sort(compareTlds)
+      ignored.push(...known.filter(({ ending }) => !ending).map(({ suffix }) => suffix))
     }
   }
-
-  const filterValue = first(params, 'filter')?.trim().toLowerCase()
-  const filter = filterValue && RESULT_FILTERS.has(filterValue) ? (filterValue as ResultFilter) : undefined
-  if (filterValue && !filter) ignored.push(`filter “${filterValue}”`)
-
-  const search = first(params, 'search')?.trim().slice(0, MAX_SEARCH_LENGTH) || undefined
 
   return {
     name,
     tlds,
     ignored: Array.from(new Set(ignored)),
-    search,
-    filter,
-    taken: parseFlag(first(params, 'taken')),
     verify: parseFlag(first(params, 'verify', 'rdap')) ?? false,
     run: parseFlag(first(params, 'run')) ?? true,
   }
 }
 
-// Commas and dots stay readable in the address bar.
-const encodeValue = (value: string) => encodeURIComponent(value).replace(/%2C/gi, ',')
-
 /**
  * Writes a search as a fragment. Whole groups are written as groups=, so the
  * link stays short when the visitor picked "popular" rather than 18 endings.
  */
-export const buildUrlHash = (view: UrlView): string => {
-  const remaining = new Set(view.tlds.map(tld => tld.toLowerCase()))
+export const buildUrlHash = ({ names, tlds }: UrlView): string => {
+  const remaining = new Set(tlds.map(tld => tld.toLowerCase()))
   const groups: string[] = []
 
   TLD_GROUPS.forEach(group => {
@@ -182,20 +161,18 @@ export const buildUrlHash = (view: UrlView): string => {
     }
   })
 
-  const parts: Array<[string, string]> = [['name', view.label]]
-  if (groups.length) parts.push(['groups', groups.join(',')])
-  if (remaining.size) {
-    parts.push([
+  const parts: Array<[key: string, values: string[]]> = [
+    [names.length > 1 ? 'names' : 'name', names],
+    ['groups', groups],
+    [
       'tlds',
       Array.from(remaining)
         .sort(compareTlds)
-        .map(tld => tld.replace(/^\./, ''))
-        .join(','),
-    ])
-  }
-  if (view.search?.trim()) parts.push(['search', view.search.trim()])
-  if (view.filter && view.filter !== 'all') parts.push(['filter', view.filter])
-  if (view.taken) parts.push(['taken', '1'])
+        .map(tld => tld.replace(/^\./, '')),
+    ],
+  ]
 
-  return `#${parts.map(([key, value]) => `${key}=${encodeValue(value)}`).join('&')}`
+  // Commas stay readable in the address bar.
+  const written = parts.filter(([, values]) => values.length > 0)
+  return `#${written.map(([key, values]) => `${key}=${values.map(encodeURIComponent).join(',')}`).join('&')}`
 }

@@ -5,17 +5,17 @@ import { getSoldEnding, getThirdLevelOnlyZone, resolveTld } from '~/composables/
 import { DomainAvailabilityStatus } from '~/composables/domain/types'
 import { generateLink } from '~/composables/domain/utils'
 import { THIRD_LEVEL_ONLY_TLDS } from '~/config/appConfig'
-import { parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
+import { parseDomainInput, readStoredEndings, splitList, toKnownEnding } from '~/utils/domainInput'
 import { ALL_TLDS, compareTlds, getTldGroupKey, splitDomain } from '~/utils/resultPresentation'
 import { countryTLDs, customTLDs, namecheapTLDs, popularTLDs } from '~/utils/tlds'
 
 const pairs = Object.entries(THIRD_LEVEL_ONLY_TLDS)
 
-test('the list offers 143 endings, 105 of them country endings, without repeats', () => {
-  assert.equal(ALL_TLDS.length, 143)
-  assert.equal(popularTLDs.length + countryTLDs.length + customTLDs.length, 143)
-  assert.equal(countryTLDs.length, 105)
-  assert.equal(new Set(countryTLDs).size, 105)
+test('the list offers 159 endings, 121 of them country endings, without repeats', () => {
+  assert.equal(ALL_TLDS.length, 159)
+  assert.equal(popularTLDs.length + countryTLDs.length + customTLDs.length, 159)
+  assert.equal(countryTLDs.length, 121)
+  assert.equal(new Set(countryTLDs).size, 121)
 })
 
 test('every ending that is not sold is offered as the one that is', () => {
@@ -64,6 +64,38 @@ test('typed and pasted names find the ending that is sold', () => {
     const parsed = parseDomainInput(raw)
     assert.deepEqual([parsed.label, parsed.suffix], [label, suffix], raw)
   }
+})
+
+test('what stands before the name is not the name', () => {
+  const cases: Array<[string, string, string]> = [
+    // Both spellings are sold, so each keeps its own.
+    ['lumen.co.uk', 'lumen', '.co.uk'],
+    ['lumen.uk', 'lumen', '.uk'],
+    ['https://shop.lumen.co.uk/cart', 'lumen', '.co.uk'],
+    ['foo.lumen.com', 'lumen', '.com'],
+    ['a.b.lumen.io', 'lumen', '.io'],
+    ['mail.web.de', 'web', '.de'],
+    ['api.lumen.br', 'lumen', '.com.br'],
+    // tiptil does not check these endings, but it knows where the name stands.
+    ['lumen.co.jp', 'lumen', '.co.jp'],
+    ['www.shop.lumen.org.uk', 'lumen', '.org.uk'],
+    ['lumen.me.uk', 'lumen', '.me.uk'],
+    // A name can be a word that some endings use.
+    ['com.de', 'com', '.de'],
+    ['co.uk', 'co', '.uk'],
+  ]
+  for (const [raw, label, suffix] of cases) {
+    const parsed = parseDomainInput(raw)
+    assert.deepEqual([parsed.label, parsed.suffix], [label, suffix], raw)
+  }
+})
+
+test('a list is words with commas, semicolons or line breaks between them', () => {
+  assert.deepEqual(splitList('lumen, pebble,tide'), ['lumen', 'pebble', 'tide'])
+  assert.deepEqual(splitList('lumen.io\npebble\r\n\ntide;'), ['lumen.io', 'pebble', 'tide'])
+  assert.equal(splitList('lumen,'), null, 'one name is no list')
+  assert.equal(splitList('lumen pebble tide'), null, 'spaces make a phrase')
+  assert.equal(splitList('a backup tool, fast and quiet'), null, 'a description can have a comma')
 })
 
 test('unknown endings stay unknown', () => {

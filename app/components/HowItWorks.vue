@@ -37,7 +37,7 @@ const STEPS = [
   },
   {
     title: 'Want to be sure? You decide.',
-    text: 'Only the registry, the company that runs an ending, can confirm it. It then sees the name and your IP address, so tiptil asks you first. Say yes once, and tiptil asks the registry after each search. A second circle means that the registry has no record of the name either.',
+    text: 'Only the registry, the company that runs an ending, can confirm it. It then sees the name and your IP address, so tiptil asks you first. tiptil can ask once, or after each search. The list of registries comes from IANA, the office that keeps all endings, and only after your yes. A second circle means that the registry has no record of the name either.',
   },
 ]
 </script>

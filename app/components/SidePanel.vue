@@ -1,17 +1,9 @@
 <template>
-  <!-- Lies over the page, which does not move. On a wide screen the page stays in
-       use, so the visitor can go from mark to mark, and the panel's width can change. -->
+  <!-- Lies over the page, which does not move. On a wide screen the page beside it stays in use. -->
   <Drawer :open="view !== null" :side="side" :modal="!isWide" close-on-outside-press @open-change="handleOpenChange">
     <DrawerBackdrop v-if="!isWide" class="page-backdrop" />
-    <DrawerContent ref="content" class="drawer" :class="{ wide: isWide }" initial-focus="content">
-      <Resizable v-if="isWide && shown" class="drawer-sizer" auto-save-id="tiptil:panel">
-        <ResizablePanel id="page-side" />
-        <ResizableHandle class="drawer-handle" aria-label="Resize the panel" data-drawer-no-drag />
-        <ResizablePanel id="panel" :default-size="50" :min-size="40" class="drawer-sheet" data-drawer-no-drag>
-          <PanelBody :view="shown" :session="session" />
-        </ResizablePanel>
-      </Resizable>
-      <PanelBody v-else-if="shown" :view="shown" :session="session" />
+    <DrawerContent class="drawer" initial-focus="content">
+      <PanelBody v-if="shown" :view="shown" :session="session" />
     </DrawerContent>
   </Drawer>
 </template>
@@ -24,7 +16,7 @@ import { onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { PageSession } from '~/composables/useSearchSession'
 import { closePanel, panelView as view, type PanelView } from '~/utils/panel'
 
-defineProps<{ session: PageSession }>()
+const props = defineProps<{ session: PageSession }>()
 
 // Narrower than this, the panel would cover most of the page.
 const WIDE = '(min-width: 1000px)'
@@ -39,13 +31,24 @@ const readScreen = () => {
   isWide.value = wide?.matches ?? false
   side.value = matchesSheet() ? 'bottom' : 'right'
 }
+
+// The library closes the panel only while the focus is in it. Beside a panel the
+// page is in use, so the focus can be anywhere.
+const closeOnEscape = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || event.defaultPrevented || !view.value) return
+  const isElsewhere = !document.activeElement?.closest('.drawer')
+  if (isElsewhere && !props.session.lookups.pending.value) closePanel()
+}
+
 onMounted(() => {
   wide = window.matchMedia(WIDE)
   readScreen()
   wide.addEventListener('change', readScreen)
+  document.addEventListener('keydown', closeOnEscape)
 })
 onUnmounted(() => {
   wide?.removeEventListener('change', readScreen)
+  document.removeEventListener('keydown', closeOnEscape)
   closePanel()
 })
 
@@ -85,47 +88,5 @@ const handleOpenChange = (open: boolean, details: DialogOpenChangeDetails<Drawer
   max-height: 86dvh;
   border-top: var(--ds-border-panel);
   border-radius: var(--ds-radius-panel) var(--ds-radius-panel) 0 0;
-}
-
-/* The part that the panel can grow into is empty. Presses there reach the page. */
-.drawer.wide {
-  width: min(900px, 80vw);
-  border-left: 0;
-  background: none;
-  pointer-events: none;
-}
-
-.drawer-sizer {
-  height: 100%;
-}
-
-.drawer-handle {
-  position: relative;
-  width: 2px;
-  background: var(--ds-action-bg);
-  pointer-events: auto;
-}
-
-.drawer-handle::after {
-  content: '';
-  position: absolute;
-  top: calc(50% - 22px);
-  left: -4px;
-  width: 10px;
-  height: 44px;
-  border: var(--ds-border-panel);
-  border-radius: var(--ds-radius-control);
-  background: var(--ds-surface-raised);
-}
-
-.drawer-handle:is([data-hovering], [data-dragging])::after {
-  background: var(--ds-action-bg);
-}
-
-.drawer-sheet {
-  display: flex;
-  flex-direction: column;
-  background: var(--ds-surface-raised);
-  pointer-events: auto;
 }
 </style>

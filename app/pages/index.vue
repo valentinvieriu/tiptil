@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <SiteMasthead />
+    <SiteMasthead :saved-count="saved.length" @start-over="startOver" />
 
     <main>
       <div :class="{ first: isStart }">
@@ -26,17 +26,10 @@
             >
             <Button class="tt-link" aria-label="clear recent names" @click="clearRecent">clear</Button>
           </p>
-          <SegmentedControl v-if="saved.length" v-model="shown" class="tt-segments shown" aria-label="Show names">
-            <SegmentedControlItem value="all">all names</SegmentedControlItem>
-            <SegmentedControlItem value="saved">
-              saved <span class="shown-count">{{ saved.length }}</span>
-            </SegmentedControlItem>
-          </SegmentedControl>
         </SearchField>
 
         <p class="visually-hidden" role="status">{{ announcement }}</p>
-        <SavedList v-if="showsSaved" :items="saved" @remove="removeSaved" @clear="clearList" />
-        <NameSheet v-else :session="session" />
+        <NameSheet :session="session" @start-over="startOver" />
 
         <Button v-if="isStart" class="invite" @click="jumpTo('why-trust')">
           <span class="tt-display">Why trust a circle?</span>
@@ -54,46 +47,29 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { toast } from '@ui-sdk/vue/toast'
 import { useSearchSession } from '~/composables/useSearchSession'
 import { useWebMcp } from '~/composables/useWebMcp'
 import { jumpTo } from '~/utils/jumpTo'
-import { closePanel, panelView } from '~/utils/panel'
 import { joinNames } from '~/utils/resultPresentation'
 
 const session = useSearchSession()
 const { announcement, linkIgnored } = session
 const { blocks } = session.sheet
 const { pending, pendingCounts, answerConsent } = session.lookups
-const { saved, recent, removeSaved, clearSaved, restoreSaved, clearRecent } = session.shortlist
+const { saved, recent, clearRecent } = session.shortlist
 
 useWebMcp(session)
 
 // Nobody searched yet.
 const isStart = computed(() => blocks.value.length === 0)
 
-const shown = ref('all')
-const showsSaved = computed(() => shown.value === 'saved' && saved.value.length > 0)
-// New names on the sheet want to be seen, and an empty list is not shown again by itself.
-watch([() => blocks.value.length, session.requested], () => (shown.value = 'all'))
-watch(
-  () => saved.value.length,
-  length => length === 0 && (shown.value = 'all'),
-)
-
-// Another name is in focus now, so the details of a domain are old news.
-watch(
-  () => session.requested.value?.label,
-  () => panelView.value?.name === 'domain' && closePanel(),
-)
-
-const clearList = () => {
-  const removed = clearSaved()
-  toast(`Removed ${removed.length} saved domains`, {
-    duration: 10_000,
-    action: { label: 'Undo', onAction: () => restoreSaved(removed) },
-  })
+const startOver = () => {
+  window.scrollTo({ top: 0 })
+  if (isStart.value) return
+  const undo = session.startOver()
+  toast('The sheet is empty', { duration: 10_000, action: { label: 'Undo', onAction: undo } })
 }
 </script>
 
@@ -145,23 +121,6 @@ main {
 
 .recent-name:hover {
   text-decoration-color: var(--ds-ink-1);
-}
-
-.shown {
-  margin-left: auto;
-}
-
-.shown-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: var(--ds-radius-stamp);
-  color: var(--ds-action-text);
-  background: var(--ds-pen);
-  font-size: var(--ds-text-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 .invite {

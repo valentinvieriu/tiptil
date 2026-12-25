@@ -35,7 +35,7 @@
         class="tt-btn tt-btn-ink go"
         :class="{ busy: isBusy }"
         :disabled="!canSubmit"
-        :pending-announcement="isPhrase ? 'Looking for names' : 'Checking'"
+        :pending-announcement="isSuggesting ? 'Looking for names' : 'Checking'"
         @click="handleGo"
       >
         {{ buttonText }}
@@ -64,20 +64,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type ComponentPublicInstance } from 'vue'
 import { useShortcut } from '@ui-sdk/vue/shortcuts'
 import type { PageSession } from '~/composables/useSearchSession'
 import { isDescription } from '~/utils/domainInput'
 import { openPanel } from '~/utils/panel'
 import { joinNames } from '~/utils/resultPresentation'
+import { isStateHash } from '~/utils/urlState'
 
 const props = defineProps<{ session: PageSession }>()
 
-// A long sentence. More would only slow the model down.
-const MAX_LENGTH = 300
+// A long sentence, or a list of names. More would only slow a model down.
+const MAX_LENGTH = 600
 
-const { form, sheet, naming, requested, isChecking, done, total } = props.session
-const { name, count, isPhrase, joined, label, visibleProblem, canSubmit } = form
+const { form, sheet, naming, searched, isChecking, done, total } = props.session
+const { name, count, isList, isPhrase, labels, visibleProblem, canSubmit } = form
 const { isAssistantReady } = props.session.settings
 
 const input = useTemplateRef<ComponentPublicInstance>('input')
@@ -87,37 +88,46 @@ const inputElement = () => input.value?.$el as HTMLTextAreaElement | undefined
 const editCount = ref(0)
 const text = computed(() => name.value.trim().replace(/\s+/g, ' '))
 const isStart = computed(() => sheet.blocks.value.length === 0)
-// The sheet already answers this text.
-const isAnswered = computed(() => sheet.blocks.value.some(block => block.kind !== 'name' && block.text === text.value))
+// The AI model answers this text.
+const isSuggesting = computed(() => isPhrase.value && isAssistantReady.value)
+// The sheet has names for this text already.
+const isKnownPhrase = computed(() =>
+  sheet.blocks.value.some(block => block.kind !== 'name' && block.text === text.value),
+)
 
 const isFinding = computed(() => naming.running.value?.text === text.value && !naming.running.value.like)
-const isCheckingThis = computed(() => isChecking.value && requested.value?.label === label.value)
-const isBusy = computed(() => (isPhrase.value ? isFinding.value : isCheckingThis.value))
+const isCheckingThis = computed(() => isChecking.value && searched.value.join() === labels.value.join())
+const isBusy = computed(() => (isSuggesting.value ? isFinding.value : isCheckingThis.value))
 
 const counted = (value: number, one: string) => `${value} ${value === 1 ? one : `${one}s`}`
 
 const buttonText = computed(() => {
-  if (isPhrase.value && isAssistantReady.value) return isFinding.value ? 'finding names…' : 'suggest names'
-  if (isPhrase.value) return `check ${counted(joined.value.length, 'name')}`
-  return isCheckingThis.value ? `checking ${done.value} of ${total.value}` : `check ${counted(count.value, 'ending')}`
+  if (isSuggesting.value) return isFinding.value ? 'finding names…' : 'suggest names'
+  if (isCheckingThis.value) return `checking ${done.value} of ${total.value}`
+  if (props.session.isAnswered(labels.value)) return 'check again'
+  return (isList.value || isPhrase.value) && labels.value.length > 0
+    ? `check ${counted(labels.value.length, 'name')}`
+    : `check ${counted(count.value, 'ending')}`
 })
 
 const offersAssistant = computed(
-  () => isPhrase.value && !isAssistantReady.value && !isAnswered.value && isDescription(name.value),
+  () => isPhrase.value && !isAssistantReady.value && !isKnownPhrase.value && isDescription(name.value),
 )
 
 const note = computed(() => {
   if (count.value === 0) return 'Choose at least one ending.'
   if (form.note.value) return form.note.value
   if (isPhrase.value) {
-    if (isAnswered.value) return ''
-    if (!isAssistantReady.value) return `A name has no spaces, so tiptil checks ${joinNames(joined.value)}.`
-    return isDescription(name.value) || joined.value.length === 0
+    if (isKnownPhrase.value) return ''
+    if (!isAssistantReady.value) {
+      return `A name has no spaces, so tiptil checks ${joinNames(labels.value)}. For separate names, put a comma between them.`
+    }
+    return isDescription(name.value) || labels.value.length === 0
       ? 'You get names that fit. Each one is checked before you see it.'
-      : `${joinNames(joined.value)} ${joined.value.length === 1 ? 'is' : 'are'} checked first.`
+      : `${joinNames(labels.value)} ${labels.value.length === 1 ? 'is' : 'are'} checked first.`
   }
-  return isStart.value
-    ? 'Each name becomes a row, and each ending gets a mark. Nothing goes into a domain shop’s search box.'
+  return isStart.value && !isList.value
+    ? 'One name, or several with commas between them. Nothing goes into a domain shop’s search box.'
     : ''
 })
 
@@ -128,13 +138,18 @@ const pressGo = (event: KeyboardEvent) => {
   ;(go.value?.$el as HTMLButtonElement | undefined)?.click()
 }
 
+const hasFinePointer = () => window.matchMedia('(pointer: fine)').matches
+
 const handleGo = async (event: MouseEvent) => {
   event.preventDefault()
+  const hadFocus = document.activeElement === inputElement()
   const running = props.session.run()
   await nextTick()
   if (visibleProblem.value) inputElement()?.focus()
   // On a phone, the keyboard would cover the answer.
-  else if (window.matchMedia('(pointer: coarse)').matches) inputElement()?.blur()
+  else if (!hasFinePointer()) inputElement()?.blur()
+  // The next name can be typed at once, over this one.
+  else if (hadFocus) inputElement()?.select()
   await running
 }
 
@@ -142,6 +157,24 @@ const clear = () => {
   name.value = ''
   inputElement()?.focus()
 }
+
+// The page has one purpose, so a visitor with a keyboard can start to type. A
+// phone would open its keyboard over the page.
+onMounted(async () => {
+  // After the page has read its link and the sheet of this tab.
+  await nextTick()
+  const isFree = !document.activeElement || document.activeElement === document.body
+  if (isStart.value && isFree && hasFinePointer() && !isStateHash(location.hash)) {
+    inputElement()?.focus({ preventScroll: true })
+  }
+})
+
+// The sheet was emptied, and the button that did it is gone.
+watch(isStart, async isEmpty => {
+  if (!isEmpty || !hasFinePointer()) return
+  await nextTick()
+  inputElement()?.focus({ preventScroll: true })
+})
 
 // "/" goes to the search from anywhere, like in most search-first tools.
 useShortcut(
@@ -210,6 +243,10 @@ useShortcut(
   font-family: var(--ds-font-mono);
   font-size: var(--ds-text-sm);
   pointer-events: none;
+}
+
+.field-input:focus ~ .field-kbd {
+  display: none;
 }
 
 .field-clear {

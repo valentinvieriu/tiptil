@@ -1,58 +1,66 @@
 <template>
-  <!-- One domain as a stamp. It opens what tiptil knows about the domain. -->
+  <!-- One domain as a stamp. Pressing it shows what tiptil knows about the domain. -->
   <span
     v-if="tone === 'pending' || tone === 'skipped'"
     class="stamp"
     :class="tone"
     role="img"
     :aria-label="description"
+    :data-domain="domain"
+    :data-status="tone"
   >
     <span class="stamp-tld" :style="{ fontSize }">{{ tld }}</span>
   </span>
-  <!-- The keyboard stops only at the free ones. The open row lists them all. -->
-  <Button
+  <!-- An agent sees the stamps of the open name only. It opens a name by its button. -->
+  <ToolbarButton
     v-else
     class="stamp"
-    :class="[look, { saved, shown: isPanelOpen(details) }]"
-    :tabindex="isFreeTone(tone) ? undefined : -1"
-    data-agent-hidden
+    :class="[getMarkLook(tone), { saved: isSaved, shown: isShown }]"
+    :data-agent-hidden="isOpen ? undefined : ''"
+    :data-domain="domain"
+    :data-status="tone"
     :aria-label="description"
+    :aria-current="isShown || undefined"
     :title="description"
-    @click="togglePanel(details)"
+    @click="show"
   >
     <span class="stamp-tld" :style="{ fontSize }">{{ tld }}</span>
-    <CatalogMark :key="tone" :tone="tone" :variant="variant" class="stamp-mark" />
-  </Button>
+    <CatalogMark :key="tone" :tone="tone" :variant="variant" :still="tone === knownTone" class="stamp-mark" />
+  </ToolbarButton>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { isPanelOpen, togglePanel, type PanelView } from '~/utils/panel'
-import { TONE_LABELS, isFreeTone, type BoardTone } from '~/utils/resultPresentation'
+import type { PageSession } from '~/composables/useSearchSession'
+import { reveal } from '~/utils/jumpTo'
+import { TONE_LABELS, getMarkLook } from '~/utils/resultPresentation'
 import { getStampFontSize } from '~/utils/sheetColumns'
 
 const props = defineProps<{
+  session: PageSession
   label: string
   tld: string
-  tone: BoardTone
-  saved?: boolean
 }>()
 
-const details = computed<PanelView>(() => ({ name: 'domain', domain: `${props.label}${props.tld}` }))
-const description = computed(
-  () => `${props.label}${props.tld}, ${TONE_LABELS[props.tone]}${props.saved ? ', saved' : ''}`,
-)
+const domain = computed(() => `${props.label}${props.tld}`)
+const tone = computed(() => props.session.checks.getTone(domain.value))
+// A row moves when the sheet is sorted. The pen draws only what is new.
+const knownTone = tone.value
+const isSaved = computed(() => props.session.shortlist.isSaved(domain.value))
+const isOpen = computed(() => props.session.openName.value === props.label)
+const isShown = computed(() => isOpen.value && props.session.selected.value === domain.value)
+
+const description = computed(() => `${domain.value}, ${TONE_LABELS[tone.value]}${isSaved.value ? ', saved' : ''}`)
 const fontSize = computed(() => getStampFontSize(props.tld))
 
-const look = computed(() => {
-  if (isFreeTone(props.tone)) return 'free'
-  return props.tone === 'unclear' || props.tone === 'error' ? 'unsure' : 'crossed'
-})
-
 // The same domain always gets the same pen stroke.
-const variant = computed(() =>
-  Array.from(`${props.label}${props.tld}`).reduce((sum, char) => sum + char.charCodeAt(0), 0),
-)
+const variant = computed(() => Array.from(domain.value).reduce((sum, char) => sum + char.charCodeAt(0), 0))
+
+const show = async () => {
+  await props.session.showDomain(domain.value)
+  // The stamps of a long row can be a screen away from the details.
+  await reveal('domain-details')
+}
 </script>
 
 <style scoped>
@@ -86,9 +94,13 @@ button.stamp {
   cursor: pointer;
 }
 
-button.stamp:hover,
-.stamp.shown {
+button.stamp:hover {
   outline: 1.5px solid var(--ds-ink-1);
+  outline-offset: 2px;
+}
+
+button.stamp.shown {
+  outline: 2.5px solid var(--ds-ink-1);
   outline-offset: 2px;
 }
 
@@ -141,7 +153,7 @@ button.stamp:focus-visible {
 
 /* The head of the column says which ending it is. */
 @media (min-width: 1181px) {
-  .stamp.crossed .stamp-tld {
+  .in-columns > .stamp.crossed .stamp-tld {
     visibility: hidden;
   }
 }

@@ -15,8 +15,9 @@ const RDAP_CACHE_TTL_MS = 5 * 60 * 1000
 
 export interface CheckOptions {
   signal?: AbortSignal
-  // Also asks about domains that have an answer, unless that answer is certain and recent.
-  again?: boolean
+  // Also about domains that have an answer. "stale": unless that answer is
+  // certain and recent. "all": without exception.
+  again?: 'stale' | 'all'
 }
 
 /** Every answer on the page, by domain, and the checks that bring them. */
@@ -38,18 +39,29 @@ export const useNameChecks = ({
     return result ? getResultTone(result) : 'skipped'
   }
 
+  const recentRegistryAnswer = (domain: string): RdapVerification | undefined => {
+    const known = registryAnswers.get(domain)
+    return known && Date.now() - known.timestamp < RDAP_CACHE_TTL_MS ? known.verification : undefined
+  }
+
+  // DNS cannot know what the registry said a moment ago, so a new check keeps it.
+  const settle = (result: DomainResult): DomainResult => {
+    const verification = recentRegistryAnswer(result.domain)
+    return verification && canRequestRdapVerification(result) ? applyRdapVerification(result, verification) : result
+  }
+
   /**
    * Checks these domains together. Resolves when every answer is in, also those
    * that another check asked for, or at once when the signal aborts.
    */
-  const checkDomains = async (domains: string[], { signal, again = false }: CheckOptions = {}) => {
+  const checkDomains = async (domains: string[], { signal, again }: CheckOptions = {}) => {
     const others = new Set<Promise<void>>()
     const toAsk: string[] = []
     for (const domain of new Set(domains)) {
       const running = waiting.get(domain)
       if (running) others.add(running)
       else if (again || !answers.has(domain)) {
-        const cached = cache.get(domain)
+        const cached = again === 'all' ? undefined : cache.get(domain)
         if (cached) answers.set(domain, cached)
         else toAsk.push(domain)
       }
@@ -58,25 +70,26 @@ export const useNameChecks = ({
     if (toAsk.length > 0 && !signal?.aborted) {
       let resolve = () => {}
       const run = new Promise<void>(done => (resolve = done))
-      const settle = () => {
+      const release = () => {
         toAsk.forEach(domain => waiting.get(domain) === run && waiting.delete(domain))
         resolve()
       }
       toAsk.forEach(domain => waiting.set(domain, run))
       // At once, so a new check of the same domains does not wait for this one.
-      signal?.addEventListener('abort', settle, { once: true })
+      signal?.addEventListener('abort', release, { once: true })
       try {
         await check(toAsk, {
           signal,
-          onResult: result => {
+          onResult: fromDns => {
+            const result = settle({ ...fromDns, checkedAt: Date.now() })
             cache.set(result)
             answers.set(result.domain, result)
             if (waiting.get(result.domain) === run) waiting.delete(result.domain)
           },
         })
       } finally {
-        signal?.removeEventListener('abort', settle)
-        settle()
+        signal?.removeEventListener('abort', release)
+        release()
       }
     }
 
@@ -92,8 +105,7 @@ export const useNameChecks = ({
     if (!asked) return null
     if (!canRequestRdapVerification(asked)) return asked
 
-    const known = registryAnswers.get(domain)
-    let verification = known && Date.now() - known.timestamp < RDAP_CACHE_TTL_MS ? known.verification : null
+    let verification = recentRegistryAnswer(domain)
     if (!verification) {
       verification = await checkRdapDomain(domain)
       // Transient failures are not kept, so a retry really asks the registry.
@@ -115,7 +127,19 @@ export const useNameChecks = ({
     return updated
   }
 
-  return { answers, isWaiting, getTone, checkDomains, verify }
+  /** Puts back answers from before a reload, each as old as it is. */
+  const restore = (results: DomainResult[]) => {
+    for (const result of results) {
+      answers.set(result.domain, result)
+      if (result.checkedAt) cache.set(result, result.checkedAt)
+      const verification = result.rdapVerification
+      if (verification && !isTransientRdapFailure(verification)) {
+        registryAnswers.set(result.domain, { verification, timestamp: Date.parse(verification.checkedAt) })
+      }
+    }
+  }
+
+  return { answers, isWaiting, getTone, checkDomains, verify, restore }
 }
 
 export type NameChecks = ReturnType<typeof useNameChecks>

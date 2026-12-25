@@ -1,13 +1,11 @@
-import { computed, ref, watch, type Ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   canRequestRdapVerification,
-  getRdapRootTld,
-  getRdapSupportForRootTlds,
+  getRegistryServer,
   isTransientRdapFailure,
   type DomainResult,
-  type RdapSupport,
 } from '~/composables/domain'
-import { describeRegistryStop, type RdapSupportState } from '~/utils/resultPresentation'
+import { describeRegistryStop } from '~/utils/resultPresentation'
 import { getResultGroup } from '~/utils/resultGroups'
 import type { Settings } from '~/composables/useSettings'
 import { createRegistryQueue, type AskOutcome } from '~/utils/registryQueue'
@@ -16,72 +14,21 @@ import { createRegistryQueue, type AskOutcome } from '~/utils/registryQueue'
 export type ConsentAnswer = 'always' | 'once' | 'no'
 
 interface RegistryLookupOptions {
-  results: Ref<DomainResult[]>
   find: (domain: string) => DomainResult | undefined
   // DNS is asked about this domain right now.
   isWaiting: (domain: string) => boolean
   settings: Pick<Settings, 'hasRegistryConsent' | 'setRegistryConsent'>
   verify: (domain: string) => Promise<DomainResult | null>
-  // The answer about a single name moved its row to another list.
-  onMoved: (domain: string) => void
 }
 
 /**
  * Registry (RDAP) lookups. Asking a registry reveals the name, the visitor's
  * IP address and the time, so nothing is sent before the visitor agrees.
  */
-export const useRegistryLookups = ({ results, find, isWaiting, settings, verify, onMoved }: RegistryLookupOptions) => {
-  // --- Which registries offer a lookup ---
-
-  const supportByRootTld = ref<Record<string, RdapSupport>>({})
-  const isSupportLoading = ref(false)
-  let supportRequestId = 0
-
-  const rootTldKey = computed(() =>
-    Array.from(new Set(results.value.map(result => getRdapRootTld(result.domain) ?? '')))
-      .filter(Boolean)
-      .sort()
-      .join(','),
-  )
-
-  watch(rootTldKey, async key => {
-    if (!key) {
-      supportByRootTld.value = {}
-      isSupportLoading.value = false
-      return
-    }
-
-    const missing = key.split(',').filter(rootTld => !supportByRootTld.value[rootTld])
-    if (missing.length === 0) return
-
-    const requestId = ++supportRequestId
-    isSupportLoading.value = true
-    const found = await getRdapSupportForRootTlds(missing)
-    if (requestId !== supportRequestId) return
-
-    // A failed bootstrap fetch says nothing about the TLD; leave it unknown so
-    // the next result change asks again instead of hiding RDAP for the session.
-    const definitive = Object.fromEntries(Object.entries(found).filter(([, support]) => !support.retryable))
-    supportByRootTld.value = { ...supportByRootTld.value, ...definitive }
-    isSupportLoading.value = false
-  })
-
-  const getSupport = (result: DomainResult): RdapSupport | undefined => {
-    const rootTld = getRdapRootTld(result.domain)
-    return rootTld ? supportByRootTld.value[rootTld] : undefined
-  }
-
-  const getSupportState = (result: DomainResult): RdapSupportState => {
-    const support = getSupport(result)
-    if (support) return support.supported ? 'supported' : 'unsupported'
-    return getResultGroup(result) !== 'taken' && isSupportLoading.value ? 'checking' : 'unknown'
-  }
-
+export const useRegistryLookups = ({ find, isWaiting, settings, verify }: RegistryLookupOptions) => {
   // The registry could still say more about this name, and it offers a lookup.
-  const isAskable = (result: DomainResult): boolean =>
-    canRequestRdapVerification(result) && getSupport(result)?.supported === true
-
-  const canAsk = (result: DomainResult): boolean => !isWaiting(result.domain) && isAskable(result)
+  const canAsk = (result: DomainResult): boolean =>
+    !isWaiting(result.domain) && canRequestRdapVerification(result) && getRegistryServer(result.domain) !== null
 
   // --- Consent ---
 
@@ -145,7 +92,7 @@ export const useRegistryLookups = ({ results, find, isWaiting, settings, verify,
     const questions = Array.from(new Set(domains)).flatMap(domain => {
       const result = find(domain)
       return result && canAsk(result) && !isAsking(domain)
-        ? [{ domain, baseUrl: getSupport(result)?.baseUrl, group: getResultGroup(result) }]
+        ? [{ domain, baseUrl: getRegistryServer(domain) ?? undefined }]
         : []
     })
     const [first] = questions
@@ -155,10 +102,7 @@ export const useRegistryLookups = ({ results, find, isWaiting, settings, verify,
       // A batch can be busy with the same server; the row shows that it waits.
       setAsking(first.domain, true)
       await queue.run(questions, signal)
-      if (signal.aborted) return
-      setAsking(first.domain, false)
-      const answered = find(first.domain)
-      if (answered && getResultGroup(answered) !== first.group) onMoved(first.domain)
+      if (!signal.aborted) setAsking(first.domain, false)
       return
     }
 
@@ -220,9 +164,6 @@ export const useRegistryLookups = ({ results, find, isWaiting, settings, verify,
   )
 
   return {
-    isSupportLoading,
-    getSupportState,
-    isAskable,
     canAsk,
     hasConsent,
     wasRefused,

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { effectScope, ref, type EffectScope } from 'vue'
-import { resetRdapBootstrapCacheForTests } from '~/composables/domain/rdap'
 import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 import { useRegistryLookups } from '~/composables/useRegistryLookups'
 import { createSettings } from '~/composables/useSettings'
@@ -17,6 +16,7 @@ const makeResult = (domain: string): DomainResult => ({
 
 let scope: EffectScope
 let store: Map<string, string>
+let contacted: string[]
 
 beforeEach(() => {
   scope = effectScope()
@@ -26,22 +26,16 @@ beforeEach(() => {
     setItem: (key: string, value: string) => store.set(key, value),
     removeItem: (key: string) => store.delete(key),
   })
-  // The list of registries, with a made-up server for each ending.
-  vi.stubGlobal('fetch', async () =>
-    Response.json({
-      version: '1.0',
-      services: [
-        [['dev'], ['https://dev.example/']],
-        [['app'], ['https://app.example/']],
-      ],
-    }),
-  )
-  resetRdapBootstrapCacheForTests()
+  // Whoever is contacted before the visitor agrees, even for a list, is one too many.
+  contacted = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    contacted.push(url)
+    throw new TypeError('no network in this test')
+  })
 })
 
 afterEach(() => {
   scope.stop()
-  resetRdapBootstrapCacheForTests()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -51,7 +45,6 @@ const setUp = async () => {
   const asked: string[] = []
   const lookups = scope.run(() =>
     useRegistryLookups({
-      results,
       find: domain => results.value.find(result => result.domain === domain),
       isWaiting: () => false,
       settings: createSettings(),
@@ -59,11 +52,10 @@ const setUp = async () => {
         asked.push(domain)
         return null
       },
-      onMoved: () => {},
     }),
   )!
   results.value = [makeResult('lumen.dev'), makeResult('lumen.app')]
-  await vi.waitFor(() => expect(results.value.every(lookups.canAsk)).toBe(true))
+  expect(results.value.every(lookups.canAsk)).toBe(true)
   return { lookups, asked }
 }
 
@@ -80,6 +72,7 @@ test('no registry is asked before the visitor agrees', async () => {
   expect(lookups.pending.value).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(asked).toEqual([])
+  expect(contacted).toEqual([])
   expect(store.size).toBe(0)
 })
 

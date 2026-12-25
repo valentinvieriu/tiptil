@@ -3,7 +3,7 @@ import { isStateHash } from '~/utils/urlState'
 
 // A search link's fragment (#name=lumen&tlds=com) is not an element id, so it
 // must not be handed to the router as a scroll target. Plain anchors such as
-// #saved still scroll, honouring scroll-margin-top like Nuxt's default.
+// #why-trust still scroll, honouring scroll-margin-top like Nuxt's default.
 export default <RouterConfig>{
   scrollBehavior(to, _from, savedPosition) {
     if (savedPosition) return savedPosition

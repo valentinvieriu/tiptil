@@ -31,8 +31,9 @@ For more certainty, you can ask the registry (RDAP). The registry can then log t
 
 ## Features
 
-- One sheet for all your ideas: every name is a row, every ending is a column
-- Choose from popular, country-specific, and custom modern TLDs
+- One sheet for all your ideas: every name is a row, every ending is a column. Type several names with commas between them, sort them by an ending, and share them all with one link
+- 159 endings: popular, country (with `.co.uk`, `.com.au` and others that are sold one level down) and modern
+- The sheet survives a refresh and is gone when you close the tab. Names that you save stay on your device
 - Type a few words in place of a name, and tiptil joins them and checks the names that this gives
 - Optional name ideas from an AI model on your own computer, through [Ollama](https://ollama.com). It is off until you connect it in the settings, and every idea is checked before you see it as free
 - Ready for AI agents: in a browser with WebMCP, an agent in the same tab can check and compare names, choose endings, and save the results. Only you can agree to ask a registry. See [`llms.txt`](public/llms.txt)
@@ -59,6 +60,8 @@ npm test
 ```
 
 The look follows a short [design brief](DESIGN.md). To find a colour, a size or a line, run `npm run tokens <word>`, for example `npm run tokens border` (Node 22.18 or newer).
+
+The page knows which registries offer a lookup from `app/config/registryServers.ts`, so it can say so without a request. `npm run registries` writes that file again from the public list of IANA. Run it from time to time.
 
 ## Production
 

@@ -56,7 +56,6 @@
 
   /* The pen: free, chosen, saved, and where the keyboard is. */
   --ds-pen: light-dark(var(--tt-ballpoint-blue), var(--tt-gel-pen-blue));
-  --ds-pen-soft: light-dark(rgb(43 63 158 / 0.08), rgb(154 171 255 / 0.1));
   --ds-focus: var(--ds-pen);
 
   /* The pencil and the halftone: taken. */

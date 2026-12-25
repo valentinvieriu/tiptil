@@ -1,35 +1,31 @@
 <template>
-  <!-- What one name's row says, in full: each domain with what to do next. -->
-  <section class="details" :class="{ two: sideBox }" :aria-label="`Results for ${label}`">
-    <div class="main">
-      <CheckNotices :session="session" />
-      <ResultsToolbar v-if="total > TOOLBAR_THRESHOLD" :view="session.view" />
-      <p v-if="isFiltered && visible.length === 0" class="empty">
-        No results match this filter.
-        <Button class="tt-link" @click="clearFilters">show all results</Button>
-      </p>
-      <p v-else-if="!lists.free.length && results.length" class="tt-caps empty">No free ending</p>
+  <!-- Under the open name: one domain in full, the endings without a column, and what the name needs next. -->
+  <section class="details" :aria-label="`Results for ${label}`">
+    <CheckNotices :session="session" class="notices" />
 
-      <ResultLists :session="session" />
+    <DomainDetails v-if="shown" :key="label" :session="session" :result="shown" />
 
-      <p class="ledger">
-        {{ describeCheck(results) }}
-        <Button class="tt-link" @click="openPanel({ name: 'how' })">how tiptil checks</Button>
-        <Button v-if="canSuggest && !isMostlyTaken" class="tt-link" @click="suggest">
-          suggest names like {{ label }}
-        </Button>
-      </p>
+    <!-- An agent finds a control by any words of its label. So these labels share none with
+         "Endings of lumen" above, or with the button "Country" in the panel. -->
+    <div v-for="fold in folds" :id="`fold-${fold.key}`" :key="fold.key" class="part">
+      <h3 class="part-title tt-caps">{{ fold.label }} <span>{{ fold.summary }}</span></h3>
+      <Toolbar class="part-stamps" :aria-label="`More endings for ${label}, ${fold.tlds[0]} to ${fold.tlds.at(-1)}`">
+        <NameStamp v-for="tld in fold.tlds" :key="tld" :session="session" :label="label" :tld="tld" />
+      </Toolbar>
     </div>
 
-    <div v-if="sideBox" class="side">
-      <p class="side-title tt-display">{{ counts.free ? 'Most are taken.' : 'Nothing is free.' }}</p>
-      <template v-if="sideBox === 'suggest'">
-        <p>Get names close to {{ label }}, and others with the same feel. They become rows here.</p>
-        <Button class="tt-btn tt-btn-ink side-go" @click="suggest">suggest names like {{ label }}</Button>
-      </template>
-      <template v-else>
-        <p>Try the name with a word in front or behind.</p>
-        <div class="variations">
+    <div v-if="needsHelp" class="part">
+      <p class="part-title">
+        <strong class="tt-caps">{{ helpTitle }}</strong>
+        {{
+          isAssistantReady
+            ? `Get names close to ${label}, and others with the same feel.`
+            : 'Try the name with a word in front or behind.'
+        }}
+      </p>
+      <div class="variations">
+        <Button v-if="isAssistantReady" class="tt-btn side-go" @click="suggest">suggest names like {{ label }}</Button>
+        <template v-else>
           <Button
             v-for="name in getVariations(label)"
             :key="name"
@@ -39,96 +35,138 @@
           >
             {{ name }}
           </Button>
-        </div>
-      </template>
+        </template>
+      </div>
     </div>
+
+    <footer class="part ledger">
+      <p><strong>{{ summarizeResults(openResults) }}.</strong> {{ describeCheck(openResults) }}</p>
+      <div class="ledger-actions">
+        <Button v-if="askableCount > 1 || isBatchRunning" class="tt-link" :disabled="isBusy" @click="askAll">
+          <span v-if="isBatchRunning" class="tt-spinner" aria-hidden="true"></span>
+          {{ askAllLabel }}
+        </Button>
+        <Button v-if="canSuggest && !needsHelp" class="tt-link" @click="suggest">suggest names like {{ label }}</Button>
+        <Button class="tt-link" @click="openPanel({ name: 'how' })">how tiptil checks</Button>
+      </div>
+    </footer>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import type { PageSession } from '~/composables/useSearchSession'
 import { getVariations } from '~/utils/nameVariations'
 import { openPanel } from '~/utils/panel'
+import { countTones, groupResults, summarizeResults } from '~/utils/resultGroups'
 import { describeCheck, getDomainTld } from '~/utils/resultPresentation'
 
 const props = defineProps<{ session: PageSession; label: string }>()
 
-// A short list needs no filter.
-const TOOLBAR_THRESHOLD = 24
-
-const { results, total, isChecking, naming } = props.session
-const { lists, counts, visible, isFiltered, clearFilters } = props.session.view
+const { openResults, isOpenChecking, selected, settleSelection, askable, askAll, checks, naming } = props.session
+const { isBatchRunning } = props.session.lookups
 const { isAssistantReady } = props.session.settings
 
-const isMostlyTaken = computed(() => results.value.length > 0 && counts.value.taken * 2 >= results.value.length)
+// --- The domain in full ---
+
+watch([openResults, isOpenChecking], settleSelection, { immediate: true })
+const shown = computed(() => checks.answers.get(selected.value))
+
+// --- The endings that share a column ---
+
+const folds = computed(() =>
+  props.session.sheet.layout.value.folds.map(fold => {
+    const { free, unsure, waiting } = countTones(fold.tlds.map(tld => checks.getTone(`${props.label}${tld}`)))
+    const summary = waiting
+      ? 'asking DNS…'
+      : [`${free} free`, unsure ? `${unsure} unsure` : ''].filter(Boolean).join(', ')
+    return { ...fold, summary }
+  }),
+)
+
+// --- What the name needs next ---
+
+const groups = computed(() => groupResults(openResults.value))
+const isMostlyTaken = computed(
+  () => openResults.value.length > 0 && groups.value.taken.length * 2 >= openResults.value.length,
+)
 const hasSuggestions = computed(() =>
   props.session.sheet.blocks.value.some(block => block.kind === 'ideas' && block.like === props.label),
 )
 const canSuggest = computed(() => isAssistantReady.value && !hasSuggestions.value && !naming.isBusy.value)
-
-const sideBox = computed(() => {
-  if (!isMostlyTaken.value || isChecking.value) return null
-  if (!isAssistantReady.value) return 'variations'
-  return canSuggest.value ? 'suggest' : null
+const needsHelp = computed(
+  () => isMostlyTaken.value && !isOpenChecking.value && (canSuggest.value || !isAssistantReady.value),
+)
+const helpTitle = computed(() => {
+  if (groups.value.free.length) return 'Most are taken.'
+  return groups.value.unclear.length ? 'Nothing is surely free.' : 'Nothing is free.'
 })
 
 const suggest = () =>
   naming.suggestLike(
     props.label,
-    lists.value.free.map(result => getDomainTld(result.domain)),
+    groups.value.free.map(result => getDomainTld(result.domain)),
   )
+
+// --- All its registries at once ---
+
+const askableCount = computed(() => askable.value.free.length + askable.value.unclear.length)
+const isBusy = computed(() => isOpenChecking.value || isBatchRunning.value)
+const askAllLabel = computed(() => {
+  if (isBatchRunning.value) return 'asking the registries…'
+  const { free, unclear } = askable.value
+  if (free.length && unclear.length) return `ask the registries about ${free.length} free and ${unclear.length} unsure`
+  // Not every registry offers a lookup, so it can be fewer than the name has.
+  const [count, all, word] = free.length
+    ? [free.length, groups.value.free.length, 'free']
+    : [unclear.length, groups.value.unclear.length, 'unsure']
+  return `ask the registries about ${count < all ? `${count} of the ${all}` : `all ${all}`} ${word}`
+})
 </script>
 
 <style scoped>
 .details {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0 0 16px;
+  margin: 0 0 18px;
   border: var(--ds-border-control);
   border-radius: var(--ds-radius-note);
   background: var(--ds-surface-raised);
 }
 
-.details.two {
-  grid-template-columns: minmax(0, 1fr) 360px;
+.notices {
+  margin: 14px 20px 0;
 }
 
-.main,
-.side {
-  min-width: 0;
-  padding: 14px 18px 16px;
-}
-
-.empty {
-  margin: 0 0 12px;
-}
-
-.ledger {
-  margin: 14px 0 0;
-  padding-top: 10px;
+.part {
+  padding: 14px 20px 16px;
   border-top: var(--ds-border-rule);
+}
+
+.part-title {
+  margin: 0;
   color: var(--ds-ink-2);
   font-size: var(--ds-text-base);
 }
 
-.ledger .tt-link {
-  margin-left: 12px;
-}
-
-.side {
-  border-left: var(--ds-border-control);
-}
-
-.side p {
-  margin: 8px 0 14px;
-  color: var(--ds-ink-2);
-}
-
-.side .side-title {
-  margin-top: 0;
+.part-title strong {
+  margin-right: 8px;
   color: var(--ds-ink-1);
-  font-size: var(--ds-text-3xl);
+}
+
+h3.part-title {
+  color: var(--ds-ink-1);
+  font-size: var(--ds-text-sm);
+}
+
+.part-title span {
+  margin-left: 8px;
+  color: var(--ds-ink-3);
+}
+
+.part-stamps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 13px 12px;
+  margin-top: 14px;
 }
 
 /* The name can be long. */
@@ -144,6 +182,7 @@ const suggest = () =>
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-gap-inline);
+  margin-top: 10px;
 }
 
 .variation {
@@ -165,24 +204,45 @@ const suggest = () =>
     inset 0 0 0 2.5px var(--ds-ink-1);
 }
 
-@media (max-width: 1180px) {
-  .details.two {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.ledger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
+}
 
-  .side {
-    border-top: var(--ds-border-control);
-    border-left: 0;
-  }
+.ledger p {
+  margin: 0;
+}
+
+.ledger strong {
+  color: var(--ds-ink-1);
+}
+
+.ledger-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
 }
 
 @media (max-width: 640px) {
-  .main,
-  .side {
+  .notices {
+    margin: 12px 14px 0;
+  }
+
+  .part {
     padding: 12px 14px 14px;
   }
 
-  .variation {
+  .part-stamps {
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  }
+
+  .variation,
+  .ledger-actions .tt-link {
     min-height: 44px;
   }
 }

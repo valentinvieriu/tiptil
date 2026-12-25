@@ -1,15 +1,5 @@
 import { DomainAvailabilityStatus, type DomainResult } from './types'
 
-// Normalize input so 'Foo  ' and 'foo' produce the same FQDNs. IDN/punycode
-// is intentionally not handled here: the form regex blocks non-ASCII labels.
-export const normalizeCheckRequest = (
-  domainName: string,
-  selectedTLDs: string[],
-): { normalizedDomain: string; sortedTLDs: string[] } => ({
-  normalizedDomain: domainName.trim().toLowerCase(),
-  sortedTLDs: Array.from(new Set(selectedTLDs.map(tld => tld.toLowerCase()))).sort(),
-})
-
 // Only definitive results are cached. INDETERMINATE and ERROR rows are usually
 // caused by transient resolver or network trouble, so a re-check must hit DNS.
 export const isCacheableResult = (result: DomainResult): boolean =>
@@ -44,13 +34,13 @@ export const createResultCache = (ttlMs: number = CACHE_TTL_MS, now: () => numbe
 
     // Storing a non-definitive result evicts any older definitive entry, so a
     // domain that just turned uncertain is re-checked next time.
-    set(result: DomainResult) {
+    set(result: DomainResult, storedAt: number = now()) {
       if (!isCacheableResult(result)) {
         entries.delete(result.domain)
         return
       }
 
-      entries.set(result.domain, { result: cloneResult(result), storedAt: now() })
+      entries.set(result.domain, { result: cloneResult(result), storedAt })
     },
   }
 }

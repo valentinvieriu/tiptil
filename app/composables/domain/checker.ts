@@ -23,12 +23,10 @@ import { isParkingNameserver } from './analysis/parking'
 import { generateLink } from './utils'
 import { getThirdLevelOnlyZone, resolveTld } from './tld'
 import {
-  CheckStage,
   DomainAvailabilityStatus,
   type DnsEvidence,
   type DomainResult,
   type ForSaleNotice,
-  type ProgressState,
   type ProviderQueryResult,
   type ProviderStatus,
 } from './types'
@@ -99,7 +97,6 @@ const readAddresses = (result: ProviderQueryResult): string | undefined => {
  * @param domain The domain to check
  * @param providers DNS over HTTPS resolvers in order; the first two are used
  * @param abortSignal Optional signal to abort the check; aborting rejects
- * @param updateProgress Optional callback to update progress
  * @param wildcardTests Shared between the domains of one run, so that each
  * suffix is tested once
  */
@@ -107,7 +104,6 @@ export default async function checkDomainAvailability(
   domain: string,
   providers: DohProvider[],
   abortSignal?: AbortSignal,
-  updateProgress?: (state: ProgressState) => void,
   wildcardTests: WildcardTests = new Map(),
 ): Promise<DomainResult> {
   const startTime = performance.now()
@@ -130,16 +126,6 @@ export default async function checkDomainAvailability(
   let wildcard: boolean | undefined
   let sharesWildcardAddress: boolean | undefined
   let testFailed = false
-
-  const updateProgressState = (stage: CheckStage, percentage: number, detailedMessage: string) => {
-    updateProgress?.({
-      percentage,
-      stage,
-      domainsProcessed: 0, // These will be overridden by caller if part of a batch
-      totalDomains: 1, // These will be overridden by caller if part of a batch
-      detailedMessage,
-    })
-  }
 
   const throwIfAborted = () => {
     if (abortSignal?.aborted) throw new Error('Operation aborted')
@@ -190,7 +176,6 @@ export default async function checkDomainAvailability(
   // Tests the ending on the resolver whose answer needs it. A failed test is
   // forgotten, so the next name tries again.
   const testEnding = async (provider: DohProvider): Promise<WildcardTest> => {
-    updateProgressState(CheckStage.WILDCARD_CHECK, 75, `Testing whether .${suffix} answers for every name...`)
     const key = `${provider.name} ${suffix}`
     let test = wildcardTests.get(key)
     if (!test) {
@@ -272,7 +257,6 @@ export default async function checkDomainAvailability(
   // Asks NS and DS in turn until an answer settles the name, or until both
   // resolvers have said "no such name" or have nothing left to say.
   const collectAnswers = async () => {
-    updateProgressState(CheckStage.PRIMARY_QUERY, 25, `Asking ${first.name} about ${domain}...`)
     let answer = await ask(first, 'NS')
     const isFirstSilent = answer.outcome === 'no-answer'
     const lead = isFirstSilent && second ? second : first
@@ -295,7 +279,6 @@ export default async function checkDomainAvailability(
     while (!isSettled()) {
       const next = questions.find(({ provider, recordType }) => isWorthAsking(provider, recordType))
       if (!next) return
-      updateProgressState(CheckStage.CONFIRMATION_QUERY, 60, `Asking ${next.provider.name} about ${domain}...`)
       answer = await ask(next.provider, next.recordType)
     }
 
@@ -330,7 +313,6 @@ export default async function checkDomainAvailability(
     throwIfAborted()
     await collectAnswers()
 
-    updateProgressState(CheckStage.ANALYZING, 90, `Analyzing DNS answers for ${domain}...`)
     const verdict = decideStatus({
       domain,
       answers,
@@ -344,7 +326,6 @@ export default async function checkDomainAvailability(
     const forSale = verdict.status === DomainAvailabilityStatus.REGISTERED ? await findForSaleNotice() : undefined
     log.push(`Checked in ${(performance.now() - startTime).toFixed(0)}ms with ${queryCount} DNS queries.`)
 
-    updateProgressState(CheckStage.COMPLETE, 100, `Check complete for ${domain}`)
     return {
       domain,
       status: verdict.status,
@@ -362,15 +343,11 @@ export default async function checkDomainAvailability(
   } catch (rawError) {
     const error = rawError instanceof Error ? rawError : new Error(String(rawError))
 
-    if (abortSignal?.aborted) {
-      updateProgressState(CheckStage.CANCELLED, 0, `Check for ${domain} was cancelled`)
-      // Abort errors are handled by the caller.
-      throw error
-    }
+    // Abort errors are handled by the caller.
+    if (abortSignal?.aborted) throw error
 
     // Failed queries are facts, not exceptions, so this is a fault in the
     // checker or an answer it cannot read.
-    updateProgressState(CheckStage.ERROR, 100, error.message)
     const { category, message } = handleError(error)
     return {
       domain,

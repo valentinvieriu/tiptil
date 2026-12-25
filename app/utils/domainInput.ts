@@ -13,27 +13,63 @@ export const toKnownEnding = (value: string): string | undefined => {
   return KNOWN_ENDINGS.has(ending) ? ending : undefined
 }
 
+// Zones that a registry keeps for itself one level down, such as com.au or
+// net.br. Under these, "lumen.com.au" has the label "lumen", not "com", also
+// when tiptil does not check that ending.
+const SECOND_LEVEL = /^(ac|co|com|edu|gov|ltd|mil|net|org|plc)$/
+const OTHER_ZONES = new Set(['me.uk', 'ne.jp', 'or.jp', 'go.jp', 'or.kr', 'id.au'])
+
+const isRegistryZone = (labels: string[]): boolean =>
+  (labels.at(-1)?.length === 2 && SECOND_LEVEL.test(labels.at(-2) ?? '')) || OTHER_ZONES.has(labels.slice(-2).join('.'))
+
+/** How many labels at the end of a domain are its ending. */
+const countEndingLabels = (labels: string[]): number => {
+  // The longest known ending wins: .co.uk before .uk. At least one label stays for the name.
+  for (let count = labels.length - 1; count > 1; count--) {
+    if (KNOWN_ENDINGS.has(`.${labels.slice(-count).join('.')}`)) return count
+  }
+  return labels.length > 2 && isRegistryZone(labels) ? 2 : 1
+}
+
 /**
  * Accept what people paste: "https://www.Lumen.ai/pricing" becomes the label
- * "lumen" plus the suffix ".ai", and "lumen.br" the label "lumen" plus
- * ".com.br", the ending that registry sells. Shared by the form and the URL
- * reader, so a link and a typed name are read the same way.
+ * "lumen" plus the suffix ".ai", "shop.lumen.co.uk" the label "lumen" plus
+ * ".co.uk", and "lumen.br" the label "lumen" plus ".com.br", the ending that
+ * registry sells. Shared by the form and the URL reader, so a link and a typed
+ * name are read the same way.
  */
 export const parseDomainInput = (raw: string) => {
-  let value = raw.trim().toLowerCase()
-  const original = value
-  value = value
+  const original = raw.trim().toLowerCase()
+  const host = original
     .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     .replace(/[/?#].*$/, '')
     .replace(/:\d+$/, '')
     .replace(/^www\./, '')
     .replace(/\.+$/, '')
 
-  const dot = value.indexOf('.')
-  const label = dot === -1 ? value : value.slice(0, dot)
-  const suffix = dot === -1 ? '' : getSoldEnding(value.slice(dot))
+  const labels = host.split('.')
+  if (labels.length === 1) return { label: host, suffix: '', rewritten: host !== original }
 
-  return { label, suffix, rewritten: label !== original }
+  const count = countEndingLabels(labels)
+  return {
+    // Whatever stands before it, such as "shop.", is part of the same domain.
+    label: labels.at(-count - 1) ?? '',
+    suffix: getSoldEnding(`.${labels.slice(-count).join('.')}`),
+    rewritten: true,
+  }
+}
+
+/**
+ * The names in a text such as "lumen, pebble, tide" or in a pasted column, or
+ * null when it is not a list. Every part must be one word: with "a backup tool,
+ * fast and quiet" the visitor describes something.
+ */
+export const splitList = (text: string): string[] | null => {
+  const parts = text
+    .split(/[,;\n]+/)
+    .map(part => part.trim())
+    .filter(Boolean)
+  return parts.length > 1 && parts.every(part => !/\s/.test(part)) ? parts : null
 }
 
 /**

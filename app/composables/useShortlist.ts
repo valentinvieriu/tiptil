@@ -1,13 +1,12 @@
 import { ref, watch, onMounted } from 'vue'
-import { DomainAvailabilityStatus } from '~/composables/domain/types'
-import { generateLink } from '~/composables/domain/utils'
 import { RESULT_TONES, type ResultTone } from '~/utils/resultPresentation'
 
 export interface SavedDomain {
   domain: string
   tone: ResultTone
-  href: string
   savedAt: number
+  // How old the answer behind the tone is.
+  checkedAt: number
 }
 
 const SAVED_KEY = 'tiptil:saved'
@@ -33,13 +32,8 @@ const writeJson = (key: string, value: unknown) => {
   }
 }
 
-// dan.com closed. Older versions linked there, so those rows get today's link.
-const readSavedLink = (domain: string, href: unknown): string => {
-  if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return ''
-  return /^https?:\/\/(www\.)?dan\.com\//i.test(href)
-    ? generateLink(domain, DomainAvailabilityStatus.INDETERMINATE)
-    : href
-}
+const toTime = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback
 
 /**
  * Reads the stored list. An older version of the page, or another tool, may
@@ -51,11 +45,12 @@ export const readSavedDomains = (stored: unknown): SavedDomain[] => {
 
   return stored
     .filter((item): item is SavedDomain => typeof item?.domain === 'string')
-    .map(({ domain, tone, href, savedAt }) => ({
+    .map(({ domain, tone, savedAt, checkedAt }) => ({
       domain,
       tone: RESULT_TONES.includes(tone) ? tone : 'unclear',
-      href: readSavedLink(domain, href),
-      savedAt,
+      savedAt: toTime(savedAt, 0),
+      // Older versions kept the tone in step, but not when it was found.
+      checkedAt: toTime(checkedAt, toTime(savedAt, 0)),
     }))
 }
 
@@ -98,13 +93,10 @@ export const useShortlist = () => {
     saved.value = [...saved.value, ...items.filter(item => !isSaved(item.domain))]
   }
 
-  // Keep a saved row's status in step with the freshest check of that name.
-  const syncSaved = (domain: string, tone: ResultTone, href: string) => {
-    const index = saved.value.findIndex(item => item.domain === domain)
-    if (index === -1) return
-    const current = saved.value[index]
-    if (!current || (current.tone === tone && current.href === href)) return
-    saved.value.splice(index, 1, { ...current, tone, href })
+  // Keep a saved row in step with the freshest check of that name.
+  const syncSaved = (domain: string, tone: ResultTone, checkedAt: number) => {
+    const item = saved.value.find(candidate => candidate.domain === domain)
+    if (item && checkedAt >= item.checkedAt) Object.assign(item, { tone, checkedAt })
   }
 
   const addRecent = (label: string) => {

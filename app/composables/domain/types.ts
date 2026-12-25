@@ -122,6 +122,8 @@ export interface DomainResult {
   forSale?: ForSaleNotice
   providerStatuses?: ProviderStatus[]
   rdapVerification?: RdapVerification
+  // When DNS answered. The page adds it.
+  checkedAt?: number
 }
 
 // Outcome of one DoH query against one provider. Queries never reject; fetch
@@ -136,38 +138,3 @@ export type ProviderQueryResult =
       errorCategory: ErrorCategory
       errorMessage: string
     }
-
-// TXT analysis result interface
-export interface TxtAnalysisResult {
-  isParked: boolean
-  isPremium: boolean
-  confidence: number
-  matchedPatterns: string[]
-  hasActiveUsageIndicators: boolean
-}
-
-// Domain check stages
-export enum CheckStage {
-  PREPARING = 'preparing',
-  WILDCARD_CHECK = 'wildcard_check',
-  PRIMARY_QUERY = 'primary_query',
-  ANALYZING = 'analyzing',
-  CONFIRMATION_QUERY = 'confirmation_query',
-  FINALIZING = 'finalizing',
-  COMPLETE = 'complete',
-  ERROR = 'error',
-  CANCELLED = 'cancelled',
-}
-
-// Progress state interface
-export interface ProgressState {
-  percentage: number
-  currentDomain?: string
-  stage: CheckStage
-  domainsProcessed: number
-  totalDomains: number
-  detailedMessage?: string
-  providers?: Array<{ url: string; name?: string; active: boolean }>
-  currentQueryType?: string
-  currentStageStartTime?: number
-}

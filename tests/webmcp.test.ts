@@ -26,17 +26,16 @@ const makeResult = (overrides: Partial<DomainResult> = {}): DomainResult => ({
 
 const snapshot = (overrides: Partial<PageSnapshot> = {}): PageSnapshot => ({
   state: 'done',
-  label: 'lumen',
-  tlds: ['.io', '.com', '.ph'],
+  names: ['lumen'],
+  requested: 3,
   results: [
     makeResult({ domain: 'lumen.com', status: DomainAvailabilityStatus.REGISTERED, link: 'https://lumen.com' }),
     makeResult(),
-    makeResult({ domain: 'lumen.ph', status: DomainAvailabilityStatus.INDETERMINATE, unsureReason: 'cannot-tell' }),
+    makeResult({ domain: 'lumen.online', status: DomainAvailabilityStatus.INDETERMINATE, unsureReason: 'cannot-tell' }),
   ],
   compared: [],
   ignored: [],
   notAsked: [],
-  rdapSupport: () => 'supported',
   ...overrides,
 })
 
@@ -53,8 +52,7 @@ const fakeHost = (overrides: Partial<WebMcpHost> = {}) => {
       state = 'awaiting-consent'
       return { status: 'awaiting-consent', domains }
     },
-    registrySupportReady: async () => {},
-    verifiable: async () => ({ searched: ['lumen.io'], compared: [] }),
+    verifiable: () => ({ searched: ['lumen.io'], compared: [] }),
     waitWhile: async () => {
       if (state === 'awaiting-consent') state = 'done'
       return state
@@ -87,14 +85,14 @@ test('the report lists free names first and explains unsure ones', () => {
   const report = buildReport(snapshot())
   assert.deepEqual(
     report.results!.map(result => result.domain),
-    ['lumen.io', 'lumen.ph', 'lumen.com'],
+    ['lumen.io', 'lumen.online', 'lumen.com'],
   )
   assert.deepEqual(report.counts, { taken: 1, free: 1, unclear: 1 })
 
   const [free, unsure] = report.results!
   assert.equal(free!.status, 'free')
   assert.deepEqual(free!.registry, { lookup: 'supported' })
-  assert.equal(free!.next_step!.label, 'register')
+  assert.equal(free!.next_step!.label, 'register at Namecheap')
   assert.equal(unsure!.unsure_cause, 'cannot-tell')
   assert.deepEqual(unsure!.registry, { lookup: 'supported' }, 'unsure names can be asked too')
   assert.ok(report.statuses!.free && !('reserved' in report.statuses!), 'only statuses present are explained')
@@ -417,7 +415,7 @@ test('compare_names reads names in any form and groups their endings', async () 
 test('compared names can be verified before any search, but only when they are listed', async () => {
   const { host, calls } = fakeHost({
     snapshot: () => snapshot({ state: 'idle', results: [], compared: [makeResult({ domain: 'mote.io' })] }),
-    verifiable: async () => ({ searched: [], compared: ['mote.io'] }),
+    verifiable: () => ({ searched: [], compared: ['mote.io'] }),
     requestVerify: domains => {
       calls.push(`verify:${domains.join(',')}`)
       return { status: 'started', domains }

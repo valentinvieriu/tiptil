@@ -1,133 +1,175 @@
 <template>
-  <!-- One domain: the answer, what to do next, and how tiptil knows. -->
-  <div v-if="result" class="domain">
-    <p class="verdict">
-      <span class="verdict-stamp" aria-hidden="true">
-        <span class="tt-display">{{ parts.tld }}</span>
-        <CatalogMark :key="tone" :tone="tone" :variant="1" class="verdict-pen" />
-      </span>
-      <strong class="tt-display" :class="{ free: isFreeTone(tone) }">{{ TONE_LABELS[tone] }}</strong>
-    </p>
-    <p class="meaning">{{ getResultMeaning(result, registry) }}</p>
+  <!-- One domain: the answer, the next step, and how tiptil knows. -->
+  <article id="domain-details" class="domain" :aria-label="domain">
+    <div class="answer">
+      <!-- Said again when the registry changes the answer. -->
+      <div class="verdict" aria-live="polite">
+        <span class="verdict-stamp" :class="getMarkLook(tone)" aria-hidden="true">
+          <span class="tt-display">{{ parts.tld }}</span>
+          <CatalogMark :key="`${domain} ${tone}`" :tone="tone" :variant="1" class="verdict-pen" />
+        </span>
+        <div class="verdict-text">
+          <h3 class="domain-name mono">{{ parts.label }}<strong>{{ parts.tld }}</strong></h3>
+          <strong class="verdict-word tt-display" :class="{ free: isFreeTone(tone) }">{{ TONE_LABELS[tone] }}</strong>
+        </div>
+      </div>
+      <p class="meaning">{{ getResultMeaning(result) }}</p>
 
-    <div class="next">
-      <!-- Leaves tiptil, so it is the visitor's to press. An agent gets the address
-           from the get_results tool. -->
-      <PageHint v-slot="{ props: trigger }" :text="action.opens">
-        <Button v-bind="trigger" data-agent-hidden>
-          <template #render="{ props: link }">
-            <a
-              v-bind="link"
-              :href="action.href"
-              :target="action.newTab ? '_blank' : undefined"
-              :rel="action.rel"
-              class="tt-btn"
-              :class="{ 'tt-btn-ink': action.emphasis === 'primary' }"
-            >
-              {{ action.label }}
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.5 3.5L4 12" /></svg>
-              <span class="visually-hidden">{{ domain }} ({{ action.opens }})</span>
-            </a>
-          </template>
-        </Button>
-      </PageHint>
-      <!-- Agents have the same switch in the row. -->
-      <Toggle
-        v-if="tone !== 'taken' && tone !== 'reserved'"
-        class="tt-btn"
-        data-agent-hidden
-        :pressed="isSaved(domain)"
-        :aria-label="`save ${domain}`"
-        @pressed-change="pressed => session.setSaved(domain, pressed)"
-      >
-        save
-      </Toggle>
-      <PageHint
-        v-if="canAsk(result) || isAsking(domain)"
-        v-slot="{ props: trigger }"
-        text="Your browser sends this domain to the registry (RDAP)."
-      >
-        <!-- Stays pressed until the answer is in, unless the visitor must agree first. -->
+      <div class="next">
+        <!-- As private as the first check, so it comes before anything that tells somebody else. -->
         <Button
-          v-bind="trigger"
-          class="tt-link"
-          :disabled="isAsking(domain)"
+          v-if="isUnanswered || isWaiting"
+          class="tt-btn tt-btn-ink"
+          :disabled="isWaiting"
           focusable-when-disabled
-          :aria-label="`${askLabel}: ${domain}`"
-          @click="request([domain])"
+          :aria-label="`look up ${domain} again`"
+          @click="session.checkOne(domain)"
         >
-          <span v-if="isAsking(domain)" class="tt-spinner" aria-hidden="true"></span>
-          {{ askLabel }}
+          <span v-if="isWaiting" class="tt-spinner" aria-hidden="true"></span>
+          {{ isWaiting ? 'asking DNS…' : 'look up again' }}
         </Button>
-      </PageHint>
+        <PageHint
+          v-if="canAsk(result) || isAsking(domain)"
+          v-slot="{ props: trigger }"
+          text="Your browser sends this domain to the registry (RDAP)."
+        >
+          <!-- Stays pressed until the answer is in, unless the visitor must agree first. -->
+          <Button
+            v-bind="trigger"
+            class="tt-btn"
+            :class="{ 'tt-btn-ink': !isUnanswered }"
+            :disabled="isAsking(domain)"
+            focusable-when-disabled
+            :aria-label="`${askLabel}: ${domain}`"
+            @click="request([domain])"
+          >
+            <span v-if="isAsking(domain)" class="tt-spinner" aria-hidden="true"></span>
+            {{ askLabel }}
+          </Button>
+        </PageHint>
+        <!-- Leaves tiptil, so it is the visitor's to press. An agent gets the address
+             from the get_results tool. -->
+        <PageHint v-slot="{ props: trigger }" :text="action.opens">
+          <Button v-bind="trigger" data-agent-hidden>
+            <template #render="{ props: link }">
+              <a
+                v-bind="link"
+                :href="action.href"
+                :target="action.newTab ? '_blank' : undefined"
+                :rel="action.rel"
+                class="tt-btn"
+                :class="{ 'tt-btn-ink': isReadyToBuy }"
+              >
+                {{ action.label }}
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5h6.5V10M12.5 3.5L4 12" /></svg>
+                <span class="visually-hidden">{{ domain }}. {{ action.opens }}</span>
+              </a>
+            </template>
+          </Button>
+        </PageHint>
+        <Toggle
+          v-if="isSaved(domain) || (tone !== 'taken' && tone !== 'reserved')"
+          class="tt-btn save"
+          :pressed="isSaved(domain)"
+          :aria-label="`Save ${domain}`"
+          @pressed-change="pressed => session.setSaved(domain, pressed)"
+        >
+          {{ isSaved(domain) ? 'saved' : 'save' }}
+        </Toggle>
+      </div>
     </div>
 
-    <h3 class="tt-caps">What tiptil asked</h3>
-    <dl class="facts">
-      <div v-for="fact in getEvidenceFacts(result, registry)" :key="fact.term" class="fact">
-        <dt>{{ fact.term }}</dt>
-        <dd :class="fact.emphasis">{{ fact.detail }}</dd>
-      </div>
-    </dl>
+    <div class="evidence">
+      <h4 class="tt-caps">What tiptil asked</h4>
+      <dl class="facts">
+        <div v-for="fact in getEvidenceFacts(result)" :key="fact.term" class="fact">
+          <dt>{{ fact.term }}</dt>
+          <dd :class="fact.emphasis">{{ fact.detail }}</dd>
+        </div>
+      </dl>
 
-    <Collapsible v-if="log.length" class="log">
-      <CollapsibleTrigger class="log-toggle tt-caps">
-        technical log
-        <span>{{ log.length }} steps</span>
-      </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ol class="mono">
-          <li v-for="(line, index) in log" :key="index" :class="{ sub: line.sub }">{{ line.text }}</li>
-        </ol>
-      </CollapsiblePanel>
-    </Collapsible>
-  </div>
+      <Collapsible v-if="log.length" class="log">
+        <CollapsibleTrigger class="log-toggle tt-caps">
+          technical log
+          <span>{{ log.length }} steps</span>
+        </CollapsibleTrigger>
+        <CollapsiblePanel>
+          <ol class="mono">
+            <li v-for="(line, index) in log" :key="index" :class="{ sub: line.sub }">{{ line.text }}</li>
+          </ol>
+        </CollapsiblePanel>
+      </Collapsible>
+    </div>
+  </article>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { DomainResult } from '~/composables/domain/types'
 import type { PageSession } from '~/composables/useSearchSession'
 import {
   TONE_LABELS,
   formatReasonLog,
   getEvidenceFacts,
+  getMarkLook,
   getResultAction,
   getResultMeaning,
   getResultTone,
+  getUnsureCause,
   isFreeTone,
   splitDomain,
 } from '~/utils/resultPresentation'
 
-const props = defineProps<{ session: PageSession; domain: string }>()
+const props = defineProps<{ session: PageSession; result: DomainResult }>()
 
-const { getSupportState, canAsk, isAsking, request } = props.session.lookups
+const { canAsk, isAsking, request } = props.session.lookups
 const { isSaved } = props.session.shortlist
 
-// Follows the page: an answer of the registry changes it while it is open.
-const result = computed(() => props.session.checks.answers.get(props.domain)!)
-const parts = computed(() => splitDomain(props.domain))
-const tone = computed(() => getResultTone(result.value))
-const registry = computed(() => getSupportState(result.value))
-const action = computed(() => getResultAction(result.value))
-const log = computed(() => formatReasonLog(result.value))
+const domain = computed(() => props.result.domain)
+const parts = computed(() => splitDomain(domain.value))
+const tone = computed(() => getResultTone(props.result))
+const action = computed(() => getResultAction(props.result))
+const log = computed(() => formatReasonLog(props.result))
+
+const isWaiting = computed(() => props.session.checks.isWaiting(domain.value))
+const isUnanswered = computed(
+  () => getMarkLook(tone.value) === 'unsure' && getUnsureCause(props.result) === 'no-answer',
+)
+// The shop comes first only when the registry has nothing to add.
+const isReadyToBuy = computed(
+  () => isFreeTone(tone.value) && !canAsk(props.result) && !isAsking(domain.value) && !isWaiting.value,
+)
 
 const askLabel = computed(() => {
-  if (isAsking(props.domain)) return 'asking the registry…'
-  return result.value.rdapVerification ? 'ask again' : 'ask the registry'
+  if (isAsking(domain.value)) return 'asking the registry…'
+  return props.result.rdapVerification ? 'ask the registry again' : 'ask the registry'
 })
 </script>
 
 <style scoped>
+.domain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  /* Going from mark to mark must not move what stands below. */
+  min-height: 268px;
+  scroll-margin: 60px 0 16px;
+}
+
+.answer,
+.evidence {
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.evidence {
+  border-left: var(--ds-border-rule);
+}
+
 .verdict {
   display: flex;
   gap: var(--ds-gap-section);
   align-items: center;
-  margin: 6px 0 0 8px;
-  font-size: var(--ds-text-3xl);
-}
-
-.verdict .free {
-  color: var(--ds-pen);
+  margin-left: 8px;
 }
 
 .verdict-stamp {
@@ -144,6 +186,10 @@ const askLabel = computed(() => {
   font-size: var(--ds-text-2xl);
 }
 
+.verdict-stamp.unsure {
+  border-style: dashed;
+}
+
 .verdict-stamp .tt-display {
   text-transform: none;
 }
@@ -156,52 +202,75 @@ const askLabel = computed(() => {
   height: 140%;
 }
 
+.verdict-text {
+  min-width: 0;
+}
+
+.domain-name {
+  margin: 0;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-lg);
+  font-weight: var(--ds-weight-regular);
+  line-height: var(--ds-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.domain-name strong {
+  color: var(--ds-ink-1);
+}
+
+.verdict-word {
+  font-size: var(--ds-text-3xl);
+}
+
+.verdict-word.free {
+  color: var(--ds-pen);
+}
+
 .meaning {
-  margin: 20px 0 0;
+  max-width: 68ch;
+  margin: 16px 0 0;
   font-size: var(--ds-text-base);
-  line-height: var(--ds-leading-normal);
 }
 
 .next {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-gap-inline) var(--ds-gap-group);
+  gap: var(--ds-gap-inline);
   align-items: center;
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
-.next .tt-btn[data-pressed] {
+.save[data-pressed] {
   border-color: var(--ds-pen);
   color: var(--ds-action-text);
   background: var(--ds-pen);
 }
 
-h3 {
-  margin: 28px 0 0;
-  padding-top: 16px;
-  border-top: var(--ds-border-rule);
-  font-size: var(--ds-text-base);
+h4 {
+  margin: 0;
+  font-size: var(--ds-text-sm);
 }
 
 .facts {
   display: grid;
+  gap: 5px;
+  margin: 10px 0 0;
+  font-size: var(--ds-text-sm);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
   gap: var(--ds-gap-group);
-  margin: 14px 0 0;
 }
 
 .fact dt {
   color: var(--ds-ink-3);
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-text-xs);
-  font-stretch: var(--ds-width-label);
-  font-weight: var(--ds-weight-bold);
-  letter-spacing: var(--ds-tracking-label);
-  text-transform: uppercase;
 }
 
 .fact dd {
-  margin: 2px 0 0;
-  font-size: var(--ds-text-base);
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
@@ -218,21 +287,19 @@ h3 {
 }
 
 .log {
-  margin-top: 22px;
-  border-top: var(--ds-border-rule);
+  margin-top: 10px;
 }
 
 .log-toggle {
   display: flex;
   gap: var(--ds-gap-inline);
   align-items: center;
-  width: 100%;
-  min-height: 44px;
+  min-height: 32px;
   padding: 0;
   border: 0;
   color: var(--ds-ink-1);
   background: none;
-  font-size: var(--ds-text-sm);
+  font-size: var(--ds-text-xs);
   cursor: pointer;
 }
 
@@ -268,5 +335,37 @@ h3 {
 
 .log li.sub::before {
   content: '↳ ';
+}
+
+@media (max-width: 1000px) {
+  .domain {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .evidence {
+    border-top: var(--ds-border-rule);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .answer,
+  .evidence {
+    padding: 16px 14px;
+  }
+
+  .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .next .tt-btn {
+    flex: 1 1 auto;
+  }
+
+  .log-toggle {
+    min-height: 44px;
+  }
 }
 </style>

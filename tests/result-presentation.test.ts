@@ -8,6 +8,7 @@ import {
   type RdapVerification,
 } from '~/composables/domain/types'
 import { readSavedDomains } from '~/composables/useShortlist'
+import { describeAge } from '~/utils/age'
 import {
   RESULT_TONES,
   TONE_HINTS,
@@ -15,17 +16,17 @@ import {
   TONE_MEANING,
   compareTlds,
   describeRegistryStop,
+  describeCheck,
   describeResult,
   getEvidenceFacts,
   getForSaleOffer,
+  getRegisterAction,
   getResultAction,
   getResultMeaning,
   getResultTone,
   getUnsureCause,
-  isRoutineResult,
   splitDomain,
   summarizeEvidence,
-  type RdapSupportState,
 } from '~/utils/resultPresentation'
 
 const { AVAILABLE, REGISTERED, RESERVED, INDETERMINATE, ERROR } = DomainAvailabilityStatus
@@ -67,8 +68,7 @@ const reserved = makeResult({
   rdapVerification: rdap('not_found', { reservedNote: 'This name is reserved by the registry.' }),
 })
 
-const fact = (result: DomainResult, term: string, support?: RdapSupportState) =>
-  getEvidenceFacts(result, support).find(item => item.term === term)
+const fact = (result: DomainResult, term: string) => getEvidenceFacts(result).find(item => item.term === term)
 
 test('each tone has a label, a hint and a meaning, and none of them is "premium"', () => {
   RESULT_TONES.forEach(tone => assert.ok(TONE_LABELS[tone] && TONE_HINTS[tone] && TONE_MEANING[tone], tone))
@@ -114,15 +114,11 @@ test('a free row whose lookup failed stays likely free and says that the registr
   const failed = makeResult({ rdapVerification: rdap('error', { errorMessage: 'Failed to fetch' }) })
   assert.equal(getResultTone(failed), 'free')
   assert.equal(TONE_LABELS[getResultTone(failed)], 'likely free')
-  assert.equal(
-    describeResult(failed, 'supported'),
-    'The registry did not answer. It may limit requests. Ask again later.',
-  )
-  assert.equal(isRoutineResult(failed, 'supported'), false, 'the row must show it')
+  assert.equal(describeResult(failed), 'The registry did not answer. It may limit requests. Ask again later.')
   assert.equal(fact(failed, 'Registry (RDAP)')!.detail, 'No answer. Ask again later')
 
   const limited = makeResult({ rdapVerification: rdap('rate_limited') })
-  assert.match(describeResult(limited, 'supported'), /too many requests/)
+  assert.match(describeResult(limited), /too many requests/)
 })
 
 test('a stopped batch says which names were left out, and that they did not change', () => {
@@ -142,12 +138,29 @@ test('a stopped batch says which names were left out, and that they did not chan
 })
 
 test('a free row without a registry lookup points to the registrar', () => {
-  assert.match(describeResult(makeResult(), 'unsupported'), /offers no lookup/)
-  assert.match(getResultMeaning(makeResult(), 'unsupported'), /The \.store registry offers no lookup/)
-  assert.match(getResultMeaning(makeResult(), 'supported'), /Ask the registry before you buy/)
+  // The .de registry does not answer browsers.
+  const german = makeResult({ domain: 'lumen.de' })
+  assert.match(describeResult(german), /offers no lookup/)
+  assert.match(getResultMeaning(german), /The \.de registry offers no lookup/)
+  assert.equal(fact(german, 'Registry (RDAP)')!.detail, 'No lookup offered for this ending')
+  assert.match(getResultMeaning(makeResult()), /Ask the registry before you buy/)
   const learned = makeResult({ rdapVerification: rdap('unsupported') })
-  assert.equal(isRoutineResult(learned, 'unknown'), false)
   assert.match(getResultMeaning(learned), /offers no lookup/)
+})
+
+test('the summary says which service found what', () => {
+  const free = makeResult({ evidence: [cloudflare('no-such-name'), google('no-such-name')] })
+  assert.equal(
+    describeCheck([
+      taken({ evidence: [cloudflare('delegated')] }),
+      taken({ evidence: [cloudflare('no-such-name'), google('exists')] }),
+      free,
+    ]),
+    'Cloudflare found an owner for 1 of 3. Google found one for 1 more. Google has no record of the free one either. Only the registry can be certain.',
+  )
+  const learned = { ...found(), evidence: [cloudflare('no-such-name'), google('no-such-name')] }
+  assert.equal(describeCheck([learned]), 'Only the registry knew the owner of 1.')
+  assert.equal(describeCheck([]), '')
 })
 
 test('unsure rows say what DNS said', () => {
@@ -178,10 +191,8 @@ test('the unsure cause comes from the check, and a failed check can be run again
 
   const noAnswer = makeResult({ status: INDETERMINATE, unsureReason: 'no-answer' })
   assert.match(getResultMeaning(noAnswer), /Check it again/)
-  assert.equal(getResultAction(noAnswer).emphasis, 'quiet')
   const cannotTell = makeResult({ status: INDETERMINATE, unsureReason: 'cannot-tell' })
   assert.match(getResultMeaning(cannotTell), /^DNS cannot tell/)
-  assert.equal(getResultAction(cannotTell).emphasis, 'secondary')
 })
 
 test('expiring names explain their phase, show the date and promise nothing', () => {
@@ -211,7 +222,7 @@ test('a name that only the registry knows does not claim to be set up in DNS', (
   assert.equal(describeResult(found()), 'The registry confirms that it is registered.')
   assert.match(getResultMeaning(found()), /DNS did not show this/)
   assert.equal(fact(found(), 'Parking'), undefined)
-  assert.equal(getResultAction(found()).label, 'owner info')
+  assert.equal(getResultAction(found()).label, 'owner info at Domainr')
 
   const onHold = found({ phase: 'on-hold' })
   assert.match(describeResult(onHold), /switched off in DNS/)
@@ -231,7 +242,7 @@ test('a for-sale notice is linked only when its address is safe', () => {
   const web = getResultAction(forSale('https://example.com/offer'))
   assert.equal(web.href, 'https://example.com/offer')
   assert.equal(web.rel, 'noopener noreferrer nofollow')
-  assert.equal(web.opens, 'opens example.com in a new tab')
+  assert.equal(web.opens, 'Opens example.com in a new tab.')
 
   const mail = getResultAction(forSale('mailto:me@example.com'))
   assert.deepEqual([mail.label, mail.newTab, mail.rel], ['write to owner', false, 'noopener noreferrer nofollow'])
@@ -263,26 +274,20 @@ test("the owner's price and text are cut to size and kept out of tiptil's own se
   assert.equal(getForSaleOffer(taken()), null)
 })
 
-test('only unremarkable rows are treated as routine', () => {
-  assert.equal(isRoutineResult(makeResult(), 'supported'), true)
-  // Unsupported RDAP changes what the user should do, so it must be shown.
-  assert.equal(isRoutineResult(makeResult(), 'unsupported'), false)
-  assert.equal(isRoutineResult(taken()), true)
-  const special = [taken({ isParkedByNs: true }), taken({ forSale: {} }), found(), reserved]
-  special.forEach(result => assert.equal(isRoutineResult(result), false))
-  assert.equal(isRoutineResult(makeResult({ status: INDETERMINATE })), false)
-})
-
-test('primary action follows the tone', () => {
+test('every link names the site it opens, and says who sees the domain then', () => {
   const free = getResultAction(makeResult())
-  assert.deepEqual([free.label, free.emphasis, free.rel], ['register', 'primary', 'noopener noreferrer'])
-  assert.equal(free.opens, 'opens namecheap.com in a new tab')
-  assert.equal(getResultAction(taken()).label, 'visit')
+  assert.deepEqual([free.label, free.rel], ['register at Namecheap', 'noopener noreferrer'])
+  assert.equal(free.opens, 'Opens namecheap.com in a new tab. Namecheap then sees this domain.')
+  // Namecheap does not sell it.
+  assert.equal(getRegisterAction('lumen.com.br').label, 'find a registrar at Domainr')
+
+  assert.equal(getResultAction(taken()).label, 'visit the site')
+  assert.equal(getResultAction(taken()).opens, 'Opens lumen.store in a new tab.')
   const undelegated = taken({ evidence: [cloudflare('not-delegated'), google('exists')] })
-  assert.equal(getResultAction(undelegated).label, 'owner info', 'a name without nameservers has no site')
+  assert.equal(getResultAction(undelegated).label, 'owner info at Domainr', 'a name without nameservers has no site')
   const parked = getResultAction(taken({ isParkedByNs: true }))
   assert.equal(parked.href, 'https://domainr.com/lumen.store')
-  assert.equal(parked.emphasis, 'quiet')
+  assert.equal(getResultAction(makeResult({ status: INDETERMINATE })).label, 'look it up at Domainr')
 })
 
 test('endings sort in curated order and split on multi-label suffixes', () => {
@@ -315,26 +320,29 @@ test('facts only show what applies', () => {
   assert.equal(fact(makeResult(), 'Signed answer (DNSSEC)'), undefined, 'unknown is not "No"')
   assert.equal(fact(makeResult({ dnssecValidated: false }), 'Signed answer (DNSSEC)')!.detail, 'No')
   assert.match(fact(taken(), 'Registry (RDAP)')!.detail, /^Not asked\. DNS already shows/)
-  assert.equal(fact(makeResult({ status: INDETERMINATE }), 'Registry (RDAP)', 'supported')!.detail, 'Not asked yet')
+  assert.equal(fact(makeResult({ status: INDETERMINATE }), 'Registry (RDAP)')!.detail, 'Not asked yet')
 })
 
 test('saved rows from an older version are read safely', () => {
   const saved = readSavedDomains([
-    { domain: 'lumen.io', tone: 'free', href: 'https://www.namecheap.com/?domain=lumen.io', savedAt: 1 },
-    { domain: 'lumen.tv', tone: 'premium', href: 'https://dan.com/buy-domain/lumen.tv', savedAt: 2 },
-    { domain: 'lumen.cc', tone: 'free', href: 'javascript:alert(1)', savedAt: 3 },
+    { domain: 'lumen.io', tone: 'free', href: 'https://www.namecheap.com/?domain=lumen.io', savedAt: 5 },
+    { domain: 'lumen.tv', tone: 'premium', href: 'https://dan.com/buy-domain/lumen.tv', savedAt: 5, checkedAt: 9 },
+    { domain: 'lumen.cc', tone: 'free', savedAt: 'yesterday' },
     { domain: 42 },
     null,
   ])
-  assert.deepEqual(
-    saved.map(item => [item.domain, item.tone]),
-    [
-      ['lumen.io', 'free'],
-      ['lumen.tv', 'unclear'],
-      ['lumen.cc', 'free'],
-    ],
-  )
-  assert.equal(saved[1]!.href, 'https://domainr.com/lumen.tv', 'dan.com closed')
-  assert.equal(saved[2]!.href, '')
+  assert.deepEqual(saved, [
+    // How old the answer is was not stored then, but it is at least this old.
+    { domain: 'lumen.io', tone: 'free', savedAt: 5, checkedAt: 5 },
+    { domain: 'lumen.tv', tone: 'unclear', savedAt: 5, checkedAt: 9 },
+    { domain: 'lumen.cc', tone: 'free', savedAt: 0, checkedAt: 0 },
+  ])
   assert.deepEqual(readSavedDomains({ not: 'a list' }), [])
+})
+
+test('the age of an answer is said in words', () => {
+  const minute = 60_000
+  const age = (minutes: number) => describeAge(0, minutes * minute)
+  assert.deepEqual([age(0), age(1), age(5), age(90)], ['just now', 'just now', '5 minutes ago', '1 hour ago'])
+  assert.deepEqual([age(24 * 60), age(3 * 24 * 60)], ['yesterday', '3 days ago'])
 })

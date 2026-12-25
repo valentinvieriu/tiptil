@@ -5,8 +5,9 @@ import {
   type DomainResult,
   type UnsureReason,
 } from '~/composables/domain/types'
-import { isTransientRdapFailure } from '~/composables/domain/rdap'
+import { getRegistryServer } from '~/composables/domain/rdap'
 import { resolveTld } from '~/composables/domain/tld'
+import { generateLink } from '~/composables/domain/utils'
 import { DNS_SERVICES } from '~/config/appConfig'
 import { popularTLDs, countryTLDs, customTLDs } from '~/utils/tlds'
 
@@ -32,7 +33,13 @@ export type ResultTone = (typeof RESULT_TONES)[number]
 export type BoardTone = ResultTone | 'pending' | 'skipped'
 
 export const isFreeTone = (tone: BoardTone): boolean => tone === 'free' || tone === 'confirmed'
-export type RdapSupportState = 'checking' | 'supported' | 'unsupported' | 'unknown'
+
+/** How a stamp is printed under its mark. */
+export const getMarkLook = (tone: BoardTone): 'free' | 'unsure' | 'crossed' => {
+  if (isFreeTone(tone)) return 'free'
+  return tone === 'unclear' || tone === 'error' ? 'unsure' : 'crossed'
+}
+
 export type TldGroupKey = 'popular' | 'country' | 'modern'
 
 /** The order in which the page explains the marks. */
@@ -98,8 +105,8 @@ export const getDomainTld = (domain: string) => splitDomain(domain).tld
 const rdapStatusOf = (result: DomainResult) => result.rdapVerification?.status
 
 /** True when the registry of this name cannot be asked from a browser. */
-export const hasNoLookup = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown') =>
-  rdapSupport === 'unsupported' || rdapStatusOf(result) === 'unsupported'
+export const hasNoLookup = (result: DomainResult): boolean =>
+  getRegistryServer(result.domain) === null || rdapStatusOf(result) === 'unsupported'
 
 export const getResultTone = (result: DomainResult): ResultTone => {
   switch (result.status) {
@@ -184,17 +191,17 @@ export const TONE_MEANING: Record<ResultTone, string> = {
  * What this one result means: the tone's meaning, made more exact where the
  * registry or the unsure cause says more.
  */
-export const getResultMeaning = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): string => {
+export const getResultMeaning = (result: DomainResult): string => {
   const { tld } = splitDomain(result.domain)
   const tone = getResultTone(result)
 
-  if (tone === 'free' && hasNoLookup(result, rdapSupport)) {
+  if (tone === 'free' && hasNoLookup(result)) {
     return `${LIKELY_FREE} The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
   }
   if (tone === 'unclear' && getUnsureCause(result) === 'no-answer') {
     return 'A DNS service did not answer for this domain. Check it again. This is as private as the first check.'
   }
-  if (tone === 'unclear' && hasNoLookup(result, rdapSupport)) {
+  if (tone === 'unclear' && hasNoLookup(result)) {
     return `DNS cannot tell if this domain is free, and the ${tld} registry offers no lookup. A registrar can tell you, but it sees the domain when you ask.`
   }
   if (tone === 'expiring') {
@@ -235,18 +242,6 @@ export const describeRegistryStop = (servers: number, notAsked: string[]) => {
 const providersSaying = (result: DomainResult, ...outcomes: DnsOutcome[]) =>
   Array.from(new Set(result.evidence?.filter(item => outcomes.includes(item.outcome)).map(item => item.provider) ?? []))
 
-/**
- * True when a row's reason would just repeat its group's explanation (a clean
- * DNS "free", an ordinary "taken"). Such rows skip the sentence; the group
- * header and the evidence panel still carry it.
- */
-export const isRoutineResult = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown') => {
-  const tone = getResultTone(result)
-  if (tone === 'free') return !hasNoLookup(result, rdapSupport) && !isTransientRdapFailure(result.rdapVerification)
-  if (tone === 'taken') return rdapStatusOf(result) !== 'found'
-  return false
-}
-
 const describeUnsure = (result: DomainResult): string => {
   if (getUnsureCause(result) === 'no-answer') {
     const silent = providersSaying(result, 'no-answer')
@@ -268,7 +263,7 @@ const describeUnsure = (result: DomainResult): string => {
  * Plain-language sentence with the deciding evidence for a result. It never
  * holds text from the owner or the registry; the page shows that separately.
  */
-export const describeResult = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): string => {
+export const describeResult = (result: DomainResult): string => {
   const { tld } = splitDomain(result.domain)
   const tone = getResultTone(result)
 
@@ -287,7 +282,7 @@ export const describeResult = (result: DomainResult, rdapSupport: RdapSupportSta
     case 'free': {
       const names = providersSaying(result, 'no-such-name', 'not-delegated')
       const noRecord = `${names.length ? joinNames(names) : 'Public DNS'} ${names.length > 1 ? 'have' : 'has'} no record of this domain.`
-      return hasNoLookup(result, rdapSupport)
+      return hasNoLookup(result)
         ? `${noRecord} The ${tld} registry offers no lookup, so the registrar gives the final answer at checkout.`
         : noRecord
     }
@@ -355,66 +350,69 @@ export const getForSaleOffer = (result: DomainResult): ForSaleOffer | null => {
 }
 
 export interface ResultAction {
+  // Names the site it opens, so that nobody lands in a shop by surprise.
   label: string
   href: string
-  // What a click does, such as "opens namecheap.com in a new tab".
+  // What a click does, such as "Opens namecheap.com in a new tab."
   opens: string
   newTab: boolean
   rel: string
-  emphasis: 'primary' | 'secondary' | 'quiet'
 }
 
 const LINK_REL = 'noopener noreferrer'
+const SITE_NAMES: Record<string, string> = { 'namecheap.com': 'Namecheap', 'domainr.com': 'Domainr' }
 
-const siteAction = (label: string, href: string, emphasis: ResultAction['emphasis']): ResultAction => ({
-  label,
-  href,
-  opens: `opens ${parseUrl(href)?.hostname.replace(/^www\./, '') || href} in a new tab`,
-  newTab: true,
-  rel: LINK_REL,
-  emphasis,
-})
+const siteAction = (label: string, href: string): ResultAction => {
+  const host = parseUrl(href)?.hostname.replace(/^www\./, '') || href
+  const site = SITE_NAMES[host]
+  return {
+    label: site ? `${label} at ${site}` : label,
+    href,
+    opens: `Opens ${host} in a new tab.${site ? ` ${site} then sees this domain.` : ''}`,
+    newTab: true,
+    rel: LINK_REL,
+  }
+}
 
 const offerAction = (href: string): ResultAction => {
   const url = parseUrl(href)
   const rel = `${LINK_REL} nofollow`
   if (url?.protocol === 'mailto:') {
-    return { label: 'write to owner', href, opens: 'opens your mail app', newTab: false, rel, emphasis: 'quiet' }
+    return { label: 'write to owner', href, opens: 'Opens your mail app.', newTab: false, rel }
   }
   if (url?.protocol === 'tel:') {
-    return { label: 'call owner', href, opens: 'starts a phone call', newTab: false, rel, emphasis: 'quiet' }
+    return { label: 'call owner', href, opens: 'Starts a phone call.', newTab: false, rel }
   }
-  return { ...siteAction('see offer', href, 'quiet'), rel }
+  return { ...siteAction('see offer', href), rel }
 }
 
-export const getResultAction = (result: DomainResult): ResultAction => {
-  const tone = getResultTone(result)
-  const lookupPage = `https://domainr.com/${result.domain}`
+/** Where a free domain can be registered: straight at a shop that sells the ending, or through a list of them. */
+export const getRegisterAction = (domain: string): ResultAction => {
+  const href = generateLink(domain, DomainAvailabilityStatus.AVAILABLE)
+  return siteAction(href.includes('namecheap.com') ? 'register' : 'find a registrar', href)
+}
 
-  switch (tone) {
+/** The page outside tiptil that takes the visitor further with this result. */
+export const getResultAction = (result: DomainResult): ResultAction => {
+  const lookupPage = generateLink(result.domain, DomainAvailabilityStatus.INDETERMINATE)
+
+  switch (getResultTone(result)) {
     case 'free':
     case 'confirmed':
-      return siteAction('register', result.link, 'primary')
+      return getRegisterAction(result.domain)
     case 'forsale': {
       const url = getForSaleOffer(result)?.url
-      return url ? offerAction(url) : siteAction('owner info', lookupPage, 'quiet')
+      return url ? offerAction(url) : siteAction('owner info', lookupPage)
     }
-    case 'parked':
-      return siteAction('owner info', lookupPage, 'quiet')
     case 'taken':
       // Without nameservers there is no site to visit.
       return providersSaying(result, 'delegated').length
-        ? siteAction('visit', result.link, 'quiet')
-        : siteAction('owner info', lookupPage, 'quiet')
-    case 'expiring':
-    case 'reserved':
-      return siteAction('ask a registrar', lookupPage, 'quiet')
-    case 'unclear':
-    case 'error':
+        ? siteAction('visit the site', result.link)
+        : siteAction('owner info', lookupPage)
+    case 'parked':
+      return siteAction('owner info', lookupPage)
     default:
-      // After a missing answer, checking again is the next step, so the
-      // registrar link is a quiet caption, not a call to act.
-      return siteAction('ask a registrar', result.link, getUnsureCause(result) === 'no-answer' ? 'quiet' : 'secondary')
+      return siteAction('look it up', lookupPage)
   }
 }
 
@@ -455,7 +453,15 @@ export const describeCheck = (results: DomainResult[]): string => {
   const says = (provider: string, outcomes: DnsOutcome[]) => (result: DomainResult) =>
     result.evidence?.some(item => item.provider === provider && outcomes.includes(item.outcome)) ?? false
 
-  const held = results.filter(says(first, ['delegated'])).length
+  const taken = results.filter(result => result.status === DomainAvailabilityStatus.REGISTERED)
+  const foundByFirst = says(first, ['delegated', 'exists'])
+  const foundBySecond = says(second, ['delegated', 'exists'])
+  const held = taken.filter(foundByFirst).length
+  const others = taken.filter(result => !foundByFirst(result))
+  const heldBySecond = others.filter(foundBySecond).length
+  const heldByRegistry = others.filter(
+    result => !foundBySecond(result) && result.rdapVerification?.status === 'found',
+  ).length
   const free = results.filter(result => isFreeTone(getResultTone(result)))
   const unknown = free.filter(says(second, ['no-such-name', 'not-delegated'])).length
   const confirmed = free.filter(result => getResultTone(result) === 'confirmed').length
@@ -466,7 +472,9 @@ export const describeCheck = (results: DomainResult[]): string => {
 
   return [
     held ? `${first} found an owner for ${held} of ${results.length}.` : '',
+    heldBySecond ? `${second} found one for ${heldBySecond}${held ? ' more' : ''}.` : '',
     unknown ? `${second} has no record of ${which} either.` : '',
+    heldByRegistry ? `Only the registry knew the owner of ${heldByRegistry}.` : '',
     confirmed ? `The registry confirmed ${confirmed}.` : unknown ? 'Only the registry can be certain.' : '',
   ]
     .filter(Boolean)
@@ -483,7 +491,7 @@ export const getExpiryDate = (result: DomainResult): Date | null => {
 export const getRegistryNote = (result: DomainResult): string =>
   getResultTone(result) === 'reserved' ? clip(result.rdapVerification?.reservedNote) : ''
 
-const getRegistryFact = (result: DomainResult, rdapSupport: RdapSupportState): EvidenceFact => {
+const getRegistryFact = (result: DomainResult): EvidenceFact => {
   const term = 'Registry (RDAP)'
   const verification = result.rdapVerification
 
@@ -516,16 +524,10 @@ const getRegistryFact = (result: DomainResult, rdapSupport: RdapSupportState): E
   if (result.status === DomainAvailabilityStatus.REGISTERED) {
     return { term, detail: 'Not asked. DNS already shows that it is registered.' }
   }
-  const detail = {
-    checking: 'Finding out if the registry offers a lookup…',
-    supported: 'Not asked yet',
-    unsupported: 'No lookup offered for this ending',
-    unknown: 'Not asked',
-  }[rdapSupport]
-  return { term, detail }
+  return { term, detail: hasNoLookup(result) ? 'No lookup offered for this ending' : 'Not asked yet' }
 }
 
-export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportState = 'unknown'): EvidenceFact[] => {
+export const getEvidenceFacts = (result: DomainResult): EvidenceFact[] => {
   const facts: EvidenceFact[] = []
   const verification = result.rdapVerification
 
@@ -564,7 +566,7 @@ export const getEvidenceFacts = (result: DomainResult, rdapSupport: RdapSupportS
     facts.push({ term: 'Signed answer (DNSSEC)', detail: result.dnssecValidated ? 'Yes' : 'No' })
   }
 
-  facts.push(getRegistryFact(result, rdapSupport))
+  facts.push(getRegistryFact(result))
 
   const expiry = getExpiryDate(result)
   if (expiry) {

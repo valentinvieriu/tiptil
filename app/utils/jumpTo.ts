@@ -1,6 +1,7 @@
 import { nextTick } from 'vue'
 
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const getBehavior = (): ScrollBehavior =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 
 /**
  * Scrolls to an element and moves focus there. Used in place of #links, because
@@ -11,7 +12,13 @@ export const jumpTo = async (id: string, block: ScrollLogicalPosition = 'start')
   const element = document.getElementById(id)
   if (!element) return false
   if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1')
-  element.scrollIntoView({ block, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  element.scrollIntoView({ block, behavior: getBehavior() })
   element.focus({ preventScroll: true })
   return true
+}
+
+/** Scrolls just far enough to show an element. The focus stays where it is. */
+export const reveal = async (id: string) => {
+  await nextTick()
+  document.getElementById(id)?.scrollIntoView({ block: 'nearest', behavior: getBehavior() })
 }

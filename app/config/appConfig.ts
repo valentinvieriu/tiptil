@@ -148,7 +148,14 @@ export const RDAP_EXTRA_SERVERS: Record<string, string> = {
 // our address for a day.
 export const MAX_AUTO_REGISTRY_LOOKUPS = 10
 
-// Names compared side by side: how many in one go, and with how many endings.
+// Names in one list that a visitor types or a link holds.
+export const MAX_LISTED_NAMES = 30
+// Up to this many domains, a list is checked with every ending at once. A longer
+// one starts with a few endings, and only names with a free one get the rest.
+export const MAX_DOMAINS_AT_ONCE = 90
+
+// Names that an agent or the AI model compares: how many in one go, and with how
+// many endings.
 export const MAX_COMPARED_NAMES = 12
 export const MAX_COMPARED_ENDINGS = 6
 // Used when the visitor's own selection is too long to compare.

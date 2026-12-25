@@ -1,56 +1,81 @@
 <template>
-  <section class="saved" aria-labelledby="saved-title">
-    <header class="saved-head">
-      <h2 id="saved-title" class="saved-title tt-caps">Saved on this device</h2>
-      <Button class="tt-link" @click="copyList">copy list</Button>
-      <!-- Removes at once; the page offers to undo it. -->
-      <Button v-if="items.length > 1" class="tt-link" @click="emit('clear')">remove all</Button>
-    </header>
+  <div class="saved-head">
+    <Button class="tt-btn tt-btn-sm" :disabled="isBusy" @click="session.checkSaved()">
+      {{ isBusy ? 'asking DNS…' : saved.length === 1 ? 'look it up again' : `look up all ${saved.length} again` }}
+    </Button>
+    <Button class="tt-link" @click="copyList">copy list</Button>
+    <!-- Removes at once, and offers to undo it. -->
+    <Button v-if="saved.length > 1" class="tt-link" @click="removeAll">remove all</Button>
+  </div>
 
-    <ul class="saved-list" role="list">
-      <li v-for="item in items" :key="item.domain" class="saved-item" :class="item.tone">
-        <span class="saved-dot" aria-hidden="true"></span>
-        <span class="saved-main">
-          <span class="saved-name mono">
-            <span class="saved-label">{{ splitDomain(item.domain).label }}</span
-            ><strong>{{ splitDomain(item.domain).tld }}</strong>
-          </span>
-          <span class="saved-tone">{{ TONE_LABELS[item.tone] }}</span>
+  <p v-if="saved.length === 0" class="saved-empty">Nothing is saved. Open a name and press “save”.</p>
+  <ul v-else class="saved-list" role="list">
+    <li v-for="item in saved" :key="item.domain" class="saved-item" :class="getMarkLook(item.tone)">
+      <span class="saved-mark" aria-hidden="true"><CatalogMark :tone="item.tone" still class="saved-pen" /></span>
+      <div class="saved-main">
+        <Button class="saved-name mono" :aria-label="`show ${item.domain}`" @click="show(item.domain)">
+          {{ splitDomain(item.domain).label }}<strong>{{ splitDomain(item.domain).tld }}</strong>
+        </Button>
+        <span class="saved-state">
+          <strong>{{ TONE_LABELS[item.tone] }}</strong
+          >{{ item.checkedAt ? `, checked ${describeAge(item.checkedAt)}` : '' }}
         </span>
-        <Button v-if="item.href && (item.tone === 'free' || item.tone === 'confirmed')" data-agent-hidden>
+        <Button v-if="isFreeTone(item.tone)" data-agent-hidden>
           <template #render="{ props: link }">
-            <a v-bind="link" :href="item.href" target="_blank" rel="noopener noreferrer" class="tt-link saved-link">
-              register
+            <a
+              v-bind="link"
+              :href="getRegisterAction(item.domain).href"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="tt-link"
+            >
+              {{ getRegisterAction(item.domain).label }}
               <span class="visually-hidden">{{ item.domain }} (opens in a new tab)</span>
             </a>
           </template>
         </Button>
-        <Button class="saved-remove" :aria-label="`Remove ${item.domain}`" @click="emit('remove', item.domain)">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-        </Button>
-      </li>
-    </ul>
-  </section>
+      </div>
+      <Button class="saved-remove" :aria-label="`Remove ${item.domain}`" @click="removeSaved(item.domain)">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+      </Button>
+    </li>
+  </ul>
+  <p class="saved-note">
+    This list stays on this device. An old answer can be wrong by now, so look again before you buy.
+  </p>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { toast } from '@ui-sdk/vue/toast'
-import type { SavedDomain } from '~/composables/useShortlist'
-import { TONE_LABELS, splitDomain } from '~/utils/resultPresentation'
+import type { PageSession } from '~/composables/useSearchSession'
+import { describeAge } from '~/utils/age'
+import { closePanel } from '~/utils/panel'
+import { TONE_LABELS, getMarkLook, getRegisterAction, isFreeTone, splitDomain } from '~/utils/resultPresentation'
 
-const props = defineProps<{
-  items: SavedDomain[]
-}>()
+const props = defineProps<{ session: PageSession }>()
 
-const emit = defineEmits<{
-  remove: [domain: string]
-  clear: []
-}>()
+const { saved, removeSaved, clearSaved, restoreSaved } = props.session.shortlist
+
+const isBusy = computed(() => saved.value.some(({ domain }) => props.session.checks.isWaiting(domain)))
+
+const show = async (domain: string) => {
+  closePanel()
+  await props.session.showSaved(domain)
+}
+
+const removeAll = () => {
+  const removed = clearSaved()
+  toast(`Removed ${removed.length} saved domains`, {
+    duration: 10_000,
+    action: { label: 'Undo', onAction: () => restoreSaved(removed) },
+  })
+}
 
 const copyList = async () => {
   try {
-    await navigator.clipboard.writeText(props.items.map(item => item.domain).join('\n'))
-    toast(props.items.length === 1 ? 'Copied 1 domain' : `Copied ${props.items.length} domains`)
+    await navigator.clipboard.writeText(saved.value.map(item => item.domain).join('\n'))
+    toast(saved.value.length === 1 ? 'Copied 1 domain' : `Copied ${saved.value.length} domains`)
   } catch {
     toast.error('The browser did not allow the copy.')
   }
@@ -63,20 +88,18 @@ const copyList = async () => {
   flex-wrap: wrap;
   gap: 0 20px;
   align-items: center;
-  padding: 7px 0 5px;
-  border-top: var(--ds-border-panel);
-  border-bottom: var(--ds-border-control);
+  padding-bottom: 14px;
+  border-bottom: var(--ds-border-rule);
 }
 
-.saved-title {
-  margin: 0 auto 0 0;
-  font-size: var(--ds-text-base);
+.saved-empty,
+.saved-note {
+  margin: 16px 0 0;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .saved-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 0 34px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -84,100 +107,87 @@ const copyList = async () => {
 
 .saved-item {
   display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) auto auto;
-  gap: var(--ds-gap-inline);
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: var(--ds-gap-group);
   align-items: center;
-  padding: 9px 0;
+  padding: 12px 0;
   border-bottom: var(--ds-border-rule);
 }
 
-/* The row's mark in miniature: ring for free, strike for taken. */
-.saved-dot {
+.saved-mark {
   position: relative;
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--ds-ink-3);
-  border-radius: 2px;
+  height: 28px;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  background: var(--ds-surface);
 }
 
-.saved-item.free .saved-dot,
-.saved-item.confirmed .saved-dot {
-  border-color: var(--ds-pen);
-  border-radius: 50%;
-}
-
-.saved-item.confirmed .saved-dot {
-  box-shadow:
-    inset 0 0 0 2px var(--ds-surface),
-    inset 0 0 0 3.5px var(--ds-pen);
-}
-
-.saved-item.unclear .saved-dot,
-.saved-item.error .saved-dot {
+.saved-item.unsure .saved-mark {
   border-style: dashed;
-  border-color: var(--ds-pen);
 }
 
-.saved-item:is(.expiring, .forsale, .parked, .taken) .saved-dot {
-  background: linear-gradient(135deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%);
+.saved-item.crossed .saved-mark {
+  border-color: var(--ds-ink-3);
 }
 
-.saved-item.reserved .saved-dot {
-  background:
-    linear-gradient(135deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%),
-    linear-gradient(45deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%);
+.saved-pen {
+  --pen-width: 3.4;
+  top: -15.8%;
+  left: -12%;
+  width: 124%;
+  height: 131.6%;
 }
 
 .saved-main {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
 }
 
 .saved-name {
-  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  color: var(--ds-ink-2);
+  background: none;
   font-size: var(--ds-text-lg);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--ds-rule);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.saved-label {
-  color: var(--ds-ink-2);
+.saved-name:hover {
+  text-decoration-color: var(--ds-ink-1);
 }
 
 .saved-name strong {
   color: var(--ds-ink-1);
-  font-weight: var(--ds-weight-semibold);
 }
 
-.saved-item.free .saved-name strong,
-.saved-item.confirmed .saved-name strong {
+.saved-state {
+  color: var(--ds-ink-3);
+  font-size: var(--ds-text-sm);
+}
+
+.saved-state strong {
+  color: var(--ds-ink-2);
+}
+
+.saved-item.free .saved-state strong {
   color: var(--ds-pen);
 }
 
-.saved-tone {
-  color: var(--ds-ink-3);
-  font-family: var(--ds-font-display);
-  font-size: var(--ds-text-xs);
-  font-stretch: var(--ds-width-label);
-  font-weight: var(--ds-weight-bold);
-  letter-spacing: var(--ds-tracking-label);
-  line-height: var(--ds-leading-snug);
-  text-transform: uppercase;
-}
-
-.saved-link {
-  min-height: 28px;
-  font-size: var(--ds-text-xs);
-}
-
 .saved-remove {
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--ds-radius-chip);
   color: var(--ds-ink-3);
   background: none;
   cursor: pointer;
@@ -188,11 +198,18 @@ const copyList = async () => {
 }
 
 .saved-remove svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
+}
+
+@media (pointer: coarse) {
+  .saved-remove {
+    width: 44px;
+    height: 44px;
+  }
 }
 </style>

@@ -8,21 +8,12 @@ import {
 import { getThirdLevelOnlyZone } from './tld'
 import { generateLink } from './utils'
 import { RDAP_BROWSER_BLOCKED_TLDS, RDAP_EXTRA_SERVERS, RDAP_TIMEOUT_MS } from '~/config/appConfig'
+import { REGISTRY_SERVERS } from '~/config/registryServers'
 
 const IANA_RDAP_DNS_BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json'
 
 interface RdapBootstrap {
   services?: Array<[string[], string[]]>
-}
-
-export interface RdapSupport {
-  rootTld: string
-  supported: boolean
-  baseUrl?: string
-  errorMessage?: string
-  // True when support is unknown because the bootstrap fetch failed, so
-  // callers should ask again later instead of remembering "unsupported".
-  retryable?: boolean
 }
 
 // Registry answers are untrusted and vary by server, so fields that servers
@@ -121,93 +112,52 @@ const fetchBootstrap = (callerSignal?: AbortSignal): Promise<RdapBootstrap> => {
   return orAborted(bootstrapPromise, callerSignal)
 }
 
-const browserBlockedMessage = (rootTld: string) => `The .${rootTld} registry does not allow lookups from a browser.`
-
-const isBrowserBlocked = (ending: string): boolean => RDAP_BROWSER_BLOCKED_TLDS.has(toLabels(ending).at(-1) ?? '')
+const isBrowserBlocked = (domain: string): boolean => RDAP_BROWSER_BLOCKED_TLDS.has(toLabels(domain).at(-1) ?? '')
 
 /**
  * Finds the RDAP server for a domain or an ending. RFC 9224 asks for the
  * longest match by label, so an entry for com.br beats one for br. The IANA
  * list goes first; our own table only fills its gaps.
  */
-export const resolveRdapBaseUrl = (bootstrap: RdapBootstrap, domain: string): string | null => {
-  const servers = new Map<string, string[]>()
-  for (const [endings, urls] of bootstrap.services ?? []) {
-    for (const ending of endings) servers.set(toLabels(ending).join('.'), urls)
-  }
-
+const findServer = (listed: Map<string, string>, domain: string): string | null => {
   const labels = toLabels(domain)
   // lumen.com.br, com.br, br
   const suffixes = labels.map((_, index) => labels.slice(index).join('.'))
+  const own = new Map(Object.entries(RDAP_EXTRA_SERVERS))
 
-  for (const suffix of suffixes) {
-    const urls = servers.get(suffix)
-    const url = urls?.find(candidate => candidate.startsWith('https://')) ?? urls?.[0]
-    // The page is served over https, where browsers block plain http requests.
-    // .kg is listed with http only, and its server also answers over https.
-    if (url) return url.replace(/^http:/, 'https:')
+  for (const servers of [listed, own]) {
+    const suffix = suffixes.find(candidate => servers.has(candidate))
+    if (suffix) return servers.get(suffix)!
   }
-
-  for (const suffix of suffixes) {
-    const url = RDAP_EXTRA_SERVERS[suffix]
-    if (url) return url
-  }
-
   return null
 }
+
+const readServers = ({ services = [] }: RdapBootstrap): Map<string, string> => {
+  const servers = new Map<string, string>()
+  for (const [endings, urls] of services) {
+    const url = urls.find(candidate => candidate.startsWith('https://')) ?? urls[0]
+    // The page is served over https, where browsers block plain http requests.
+    // .kg is listed with http only, and its server also answers over https.
+    if (url) for (const ending of endings) servers.set(toLabels(ending).join('.'), url.replace(/^http:/, 'https:'))
+  }
+  return servers
+}
+
+const shippedServers = new Map(Object.entries(REGISTRY_SERVERS))
+
+/**
+ * The registry server for a domain or an ending, or null when no lookup is
+ * possible from a browser. It reads the list that is part of the page, so
+ * nobody is contacted. A lookup itself uses the current list from IANA: a
+ * registry can move, and a server that no longer holds an ending answers "not
+ * found" for every name.
+ */
+export const getRegistryServer = (domain: string): string | null =>
+  isBrowserBlocked(domain) ? null : findServer(shippedServers, domain)
 
 export const buildRdapDomainUrl = (baseUrl: string, domain: string): string => {
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`
   return `${normalizedBase}domain/${encodeURIComponent(domain.toLowerCase())}`
-}
-
-export const getRdapSupportForRootTlds = async (
-  rootTlds: string[],
-  options: { signal?: AbortSignal } = {},
-): Promise<Record<string, RdapSupport>> => {
-  const normalizedRootTlds = Array.from(
-    new Set(rootTlds.map(tld => tld.toLowerCase().replace(/^\.+/, '').trim()).filter(Boolean)),
-  )
-
-  if (normalizedRootTlds.length === 0) return {}
-
-  try {
-    const bootstrap = await fetchBootstrap(options.signal)
-
-    return Object.fromEntries(
-      normalizedRootTlds.map(rootTld => {
-        if (isBrowserBlocked(rootTld)) {
-          return [rootTld, { rootTld, supported: false, errorMessage: browserBlockedMessage(rootTld) }]
-        }
-
-        const baseUrl = resolveRdapBaseUrl(bootstrap, rootTld)
-
-        return [
-          rootTld,
-          {
-            rootTld,
-            supported: Boolean(baseUrl),
-            baseUrl: baseUrl ?? undefined,
-            errorMessage: baseUrl ? undefined : `No RDAP service found for .${rootTld}.`,
-          },
-        ]
-      }),
-    )
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error)
-
-    return Object.fromEntries(
-      normalizedRootTlds.map(rootTld => [
-        rootTld,
-        {
-          rootTld,
-          supported: false,
-          errorMessage: `RDAP bootstrap unavailable: ${errorMessage}`,
-          retryable: true,
-        },
-      ]),
-    )
-  }
 }
 
 // Checked in this order; the first match wins. Many registries keep "pending
@@ -361,14 +311,14 @@ export const checkRdapDomain = async (
     return {
       status: 'unsupported',
       checkedAt: nowIso(),
-      errorMessage: browserBlockedMessage(rootTld),
+      errorMessage: `The .${rootTld} registry does not allow lookups from a browser.`,
     }
   }
 
   let baseUrl: string | null = null
 
   try {
-    baseUrl = resolveRdapBaseUrl(await fetchBootstrap(options.signal), domain)
+    baseUrl = findServer(readServers(await fetchBootstrap(options.signal)), domain)
 
     if (!baseUrl) {
       return {
@@ -400,7 +350,7 @@ export const isTransientRdapFailure = (verification?: RdapVerification): boolean
 /**
  * RDAP can be requested for a name that DNS shows as free or cannot decide,
  * once, or again after a transient failure (network, timeout, CORS, 429).
- * Registry support for the TLD is checked separately by the caller.
+ * Whether the registry offers a lookup is up to getRegistryServer.
  *
  * Names that the registry does not sell at all (lumen.br instead of
  * lumen.com.br) are left out: the registry answers 404 for them, so a lookup

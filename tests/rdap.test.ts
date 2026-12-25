@@ -6,11 +6,10 @@ import {
   buildRdapDomainUrl,
   canRequestRdapVerification,
   checkRdapDomain,
-  getRdapRootTld,
-  getRdapSupportForRootTlds,
+  getRegistryServer,
   resetRdapBootstrapCacheForTests,
 } from '~/composables/domain/rdap'
-import { createResultCache, normalizeCheckRequest } from '~/composables/domain/cache'
+import { createResultCache } from '~/composables/domain/cache'
 import {
   DomainAvailabilityStatus,
   type DomainResult,
@@ -18,6 +17,7 @@ import {
   type RdapVerificationStatus,
 } from '~/composables/domain/types'
 import { RDAP_BROWSER_BLOCKED_TLDS, RDAP_EXTRA_SERVERS, RDAP_TIMEOUT_MS } from '~/config/appConfig'
+import { REGISTRY_SERVERS } from '~/config/registryServers'
 
 const bootstrapResponse = (services: Array<[string[], string[]]>) => ({
   version: '1.0',
@@ -121,64 +121,56 @@ test('RDAP bootstrap resolves root TLD and builds the domain query URL', async (
   )
 })
 
-test('RDAP support lookup reports bootstrap-backed TLDs before domain queries', async () => {
+test('the page knows which registries offer a lookup without asking anybody', async () => {
   const calls: string[] = []
-
-  const support = await withMockedFetch(
+  await withMockedFetch(
     url => {
       calls.push(url)
-      assert.equal(url, 'https://data.iana.org/rdap/dns.json')
-
-      return jsonResponse(
-        200,
-        bootstrapResponse([
-          [['com', 'net'], ['https://rdap.example/rdap']],
-          [['test'], ['http://rdap.test/rdap']],
-        ]),
-      )
+      return jsonResponse(500)
     },
-    () => getRdapSupportForRootTlds(['.COM', 'unknown', 'test']),
+    async () => {
+      assert.match(getRegistryServer('lumen.com')!, /^https:\/\/.*verisign/)
+      assert.equal(getRegistryServer('lumen.co.uk'), getRegistryServer('uk'), 'one server holds both')
+      // Our own table fills the gaps of the IANA list.
+      assert.equal(getRegistryServer('lumen.co'), 'https://rdap.registry.co/co/')
+      assert.equal(getRegistryServer('lumen.de'), null)
+      assert.equal(getRegistryServer('lumen.notreal'), null)
+      // Listed, but it does not answer browsers.
+      assert.ok('ar' in REGISTRY_SERVERS)
+      assert.equal(getRegistryServer('lumen.com.ar'), null)
+    },
   )
-
-  assert.equal(calls.length, 1)
-  assert.equal(support.com?.supported, true)
-  assert.equal(support.com?.baseUrl, 'https://rdap.example/rdap')
-  assert.equal(support.test?.supported, true)
-  // Browsers block plain http from an https page, so http entries are upgraded.
-  assert.equal(support.test?.baseUrl, 'https://rdap.test/rdap')
-  assert.equal(support.unknown?.supported, false)
-  assert.match(support.unknown?.errorMessage ?? '', /No RDAP service found/)
+  assert.deepEqual(calls, [])
+  for (const [ending, url] of Object.entries(REGISTRY_SERVERS)) assert.match(url, /^https:\/\/.+/, ending)
 })
 
-test('registries that block browser lookups are unsupported, never retryable', async () => {
+test('a registry that blocks browser lookups is never contacted', async () => {
   const calls: string[] = []
-
-  const { support, verification } = await withMockedFetch(
+  const verification = await withMockedFetch(
     url => {
       calls.push(url)
-      return jsonResponse(
-        200,
-        bootstrapResponse([
-          [['fi'], ['https://rdap.fi/rdap/rdap']],
-          [['com'], ['https://rdap.example/rdap']],
-        ]),
-      )
+      return jsonResponse(200, bootstrapResponse([[['fi'], ['https://rdap.fi/rdap/rdap']]]))
     },
-    async () => ({
-      support: await getRdapSupportForRootTlds(['fi', 'com']),
-      verification: await checkRdapDomain('example.fi'),
-    }),
+    () => checkRdapDomain('example.fi'),
   )
-
-  assert.equal(support.fi?.supported, false)
-  assert.equal(support.fi?.retryable, undefined)
-  assert.match(support.fi?.errorMessage ?? '', /does not allow lookups from a browser/)
-  assert.equal(support.com?.supported, true)
-
-  // The blocked registry itself is never contacted: the browser would block it.
   assert.equal(verification.status, 'unsupported')
-  assert.ok(calls.every(url => !url.includes('rdap.fi')))
+  assert.match(verification.errorMessage ?? '', /does not allow lookups from a browser/)
+  assert.deepEqual(calls, [])
   assert.equal(canRequestRdapVerification(applyRdapVerification(availableResult('example.fi'), verification)), false)
+})
+
+test('a server that IANA lists with plain http is asked over https', async () => {
+  const calls: string[] = []
+  await withMockedFetch(
+    url => {
+      calls.push(url)
+      return url === BOOTSTRAP_URL
+        ? jsonResponse(200, bootstrapResponse([[['test'], ['http://rdap.test/rdap']]]))
+        : jsonResponse(404)
+    },
+    () => checkRdapDomain('example.test'),
+  )
+  assert.equal(calls.at(-1), 'https://rdap.test/rdap/domain/example.test')
 })
 
 test('RDAP classifies found, not found, unsupported, rate limited, and network errors', async () => {
@@ -517,13 +509,6 @@ test('a 404 with an empty or non-JSON body still means not found', async () => {
   assert.equal((await lookUp('open.test', broken)).status, 'error')
 })
 
-test('check request normalization trims, lowercases and dedupes TLDs', () => {
-  const { normalizedDomain, sortedTLDs } = normalizeCheckRequest(' Example ', ['.COM', '.io', '.com'])
-
-  assert.equal(normalizedDomain, 'example')
-  assert.deepEqual(sortedTLDs, ['.com', '.io'])
-})
-
 test('result cache keeps definitive results only and expires them', () => {
   let now = 0
   const cache = createResultCache(1000, () => now)
@@ -591,16 +576,6 @@ test('RDAP 200 responses are validated before counting as found', async () => {
   assert.equal(upperCaseName.status, 'found')
 })
 
-test('RDAP bootstrap failure is reported as retryable, not unsupported', async () => {
-  const support = await withMockedFetch(
-    () => new TypeError('fetch failed'),
-    () => getRdapSupportForRootTlds(['com']),
-  )
-
-  assert.equal(support.com?.supported, false)
-  assert.equal(support.com?.retryable, true)
-})
-
 test('a broken server list is retried, not read as "no lookup"', async () => {
   let calls = 0
 
@@ -611,7 +586,7 @@ test('a broken server list is retried, not read as "no lookup"', async () => {
       return jsonResponse(200, calls === 1 ? {} : bootstrapResponse([[['test'], ['https://rdap.example/']]]))
     },
     async () => {
-      assert.equal((await getRdapSupportForRootTlds(['test'])).test?.retryable, true)
+      assert.equal((await checkRdapDomain('first.test')).status, 'error')
       assert.equal((await checkRdapDomain('open.test')).status, 'not_found')
       // From here on the list is known, so it is not fetched again.
       assert.equal((await checkRdapDomain('other.test')).status, 'not_found')
@@ -640,28 +615,24 @@ test('the longest matching ending picks the server, by whole labels', async () =
   assert.equal(await askedFor('lumen.com.br'), 'https://rdap.com-br.example/domain/lumen.com.br')
   assert.equal(await askedFor('lumen.net.br'), 'https://rdap.br.example/domain/lumen.net.br')
   assert.equal(await askedFor('lumen.xcom.br'), 'https://rdap.br.example/domain/lumen.xcom.br')
-
-  // The page groups support by the last label, and full endings work too.
-  assert.equal(getRdapRootTld('lumen.com.br'), 'br')
-  const support = await withMockedFetch(
-    () => jsonResponse(200, bootstrapResponse(services)),
-    () => getRdapSupportForRootTlds(['br', '.com.br', 'com.fi']),
-  )
-  assert.equal(support.br?.baseUrl, 'https://rdap.br.example/')
-  assert.equal(support['com.br']?.baseUrl, 'https://rdap.com-br.example/')
-  assert.match(support['com.fi']?.errorMessage ?? '', /does not allow lookups from a browser/)
 })
 
-test('servers missing from the IANA list come from our own table', async () => {
-  const listed: Array<[string[], string[]]> = [[['ch'], ['https://listed.example/']]]
-  const support = await withMockedFetch(
-    () => jsonResponse(200, bootstrapResponse(listed)),
-    () => getRdapSupportForRootTlds(['ch', 'co', 'de']),
-  )
-
-  assert.equal(support.ch?.baseUrl, 'https://listed.example/')
-  assert.equal(support.co?.baseUrl, 'https://rdap.registry.co/co/')
-  assert.equal(support.de?.supported, false)
+test('servers missing from the IANA list come from our own table, and the list wins', async () => {
+  const askedFor = async (domain: string) => {
+    const calls: string[] = []
+    await withMockedFetch(
+      url => {
+        calls.push(url)
+        return url === BOOTSTRAP_URL
+          ? jsonResponse(200, bootstrapResponse([[['ch'], ['https://listed.example/']]]))
+          : jsonResponse(404)
+      },
+      () => checkRdapDomain(domain),
+    )
+    return calls.at(-1)
+  }
+  assert.equal(await askedFor('lumen.ch'), 'https://listed.example/domain/lumen.ch')
+  assert.equal(await askedFor('lumen.co'), 'https://rdap.registry.co/co/domain/lumen.co')
 
   for (const [ending, url] of Object.entries(RDAP_EXTRA_SERVERS)) {
     assert.match(url, /^https:\/\/.+\/$/, ending)
@@ -732,12 +703,9 @@ test('a server list that never loads times out and is fetched again later', asyn
         return calls === 1 ? hang(init) : jsonResponse(200, bootstrapResponse([[['test'], ['https://rdap.example/']]]))
       },
       async () => {
-        const waiting = Promise.all([checkRdapDomain('one.test'), getRdapSupportForRootTlds(['test'])])
+        const waiting = Promise.all([checkRdapDomain('one.test'), checkRdapDomain('two.test')])
         await vi.advanceTimersByTimeAsync(RDAP_TIMEOUT_MS)
-        const [verification, support] = await waiting
-
-        assert.equal(verification.status, 'error')
-        assert.equal(support.test?.retryable, true)
+        for (const { status } of await waiting) assert.equal(status, 'error')
         assert.equal(calls, 1)
 
         assert.equal((await checkRdapDomain('one.test')).status, 'not_found')

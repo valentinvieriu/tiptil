@@ -1,30 +1,43 @@
 <template>
   <header class="masthead">
-    <!-- Starts over. -->
-    <a href="/" class="brand" aria-label="tiptil, home">
+    <a href="/" class="brand" aria-label="tiptil, start over" @click="startOver">
       <TiptilMark class="brand-mark" />
     </a>
     <nav class="topnav" aria-label="Page">
       <Button
-        v-for="link in LINKS"
+        v-for="link in links"
         :key="link.name"
         class="topnav-link"
         :aria-expanded="isPanelOpen(link)"
         @click="togglePanel(link)"
       >
         {{ link.label }}
+        <span v-if="link.name === 'saved'" class="count">{{ savedCount }}</span>
       </Button>
     </nav>
   </header>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { isPanelOpen, togglePanel } from '~/utils/panel'
+
+const props = defineProps<{ savedCount: number }>()
+const emit = defineEmits<{ 'start-over': [] }>()
 
 const LINKS = [
   { name: 'how', label: 'How it works' },
   { name: 'settings', label: 'Settings' },
 ] as const
+
+const links = computed(() => (props.savedCount > 0 ? [{ name: 'saved', label: 'Saved' } as const, ...LINKS] : LINKS))
+
+const startOver = (event: MouseEvent) => {
+  // With a modifier key, the browser opens a new tab.
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  emit('start-over')
+}
 </script>
 
 <style scoped>
@@ -79,6 +92,19 @@ const LINKS = [
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
+}
+
+.count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-action-text);
+  background: var(--ds-pen);
+  font-size: var(--ds-text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 640px) {

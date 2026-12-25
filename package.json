@@ -10,6 +10,7 @@
     "check": "vp check",
     "typecheck": "nuxt typecheck",
     "tokens": "node scripts/design-tokens.ts",
+    "registries": "node scripts/registry-servers.ts",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
     "deploy": "npm run build && wrangler deploy"

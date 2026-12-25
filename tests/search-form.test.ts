@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { nextTick, ref } from 'vue'
 import { useSearchForm } from '~/composables/useSearchForm'
+import { MAX_LISTED_NAMES } from '~/config/appConfig'
 import { isDescription, joinWords } from '~/utils/domainInput'
 
 const stubStorage = (initial: Record<string, string> = {}) => {
@@ -74,6 +75,34 @@ test('joined words: small ones are dropped, accents too, and a long text gives f
   expect(joinWords('one two three four five six seven')).toHaveLength(4)
   expect(isDescription('quiet backup tool')).toBe(false)
   expect(isDescription('a quiet backup tool')).toBe(true)
+})
+
+test('names with commas between them make a list, and their endings join the chosen ones', () => {
+  const form = useSearchForm()
+  form.endings.value = ['.com']
+  form.name.value = 'Lumen, pebble.io,\ntide, lumen'
+
+  expect(form.labels.value).toEqual(['lumen', 'pebble', 'tide'])
+  expect(form.note.value).toBe('tiptil will add .io to your endings.')
+  expect(form.submit()).toEqual({ kind: 'list', labels: ['lumen', 'pebble', 'tide'] })
+  expect(form.orderedEndings.value).toEqual(['.com', '.io'])
+  expect(form.name.value).toBe('Lumen, pebble.io,\ntide, lumen')
+})
+
+test('a list says which names it leaves out, and needs one that can be checked', () => {
+  const form = useSearchForm()
+  form.endings.value = ['.com']
+  form.name.value = 'lumen, -tide-, x'
+  expect(form.note.value).toBe('“-tide-” and “x” cannot be a domain name, so tiptil leaves them out.')
+  expect(form.submit()).toEqual({ kind: 'list', labels: ['lumen'] })
+
+  form.name.value = 'x, y'
+  expect(form.submit()).toBeNull()
+  expect(form.visibleProblem.value?.message).toBe('None of these can be a domain name.')
+
+  form.name.value = Array.from({ length: 40 }, (_, index) => `name${index}`).join(',')
+  expect(form.labels.value).toHaveLength(MAX_LISTED_NAMES)
+  expect(form.note.value).toContain(`the first ${MAX_LISTED_NAMES} names`)
 })
 
 test('a short name is only called a problem once a check was tried', () => {

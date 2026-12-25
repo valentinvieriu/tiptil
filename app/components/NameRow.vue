@@ -14,49 +14,67 @@
           </Button>
           <p v-if="why" class="why">{{ why }}</p>
         </div>
-        <span class="tally tt-caps" :class="{ some: freeCount > 0 && !waitingCount }">{{ tally }}</span>
-        <Button v-if="isInFocus && session.isChecking.value" class="tt-link" @click="session.stop()">stop</Button>
+        <Button v-if="tally.waiting > 0 && isOpen" class="tt-link" @click="session.stop()">stop</Button>
+        <span class="tally tt-caps" :class="{ some: tally.free > 0 && !tally.waiting }">{{
+          describeTally(tally)
+        }}</span>
+        <Button
+          class="remove"
+          :aria-label="`take ${label} off the sheet`"
+          title="Take it off the sheet"
+          @click="remove"
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+        </Button>
       </div>
 
-      <div class="sheet-cells">
+      <!-- One stop for the Tab key. The arrow keys go from ending to ending. A single hidden
+           button would hide the whole toolbar from agents, so only a closed row hides them. -->
+      <Toolbar class="sheet-cells in-columns" :aria-label="`Endings of ${label}`">
         <NameStamp
           v-for="tld in layout.columns"
           :key="tld"
           :class="{ minor: !isOpen && !leading.has(tld) }"
+          :session="session"
           :label="label"
           :tld="tld"
-          :tone="toneOf(tld)"
-          :saved="isSaved(`${label}${tld}`)"
         />
-        <Button
+        <ToolbarButton
           v-for="fold in folds"
           :key="fold.key"
           class="fold tt-caps"
           :class="{ some: fold.free > 0 }"
-          data-agent-hidden
+          :data-agent-hidden="isOpen ? undefined : ''"
           :aria-label="`${fold.text}, ${fold.label} endings of ${label}`"
-          @click="session.toggleName(label)"
+          @click="showFold(fold.key)"
         >
           {{ fold.text }}
-        </Button>
-      </div>
+        </ToolbarButton>
+      </Toolbar>
     </div>
 
     <NameDetails v-if="showsDetails" :session="session" :label="label" />
-    <SuggestedNames v-for="block in likeThis" :key="block.id" :session="session" :block="block" nested />
+    <template v-if="!flat">
+      <SuggestedNames v-for="block in likeThis" :key="block.id" :session="session" :block="block" nested />
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { toast } from '@ui-sdk/vue/toast'
 import type { NamesBlock } from '~/composables/useNameSheet'
 import type { PageSession } from '~/composables/useSearchSession'
+import { reveal } from '~/utils/jumpTo'
+import { countTones, describeTally } from '~/utils/resultGroups'
 import { isFreeTone } from '~/utils/resultPresentation'
 
 const props = defineProps<{
   session: PageSession
   label: string
   why?: string
+  // In a sorted sheet, the names like this one have rows of their own.
+  flat?: boolean
 }>()
 
 // A closed row on a phone has room for this many stamps.
@@ -65,38 +83,17 @@ const DETAILS_DELAY_MS = 1500
 
 const { layout, blocks } = props.session.sheet
 const { orderedEndings } = props.session.form
-const { isSaved } = props.session.shortlist
 
-const isInFocus = computed(() => props.session.requested.value?.label === props.label)
-const isOpen = computed(() => isInFocus.value && props.session.isOpen.value)
+const isOpen = computed(() => props.session.openName.value === props.label)
 
 const toneOf = (tld: string) => props.session.checks.getTone(`${props.label}${tld}`)
-const countTones = (tlds: string[]) => {
-  const tones = tlds.map(toneOf)
-  return {
-    free: tones.filter(isFreeTone).length,
-    waiting: tones.filter(tone => tone === 'pending').length,
-    skipped: tones.filter(tone => tone === 'skipped').length,
-  }
-}
-
-const counts = computed(() => countTones(orderedEndings.value))
-const freeCount = computed(() => counts.value.free)
-const waitingCount = computed(() => counts.value.waiting)
-
-const tally = computed(() => {
-  const { free, waiting, skipped } = counts.value
-  const asked = orderedEndings.value.length - skipped
-  if (waiting > 0) return `${asked - waiting} of ${asked}`
-  if (asked === 0) return 'not checked'
-  return free > 0 ? `${free} free` : 'none free'
-})
+const tally = computed(() => countTones(orderedEndings.value.map(toneOf)))
 
 const folds = computed(() =>
   layout.value.folds.map(fold => {
-    const { free, waiting, skipped } = countTones(fold.tlds)
-    const text = waiting > 0 ? '…' : skipped === fold.tlds.length ? 'look up' : `${free} free`
-    return { ...fold, free, text }
+    const counts = countTones(fold.tlds.map(toneOf))
+    const text = counts.waiting > 0 ? '…' : counts.skipped === counts.total ? 'look up' : describeTally(counts)
+    return { ...fold, free: counts.free, text }
   }),
 )
 
@@ -107,16 +104,35 @@ const leading = computed(() => {
   return new Set([first, ...free, ...rest.filter(tld => !free.includes(tld))].slice(0, MAX_LEADING))
 })
 
+/** Shows the endings that share this column. They stand under the open row. */
+const showFold = async (key: string) => {
+  if (!isOpen.value) await props.session.toggleName(props.label)
+  await reveal(`fold-${key}`)
+}
+
 const likeThis = computed(() =>
   blocks.value.filter((block): block is NamesBlock => block.kind === 'ideas' && block.like === props.label),
 )
 
-// The details wait until the check is done, so that the lists do not jump. A
-// domain with broken nameservers can take many seconds, and then they go ahead.
+const allRows = () => Array.from(document.querySelectorAll<HTMLElement>('.name-row'))
+
+const remove = async () => {
+  const place = allRows().findIndex(({ id }) => id === `name-${props.label}`)
+  const undo = props.session.removeName(props.label)
+  toast(`${props.label} is off the sheet`, { action: { label: 'Undo', onAction: undo } })
+  // The pressed button is gone, so the focus goes to the row that took its place.
+  await nextTick()
+  const rows = allRows()
+  ;(rows[place] ?? rows.at(-1))?.focus({ preventScroll: true })
+}
+
+// The details wait until the check is done, so that they do not change under the
+// visitor's eyes. A domain with broken nameservers can take many seconds, and
+// then they go ahead.
 const showsDetails = ref(false)
 let detailsTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  [isOpen, props.session.isChecking],
+  [isOpen, props.session.isOpenChecking],
   ([open, checking]) => {
     clearTimeout(detailsTimer)
     showsDetails.value = open && (showsDetails.value || !checking)
@@ -146,7 +162,7 @@ onUnmounted(() => clearTimeout(detailsTimer))
   gap: var(--ds-gap-inline);
   align-items: center;
   min-width: 0;
-  padding-right: 18px;
+  padding-right: 12px;
 }
 
 .who-text {
@@ -214,6 +230,39 @@ onUnmounted(() => clearTimeout(detailsTimer))
   color: var(--ds-pen);
 }
 
+/* It keeps its place, and shows when the row is in use. */
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  color: var(--ds-ink-3);
+  background: none;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--ds-duration-fast) ease;
+}
+
+.name-row:is(:hover, :focus-within, .open) .remove {
+  opacity: 1;
+}
+
+.remove:hover {
+  color: var(--ds-ink-1);
+}
+
+.remove svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
 .fold {
   height: 36px;
   padding: 0 4px;
@@ -234,6 +283,19 @@ onUnmounted(() => clearTimeout(detailsTimer))
 @media (max-width: 1180px) {
   .who {
     padding-right: 0;
+  }
+}
+
+/* No hover: a closed row shows no button that nobody can see coming. */
+@media (pointer: coarse) {
+  .name-row:not(.open) .remove {
+    display: none;
+  }
+
+  .remove {
+    width: 44px;
+    height: 44px;
+    margin: -6px -14px -6px 0;
   }
 }
 

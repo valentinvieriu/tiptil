@@ -1,7 +1,12 @@
 import { computed, reactive, ref } from 'vue'
-import type { NameChecks } from '~/composables/useNameChecks'
+import type { CheckOptions, NameChecks } from '~/composables/useNameChecks'
 import { findNameProblem, type SearchForm } from '~/composables/useSearchForm'
-import { DEFAULT_COMPARED_ENDINGS, MAX_COMPARED_ENDINGS, MAX_COMPARED_NAMES } from '~/config/appConfig'
+import {
+  DEFAULT_COMPARED_ENDINGS,
+  MAX_COMPARED_ENDINGS,
+  MAX_COMPARED_NAMES,
+  MAX_DOMAINS_AT_ONCE,
+} from '~/config/appConfig'
 import { parseDomainInput, toKnownEnding } from '~/utils/domainInput'
 import { compareTlds, isFreeTone } from '~/utils/resultPresentation'
 import { splitColumns } from '~/utils/sheetColumns'
@@ -21,6 +26,8 @@ export interface SheetName {
 
 /** What the visitor's AI model does, or did, for a block of names. */
 export interface NamingRun {
+  // What the visitor asked for: the first names, or one of the buttons for more.
+  asked: string
   phase: 'thinking' | 'checking' | 'done'
   // What it does with a tool right now, in the words of the page.
   step: string
@@ -44,6 +51,8 @@ export interface NamesBlock {
   like?: string
   names: SheetName[]
   run?: NamingRun
+  // The runs before this one, oldest first. What it thought then stays readable.
+  earlier?: NamingRun[]
 }
 
 export interface NameBlock {
@@ -86,9 +95,59 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
   )
   const has = (label: string): boolean => labels.value.includes(label)
 
-  /** Gives a name a row of its own on top, unless it is on the sheet already. */
-  const addName = (label: string) => {
-    if (!has(label)) blocks.value = [{ id: ++lastId, kind: 'name', label }, ...blocks.value]
+  /** Gives each name a row of its own on top, in this order, unless it is on the sheet already. */
+  const addSearched = (names: string[]) => {
+    const added = names.filter(label => !has(label)).map(label => ({ id: ++lastId, kind: 'name' as const, label }))
+    if (added.length > 0) blocks.value = [...added, ...blocks.value]
+  }
+
+  /** Remembers the rows. Calling the result brings them back, under the ones added since. */
+  const remember = (): (() => void) => {
+    const before = blocks.value.map(block => ({ block, names: block.kind === 'name' ? [] : block.names }))
+    const known = new Set(before.map(({ block }) => (block.kind === 'name' ? block.label : block.id)))
+    return () => {
+      for (const { block, names } of before) if (block.kind !== 'name') block.names = names
+      blocks.value = [
+        ...blocks.value.filter(block => !known.has(block.kind === 'name' ? block.label : block.id)),
+        ...before.map(({ block }) => block),
+      ]
+    }
+  }
+
+  /** Without the names that are like one that is gone, and the names like those. */
+  const dropOrphans = (all: SheetBlock[]): SheetBlock[] => {
+    const present = new Set(
+      all.flatMap(block => (block.kind === 'name' ? [block.label] : block.names.map(({ label }) => label))),
+    )
+    const kept = all.filter(block => block.kind === 'name' || !block.like || present.has(block.like))
+    return kept.length === all.length ? kept : dropOrphans(kept)
+  }
+
+  /** Takes a name off the sheet, with the names that are like it. Returns the way back. */
+  const removeName = (label: string): (() => void) => {
+    const undo = remember()
+    for (const block of blocks.value) {
+      if (block.kind !== 'name') block.names = block.names.filter(name => name.label !== label)
+    }
+    blocks.value = dropOrphans(
+      blocks.value.filter(block =>
+        block.kind === 'name' ? block.label !== label : block.names.length > 0 || block.run,
+      ),
+    )
+    return undo
+  }
+
+  /** Empties the sheet. Returns the way back. */
+  const clear = (): (() => void) => {
+    const undo = remember()
+    blocks.value = []
+    return undo
+  }
+
+  /** Puts blocks back, such as those from before a reload. */
+  const restore = (saved: SheetBlock[]) => {
+    blocks.value = saved
+    lastId = Math.max(lastId, ...saved.map(({ id }) => id))
   }
 
   const addBlock = (block: Pick<NamesBlock, 'kind' | 'text' | 'like' | 'run'>): NamesBlock => {
@@ -116,6 +175,10 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
       if (other.kind !== 'name') other.names = other.names.filter(({ label }) => !moved.has(label))
     }
     block.names = [...block.names, ...wanted]
+    // A heading without names is left behind when the same words are checked twice.
+    blocks.value = blocks.value.filter(
+      other => other.kind === 'name' || other.id === block.id || other.names.length > 0 || other.run,
+    )
   }
 
   const hasFreeEnding = (label: string, endings: string[]): boolean =>
@@ -133,8 +196,27 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
   const expand = (names: string[], endings: string[]) => names.flatMap(label => endings.map(tld => `${label}${tld}`))
 
   /**
-   * Puts these names on the sheet and checks each with a few endings. Names with
-   * a free one then get the other columns too, without anybody waiting for it.
+   * Checks each name with a few endings, and then those with a free one with the
+   * other columns too. Resolves after the first step; `rest` is the second.
+   */
+  const checkInSteps = async (names: string[], endings: string[], options: CheckOptions) => {
+    await checks.checkDomains(expand(names, endings), options)
+    const promising = names.filter(label => hasFreeEnding(label, endings))
+    return { rest: checks.checkDomains(expand(promising, layout.value.columns), { signal: options.signal }) }
+  }
+
+  /** Checks names that the visitor listed: with every column at once, unless the list is long. */
+  const checkListed = async (names: string[], options: CheckOptions) => {
+    const { columns } = layout.value
+    if (names.length * columns.length <= MAX_DOMAINS_AT_ONCE) {
+      return checks.checkDomains(expand(names, columns), options)
+    }
+    const { rest } = await checkInSteps(names, firstEndings(), options)
+    await rest
+  }
+
+  /**
+   * Puts the ideas of an agent or the AI model on the sheet, and checks them in steps.
    */
   const compare = async (
     ideas: NameIdea[],
@@ -166,16 +248,28 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
     // An ending needs a column to be seen.
     form.addEndings(outcome.endings)
     addNames(block ?? comparedBlock(), added)
-    await checks.checkDomains(expand(outcome.labels, outcome.endings), { signal })
-
-    const promising = outcome.labels.filter(label => hasFreeEnding(label, outcome.endings))
-    checks.checkDomains(expand(promising, layout.value.columns), { signal }).catch(() => {
-      // The row says which endings were not checked, and can check them.
+    const { rest } = await checkInSteps(outcome.labels, outcome.endings, { signal })
+    rest.catch(() => {
+      // Nobody waits for it. The row says which endings were not checked, and can check them.
     })
     return outcome
   }
 
-  return { blocks, layout, labels, has, addName, addBlock, removeBlock, firstEndings, compare }
+  return {
+    blocks,
+    layout,
+    labels,
+    has,
+    addSearched,
+    addBlock,
+    removeBlock,
+    removeName,
+    clear,
+    restore,
+    firstEndings,
+    checkListed,
+    compare,
+  }
 }
 
 export type NameSheet = ReturnType<typeof useNameSheet>

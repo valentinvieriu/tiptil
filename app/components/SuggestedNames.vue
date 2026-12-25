@@ -1,22 +1,26 @@
 <template>
   <!-- Names that came together: suggested, joined from the visitor's words, or compared by an agent. -->
   <section ref="root" class="names" :class="{ nested }" :aria-label="title">
-    <header v-if="!nested" class="names-head">
-      <h2>{{ HEADINGS[block.kind] }} <strong>{{ block.text }}</strong></h2>
+    <header class="names-head">
+      <h2>{{ heading }} <strong>{{ block.text }}</strong></h2>
     </header>
 
     <p class="visually-hidden" role="status">{{ announcement }}</p>
     <div v-if="block.run" ref="report" class="report" tabindex="-1">
       <div v-if="isRunning" class="working">
         <p class="working-title tt-display">{{ block.run.phase === 'checking' ? 'Checking' : 'Thinking' }}</p>
-        <!-- The latest thoughts stay in view: the box fills from below. -->
-        <div class="working-text">
-          <p>
-            {{ block.run.thoughts }}
-            <strong v-if="block.run.phase === 'checking'">{{ block.run.step }}</strong>
-            <span v-else class="caret" aria-hidden="true"></span>
-          </p>
-        </div>
+        <!-- The latest thoughts stay in view until the visitor scrolls back to read. -->
+        <ScrollArea class="working-text" stick-to-end>
+          <ScrollAreaViewport class="working-view" role="region" aria-label="what the AI model thinks">
+            <ScrollAreaContent>
+              <p>
+                {{ block.run.thoughts }}
+                <strong v-if="block.run.phase === 'checking'">{{ block.run.step }}</strong>
+                <span v-else class="caret" aria-hidden="true"></span>
+              </p>
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+        </ScrollArea>
         <Button class="tt-btn" aria-label="stop the suggestions" @click="naming.stop()">
           <span class="stop-icon" aria-hidden="true"></span>
           stop
@@ -114,13 +118,12 @@ const MORE_KEYS = Object.keys(MORE_NAMES) as MoreNames[]
 // The sheet keeps this many rows while the first names are on their way.
 const EXPECTED_ROWS = 6
 
-const { naming, checks, sheet, form, requested } = props.session
+const { naming, checks, sheet, form, openName } = props.session
 const { isAssistantReady } = props.session.settings
 
 const isRunning = computed(() => naming.isRunning(props.block))
-const title = computed(() =>
-  props.nested ? `Names like ${props.block.text}` : `${HEADINGS[props.block.kind]} ${props.block.text}`.trim(),
-)
+const heading = computed(() => (props.nested ? 'Names like' : HEADINGS[props.block.kind]))
+const title = computed(() => `${heading.value} ${props.block.text}`.trim())
 
 // --- Which names get a row ---
 
@@ -128,7 +131,7 @@ type Verdict = 'show' | 'wait' | 'hopeless'
 
 /** A suggestion gets a row when it has a free ending, or when DNS cannot rule that out. */
 const judge = (label: string): Verdict => {
-  if (props.block.kind !== 'ideas' || requested.value?.label === label) return 'show'
+  if (props.block.kind !== 'ideas' || openName.value === label) return 'show'
   const tones = form.orderedEndings.value
     .map(tld => checks.getTone(`${label}${tld}`))
     .filter(tone => tone !== 'skipped')
@@ -219,10 +222,6 @@ watch(isRunning, async () => {
   color: var(--ds-ink-1);
 }
 
-.thoughts-toggle {
-  margin-left: auto;
-}
-
 .report:focus {
   outline: none;
 }
@@ -241,20 +240,31 @@ watch(isRunning, async () => {
 }
 
 .working-text {
-  display: flex;
-  flex-direction: column-reverse;
+  position: relative;
   max-width: 72ch;
   height: 106px;
-  overflow: hidden;
-  padding-right: 24px;
+  margin-right: 24px;
   color: var(--ds-ink-2);
   font-size: var(--ds-text-lg);
   line-height: 26.5px;
 }
 
-/* Short thoughts start at the top of the box. */
+/* A line at the edge fades while there is more to read behind it. */
+.working-view {
+  --scroll-area-overflow-y-start: inherit;
+  --scroll-area-overflow-y-end: inherit;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  mask-image: linear-gradient(
+    transparent,
+    var(--ds-ink-1) min(26px, var(--scroll-area-overflow-y-start)),
+    var(--ds-ink-1) calc(100% - min(26px, var(--scroll-area-overflow-y-end))),
+    transparent
+  );
+}
+
 .working-text p {
-  flex: 1 0 auto;
   margin: 0;
   white-space: pre-line;
   overflow-wrap: anywhere;
@@ -320,7 +330,7 @@ watch(isRunning, async () => {
 
 .hopeless {
   min-height: 32px;
-  margin-left: 10px;
+  margin-right: 10px;
   padding: 0;
   border: 0;
   color: inherit;
@@ -336,7 +346,12 @@ watch(isRunning, async () => {
   color: var(--ds-ink-1);
 }
 
-/* Under the name that these are like, with a rule at the side. */
+/* Under the name that these are like. The line at the side says how far they go. */
+.nested .names-head {
+  padding: 14px 0 0;
+  border: 0;
+}
+
 .nested {
   margin-bottom: 18px;
   padding-left: 26px;
@@ -361,7 +376,7 @@ watch(isRunning, async () => {
   .working-text {
     grid-row: 2;
     grid-column: 1 / -1;
-    padding: 0;
+    margin: 0;
     font-size: var(--ds-text-md);
   }
 

@@ -78,8 +78,8 @@ test('an ending that a tool adds becomes a column', async () => {
 
 test('a name has only one row, and one that was searched for keeps its place', async () => {
   const { sheet, namesOf } = setUp()
-  sheet.addName('lumen')
-  sheet.addName('lumen')
+  sheet.addSearched(['lumen'])
+  sheet.addSearched(['lumen'])
   const first = sheet.addBlock({ kind: 'ideas', text: 'light' })
   await sheet.compare([{ name: 'lumen' }, { name: 'mote' }], undefined, { block: first })
   const second = sheet.addBlock({ kind: 'ideas', text: 'small' })
@@ -87,8 +87,73 @@ test('a name has only one row, and one that was searched for keeps its place', a
 
   expect(sheet.labels.value.sort()).toEqual(['lumen', 'mote'])
   expect(namesOf(0)).toEqual(['mote'])
-  expect(namesOf(1)).toEqual([])
-  expect(namesOf(2)).toEqual(['lumen'])
+  // The first ideas lost their only name, so their heading is gone too.
+  expect(sheet.blocks.value).toHaveLength(2)
+  expect(namesOf(1)).toEqual(['lumen'])
+})
+
+test('listed names stand in the order they were typed, above the older ones', async () => {
+  const { sheet, checked } = setUp([], ['.io', '.dev'])
+  sheet.addSearched(['lumen'])
+  sheet.addSearched(['pebble', 'lumen', 'tide'])
+  expect(sheet.labels.value).toEqual(['pebble', 'tide', 'lumen'])
+
+  await sheet.checkListed(['pebble', 'tide'], {})
+  expect(checked).toEqual([['pebble.io', 'pebble.dev', 'tide.io', 'tide.dev']])
+})
+
+test('a long list starts with a few endings, and only names with a free one get the rest', async () => {
+  const names = Array.from({ length: 12 }, (_, index) => `name${index}`)
+  const { sheet, checked } = setUp(['name3.com'], popularTLDs)
+  sheet.addSearched(names)
+  await sheet.checkListed(names, {})
+  expect(checked).toHaveLength(2)
+  expect(checked[0]).toHaveLength(12 * 4)
+  expect(checked[1]).toHaveLength(popularTLDs.length - 4)
+  expect(checked[1]!.every(domain => domain.startsWith('name3.'))).toBe(true)
+})
+
+test('a name leaves the sheet with the names like it, and comes back in its place', async () => {
+  const { sheet } = setUp()
+  sheet.addSearched(['lumen', 'tide'])
+  const like = sheet.addBlock({ kind: 'ideas', text: 'lumen', like: 'lumen' })
+  await sheet.compare([{ name: 'lumenly' }], undefined, { block: like })
+  const words = sheet.addBlock({ kind: 'words', text: 'quiet mote' })
+  await sheet.compare([{ name: 'quietmote' }], undefined, { block: words })
+  const before = [...sheet.labels.value]
+
+  const undo = sheet.removeName('lumen')
+  expect(sheet.labels.value).toEqual(['quietmote', 'tide'])
+  const undoWords = sheet.removeName('quietmote')
+  expect(sheet.blocks.value).toHaveLength(1)
+  undoWords()
+  sheet.addSearched(['pebble', 'lumen'])
+  undo()
+  expect(sheet.labels.value).toEqual(['pebble', ...before])
+})
+
+test('names like a removed one go with it, however deep', async () => {
+  const { sheet } = setUp()
+  sheet.addSearched(['lumen', 'tide'])
+  const like = sheet.addBlock({ kind: 'ideas', text: 'lumen', like: 'lumen' })
+  await sheet.compare([{ name: 'solenne' }], undefined, { block: like })
+  const deeper = sheet.addBlock({ kind: 'ideas', text: 'solenne', like: 'solenne' })
+  await sheet.compare([{ name: 'solara' }], undefined, { block: deeper })
+
+  const undo = sheet.removeName('lumen')
+  expect(sheet.labels.value).toEqual(['tide'])
+  expect(sheet.blocks.value).toHaveLength(1)
+  undo()
+  expect([...sheet.labels.value].sort()).toEqual(['lumen', 'solara', 'solenne', 'tide'])
+})
+
+test('an empty sheet can be undone too', () => {
+  const { sheet } = setUp()
+  sheet.addSearched(['lumen', 'tide'])
+  const undo = sheet.clear()
+  expect(sheet.labels.value).toEqual([])
+  undo()
+  expect(sheet.labels.value).toEqual(['lumen', 'tide'])
 })
 
 test('many endings share columns, and none is lost', () => {
@@ -98,7 +163,7 @@ test('many endings share columns, and none is lost', () => {
   const { columns, folds } = splitColumns(all)
   expect(columns).toEqual(popularTLDs)
   expect(folds.map(({ key, tlds }) => [key, tlds.length])).toEqual([
-    ['country', 105],
+    ['country', 121],
     ['modern', 20],
   ])
   expect([...columns, ...folds.flatMap(({ tlds }) => tlds)].sort()).toEqual([...all].sort())
@@ -180,6 +245,28 @@ test('a stopped request for more names brings back the last whole answer', async
   naming.stop()
   await more
   expect(ideas()!.run).toMatchObject({ phase: 'done', answer: 'My favourite is dirloom.' })
+})
+
+test('what the model thought for each request stays readable', async () => {
+  const { naming, ideas } = setUpNaming(['dirloom.io'], async ({ block, signal, group }, sheet) => {
+    const round = (block.earlier?.length ?? 0) + 1
+    block.run!.thoughts = `Thought ${round}`
+    if (round === 3) await new Promise<void>(resolve => (signal.onabort = () => resolve()))
+    else await sheet.compare([{ name: `dirloom${round}` }], undefined, { block, signal, group })
+  })
+  const kept = () => (ideas()!.earlier ?? []).map(({ asked, thoughts }) => [asked, thoughts])
+  await naming.suggest('a quiet backup tool for hobby developers')
+  await naming.more(ideas()!, 'shorter')
+  expect(kept()).toEqual([['first names', 'Thought 1']])
+  expect(ideas()!.run).toMatchObject({ asked: 'shorter', thoughts: 'Thought 2' })
+
+  // A stopped request goes, and the one before it is the latest again.
+  const more = naming.more(ideas()!, 'more playful')
+  expect(kept()).toHaveLength(2)
+  naming.stop()
+  await more
+  expect(kept()).toEqual([['first names', 'Thought 1']])
+  expect(ideas()!.run!.thoughts).toBe('Thought 2')
 })
 
 test('a second request takes over from the first', async () => {

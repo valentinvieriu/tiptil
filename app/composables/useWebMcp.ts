@@ -29,47 +29,35 @@ export interface HostOptions {
 
 /** What the search lends the WebMCP tools in utils/webmcp.ts. */
 export const createWebMcpHost = (session: SearchSession, { block, group }: HostOptions = {}): WebMcpHost => {
-  const { view, lookups, sheet, checks } = session
+  const { lookups, sheet, checks } = session
 
   // Every other answer on the page.
   const others = () => {
-    const inFocus = new Set(session.results.value.map(result => result.domain))
-    return Array.from(checks.answers.values()).filter(({ domain }) => !inFocus.has(domain))
+    const inSearch = new Set(session.results.value.map(result => result.domain))
+    return Array.from(checks.answers.values()).filter(({ domain }) => !inSearch.has(domain))
   }
 
-  const registrySupportReady = async () => {
-    // Which registries offer a lookup is fetched once results arrive.
-    await nextTick()
-    await until(() => !lookups.isSupportLoading.value, 10_000)
-  }
+  const askable = (results: DomainResult[]) => results.filter(lookups.canAsk).map(result => result.domain)
 
   return {
     snapshot: () => ({
       state: session.state.value,
-      label: session.requested.value?.label,
-      tlds: session.requested.value?.tlds ?? [],
+      names: session.searched.value,
+      requested: session.total.value,
       results: session.results.value,
       compared: others(),
       ignored: session.linkIgnored.value,
       notAsked: lookups.notAsked.value,
       invalidReason: session.linkProblem.value,
       checkError: session.checkError.value || undefined,
-      rdapSupport: lookups.getSupportState,
     }),
     applyRequest: async request => {
       session.openLink(request)
       await nextTick()
     },
-    registrySupportReady,
-    verifiable: async () => {
-      await registrySupportReady()
-      const askable = (results: DomainResult[]) => results.filter(lookups.canAsk).map(result => result.domain)
-      return { searched: askable(session.results.value), compared: askable(others()) }
-    },
+    verifiable: () => ({ searched: askable(session.results.value), compared: askable(others()) }),
     requestVerify: domains => {
       if (domains.length === 0) return { status: 'nothing-to-verify' }
-      // The visitor decides with the names in view.
-      if (!lookups.hasConsent.value) view.clearFilters()
       void lookups.request(domains)
       return { status: lookups.pending.value ? 'awaiting-consent' : 'started', domains }
     },

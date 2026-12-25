@@ -20,18 +20,22 @@
       </AlertDialogDescription>
       <p class="consent-body">
         tiptil can also do this for you after each search, for up to {{ MAX_AUTO_REGISTRY_LOOKUPS }} domains that look
-        free or unsure. You can switch it off in the settings.
+        free or unsure. You can switch it off in the settings. To find the right registry, your browser first loads the
+        public list of registries from IANA, without a domain in the request.
       </p>
       <div class="consent-actions">
-        <!-- Only the visitor can agree: an agent's press on these two fails. -->
+        <!-- Only the visitor can agree: an agent's press on these two fails. The smaller
+             yes comes first, because the larger one lasts. -->
+        <Button class="tt-btn tt-btn-ink" :data-agent-confirm="sends" @click="emit('answer', 'once')">
+          only this time
+        </Button>
         <Button
-          class="tt-btn tt-btn-ink"
+          class="tt-btn"
           :data-agent-confirm="`${sends}, and does the same for up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains after each search`"
           @click="emit('answer', 'always')"
         >
           yes, after each search
         </Button>
-        <Button class="tt-btn" :data-agent-confirm="sends" @click="emit('answer', 'once')">only this time</Button>
         <AlertDialogClose class="tt-link">not now</AlertDialogClose>
       </div>
     </AlertDialogContent>

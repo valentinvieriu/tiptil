@@ -12,21 +12,29 @@
           choose endings
         </Button>
       </div>
-      <!-- Agents choose endings with the list, which takes all of them at once. -->
-      <div class="sheet-cells">
-        <Button
+      <!-- With several names, a column head brings the names that are free there to the top. -->
+      <Toolbar v-if="labels.length > 1" class="sheet-cells" aria-label="Sort the names by an ending">
+        <ToolbarButton
           v-for="tld in layout.columns"
           :key="tld"
           class="column"
           data-agent-hidden
-          :aria-label="`Leave out ${tld}`"
-          :title="`Leave out ${tld}`"
-          :disabled="endings.length === 1"
+          :aria-label="`names with a free ${tld} first`"
+          :aria-pressed="sortedBy === tld"
+          :title="sortedBy === tld ? 'Back to the usual order' : `Names with a free ${tld} first`"
           :style="{ fontSize: getStampFontSize(tld) }"
-          @click="leaveOut(tld)"
+          @click="sortedBy = sortedBy === tld ? '' : tld"
         >
           {{ tld }}
-        </Button>
+        </ToolbarButton>
+        <span v-for="fold in layout.folds" :key="fold.key" class="column-fold tt-caps">
+          {{ fold.label }} {{ fold.tlds.length }}
+        </span>
+      </Toolbar>
+      <div v-else class="sheet-cells" aria-hidden="true">
+        <span v-for="tld in layout.columns" :key="tld" class="column" :style="{ fontSize: getStampFontSize(tld) }">
+          {{ tld }}
+        </span>
         <span v-for="fold in layout.folds" :key="fold.key" class="column-fold tt-caps">
           {{ fold.label }} {{ fold.tlds.length }}
         </span>
@@ -34,25 +42,49 @@
     </div>
 
     <SheetPreview v-if="blocks.length === 0" :session="session" />
-    <template v-for="block in topBlocks" v-else :key="block.id">
-      <NameRow v-if="block.kind === 'name'" :session="session" :label="block.label" />
-      <SuggestedNames v-else :session="session" :block="block" />
+    <template v-else>
+      <template v-if="sortedBy">
+        <p class="sorted">
+          <span>Names with a free <strong class="mono">{{ sortedBy }}</strong> first.</span>
+          <Button class="tt-link" @click="sortedBy = ''">usual order</Button>
+        </p>
+        <NameRow v-for="name in sorted" :key="name.label" :session="session" :label="name.label" :why="name.why" flat />
+      </template>
+      <template v-for="block in topBlocks" v-else :key="block.id">
+        <NameRow v-if="block.kind === 'name'" :session="session" :label="block.label" />
+        <SuggestedNames v-else :session="session" :block="block" />
+      </template>
+
+      <footer class="sheet-foot">
+        <MarkLegend :tones="tones" />
+        <div class="sheet-actions">
+          <Button class="tt-link" @click="openPanel({ name: 'how' })">what the marks mean</Button>
+          <Button class="tt-link" @click="copyLink">
+            copy a link to {{ linked.length === 1 ? 'this name' : `${linked.length} names` }}
+          </Button>
+          <Button class="tt-link" @click="emit('start-over')">start over</Button>
+        </div>
+      </footer>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { toast } from '@ui-sdk/vue/toast'
 import type { PageSession } from '~/composables/useSearchSession'
-import { isPanelOpen, togglePanel } from '~/utils/panel'
+import { MAX_LISTED_NAMES } from '~/config/appConfig'
+import { isPanelOpen, openPanel, togglePanel } from '~/utils/panel'
+import { GUIDE_TONES, RESULT_TONES, getMarkLook, type BoardTone } from '~/utils/resultPresentation'
 import { getStampFontSize } from '~/utils/sheetColumns'
+import { buildUrlHash } from '~/utils/urlState'
 
 const props = defineProps<{ session: PageSession }>()
+const emit = defineEmits<{ 'start-over': [] }>()
 
-const { blocks, layout } = props.session.sheet
-const { endings } = props.session.form
-const { state } = props.session
+const { blocks, labels, layout } = props.session.sheet
+const { endings, orderedEndings } = props.session.form
+const { state, searchId, naming, checks } = props.session
 
 // Names like another one stand under the row of that name.
 const topBlocks = computed(() => blocks.value.filter(block => block.kind === 'name' || !block.like))
@@ -62,12 +94,47 @@ const columnWidths = computed(
   () => `repeat(${layout.value.columns.length}, minmax(0, 92px)) ${layout.value.folds.map(() => '84px').join(' ')}`,
 )
 
-const leaveOut = (tld: string) => {
-  const before = endings.value
-  endings.value = before.filter(ending => ending !== tld)
-  toast(`${tld} is left out`, {
-    action: { label: 'Undo', onAction: () => (endings.value = before) },
-  })
+// --- Which of my names is free with .com? ---
+
+const sortedBy = ref('')
+// A new search, or new ideas, want to be seen on top.
+watch([searchId, naming.running], () => (sortedBy.value = ''))
+watch([labels, () => layout.value.columns], ([names, columns]) => {
+  if (names.length < 2 || !columns.includes(sortedBy.value)) sortedBy.value = ''
+})
+
+const rank = (tone: BoardTone): number => {
+  if (tone === 'skipped') return 5
+  if (tone === 'pending') return 2
+  const look = getMarkLook(tone)
+  if (look !== 'crossed') return look === 'free' ? 0 : 1
+  return tone === 'taken' || tone === 'reserved' ? 4 : 3
+}
+
+const sorted = computed(() =>
+  blocks.value
+    .flatMap(block => (block.kind === 'name' ? [{ label: block.label, why: '' }] : block.names))
+    .map(name => ({ ...name, rank: rank(checks.getTone(`${name.label}${sortedBy.value}`)) }))
+    .sort((a, b) => a.rank - b.rank),
+)
+
+// --- Under the sheet ---
+
+const tones = computed(() => {
+  const present = new Set(labels.value.flatMap(label => orderedEndings.value.map(tld => checks.getTone(label + tld))))
+  return [...GUIDE_TONES, ...RESULT_TONES.filter(tone => !GUIDE_TONES.includes(tone))].filter(tone => present.has(tone))
+})
+
+const linked = computed(() => labels.value.slice(0, MAX_LISTED_NAMES))
+
+const copyLink = async () => {
+  const hash = buildUrlHash({ names: linked.value, tlds: orderedEndings.value })
+  try {
+    await navigator.clipboard.writeText(`${location.origin}${location.pathname}${hash}`)
+    toast('Link copied. Whoever opens it sees the names.')
+  } catch {
+    toast.error('The browser did not allow the copy.')
+  }
 }
 </script>
 
@@ -118,20 +185,49 @@ const leaveOut = (tld: string) => {
   font-family: var(--ds-font-display);
   font-stretch: var(--ds-width-display);
   font-weight: var(--ds-weight-extrabold);
-  line-height: 1.1;
+  line-height: 30px;
   text-align: center;
   white-space: nowrap;
+}
+
+button.column {
   cursor: pointer;
 }
 
-.column:hover:not(:disabled) {
-  text-decoration: line-through;
-  text-decoration-color: var(--ds-pencil);
-  text-decoration-thickness: 1.5px;
+button.column:is(:hover, [aria-pressed='true']) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
 }
 
-.column:disabled {
-  cursor: default;
+button.column[aria-pressed='true'] {
+  color: var(--ds-pen);
+}
+
+.sorted {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ds-gap-group);
+  align-items: center;
+  margin: 0;
+  padding: 6px 0;
+  border-bottom: var(--ds-border-rule);
+  color: var(--ds-ink-2);
+}
+
+.sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px 0 0;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
 }
 
 .column-fold {
@@ -140,30 +236,9 @@ const leaveOut = (tld: string) => {
   white-space: nowrap;
 }
 
-/* Guide holes, as on the edge of a loom card. They mean nothing, so they stay faint. */
 .sheet-row {
-  position: relative;
   padding: 12px 0;
   border-bottom: var(--ds-border-rule);
-}
-
-.sheet-row::before,
-.sheet-row::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: -17px;
-  width: 9px;
-  height: 9px;
-  margin-top: -4.5px;
-  border-radius: 50%;
-  background: var(--ds-rule);
-  box-shadow: inset 0 1.5px 0 var(--ds-pencil);
-}
-
-.sheet-row::after {
-  right: -17px;
-  left: auto;
 }
 
 @media (max-width: 1180px) {
@@ -179,20 +254,6 @@ const leaveOut = (tld: string) => {
   .sheet-cells {
     grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
     gap: 13px 11px;
-  }
-}
-
-@media (max-width: 640px) {
-  .sheet-row::before,
-  .sheet-row::after {
-    left: -13px;
-    width: 7px;
-    height: 7px;
-  }
-
-  .sheet-row::after {
-    right: -13px;
-    left: auto;
   }
 }
 </style>

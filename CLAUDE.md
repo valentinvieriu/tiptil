@@ -11,22 +11,23 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 ## Key Files
 
 - `app/pages/index.vue`: the page layout; it connects the session below to the components.
-- `app/composables/useSearchSession.ts`: the page's state: the sheet, and the one name in focus that links and `get_results` describe. The visitor, links, agents and the AI model all change it through the same functions (`run`, `toggleName`, `rerun`, `stop`, `openLink`).
-- `app/composables/useNameChecks.ts`: every answer on the page by domain, which ones are pending, and the checks and registry lookups that bring them.
-- `app/composables/useNameSheet.ts`: the rows, in blocks (one searched name, or names that came together), the columns, and `compare`.
-- `app/composables/useNaming.ts`: one request to the AI model at a time, and what happens when it fails.
-- `app/composables/useSearchForm.ts`: the field and the endings, with their validation. `submit` gives a name or a phrase.
+- `app/composables/useSearchSession.ts`: the page's state: the last search that links and `get_results` describe (`searched`), the open row (`openName`) and the domain it shows (`selected`), and the way back after each removal. The visitor, links, agents and the AI model all change it through the same functions (`run`, `toggleName`, `showDomain`, `rerun`, `removeName`, `startOver`, `stop`, `openLink`).
+- `app/composables/useNameChecks.ts`: every answer on the page by domain, which ones are pending, and the checks and registry lookups that bring them. A new check keeps a registry answer that is still recent.
+- `app/composables/useNameSheet.ts`: the rows, in blocks (one searched name, or names that came together), the columns, `checkListed` and `compare`.
+- `app/composables/useNaming.ts`: one request to the AI model at a time, and what happens when it fails. A block keeps the thoughts of its earlier requests.
+- `app/composables/useSearchForm.ts`: the field and the endings, with their validation. `submit` gives a name, a list or a phrase.
 - `app/composables/useSettings.ts`: the consent to registry lookups and the AI model, kept on the device.
-- `app/composables/useResultView.ts`: filter, order and groups of the results.
-- `app/composables/useRegistryLookups.ts`: registry support, the visitor's consent, and the lookups.
-- `app/composables/useSearchLink.ts`: keeps the address bar and the search in step.
+- `app/composables/useShortlist.ts`: saved domains and recent names, kept on the device.
+- `app/composables/useRegistryLookups.ts`: the visitor's consent, and the lookups.
+- `app/composables/useSearchLink.ts`: keeps the address bar and the last search in step. Each search is a step in the browser's history.
+- `app/utils/sheetMemory.ts`: keeps the sheet in `sessionStorage`, so it lasts as long as the tab. Change the number in its key when old data can no longer be read.
 - `app/composables/useWebMcp.ts`: registers both sets of agent tools and decides what an agent may not do.
 - `app/assistant/agent.ts`, `tools.ts`: the AI SDK agent that works for one request, its instructions, and its tools (the WebMCP tools, with text by strangers taken out). Loaded with the first request; keep it out of the page's own files.
 - `app/components/SearchField.vue`: the field with its button.
-- `app/components/NameSheet.vue`, `NameRow.vue`, `NameStamp.vue`: the sheet, one name, one domain. `SheetPreview.vue` is the empty sheet.
+- `app/components/NameSheet.vue`, `NameRow.vue`, `NameStamp.vue`: the sheet, one name, one domain. `SheetPreview.vue` is the empty sheet, and `MarkLegend.vue` the key under it.
 - `app/components/SuggestedNames.vue`: a block of names, with what the AI model thinks and says.
-- `app/components/NameDetails.vue`, `ResultLists.vue`, `ResultRow.vue`: the open row: its lists, and one domain with its actions.
-- `app/utils/panel.ts`, `app/components/SidePanel.vue`, `PanelBody.vue`: the one panel over the page for details and choices. A new view needs a name in `panel.ts`, and a title and a component in `PanelBody.vue`. Views: `DomainDetails.vue` (why a domain got its mark), `EndingsPicker.vue`, `HowItWorks.vue`, `SettingsForm.vue` with `AssistantSettings.vue`, and what the AI model thought.
+- `app/components/NameDetails.vue`, `DomainDetails.vue`, `CheckNotices.vue`: the box under the open row: one domain in full with its actions, the endings without a column, and what went wrong.
+- `app/utils/panel.ts`, `app/components/SidePanel.vue`, `PanelBody.vue`: the one panel over the page for choices and explanations, never for results. A new view needs a name in `panel.ts`, and a title and a component in `PanelBody.vue`. Views: `EndingsPicker.vue`, `SavedList.vue`, `HowItWorks.vue`, `SettingsForm.vue` with `AssistantSettings.vue`, and what the AI model thought.
 - `app/components/WhyTrust.vue`: the short explanation on the empty page.
 - `app/components/RegistryConsent.vue`: the question before a registry is contacted: after each search, only this time, or not now.
 - `app/assets/tokens.css`: every raw colour, and the shared roles (`--ds-*`). `app/assets/shared.css`: base styles and the classes that components share.
@@ -40,8 +41,9 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 - `app/composables/domain/analysis/forSale.ts`: reads the owner's `_for-sale` TXT record (RFC 10023) as untrusted text.
 - `app/composables/domain/analysis/parking.ts`: suffix-matched parking nameservers.
 - `app/composables/domain/dns.ts`: DoH querying, retries, error classification.
-- `app/composables/domain/rdap.ts`: IANA bootstrap, RDAP lookup, reserved names, registration phase, retry eligibility.
-- `app/composables/domain/cache.ts`: request normalization and the per-domain result cache.
+- `app/composables/domain/rdap.ts`: which registry offers a lookup (`getRegistryServer`, without a request), IANA bootstrap, RDAP lookup, reserved names, registration phase, retry eligibility.
+- `app/config/registryServers.ts`: the RDAP servers of the endings that tiptil checks. `npm run registries` writes it from the list of IANA; do not edit it by hand.
+- `app/composables/domain/cache.ts`: the per-domain result cache.
 - `app/composables/domain/tld.ts`: longest-suffix match, and the ending that a registry really sells (`.br` → `.com.br`).
 - `app/composables/domain/types.ts`: the contract between the engine and the page.
 - `app/utils/DohResolver.ts`: low-level DoH resolver wrapper.
@@ -49,7 +51,8 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 - `app/utils/resultPresentation.ts`, `app/utils/resultGroups.ts`: every word and group the page shows for a result.
 - `app/config/appConfig.ts`: provider URLs, timeout/retry settings, third-level-only ccTLDs, extra RDAP servers.
 - `app/utils/tlds.ts`: TLD groups and registrar-link support list.
-- `app/utils/urlState.ts`: the search link format (`#name=…&tlds=…`), read and written by `useSearchLink.ts`.
+- `app/utils/urlState.ts`: the search link format (`#name=…&tlds=…`, `#names=…`), read and written by `useSearchLink.ts`.
+- `app/utils/domainInput.ts`: what somebody typed: the name in an address (`shop.lumen.co.uk` → `lumen`), a list, or a phrase.
 - `app/utils/ollama.ts`: lists the models of an Ollama and explains what is wrong when it does not answer.
 - `app/utils/webmcp.ts`: WebMCP tools (`check_domains`, `compare_names`, `get_results`, `verify_with_registry`, `save_domains`) registered on `document.modelContext` (Chrome, behind `chrome://flags/#enable-webmcp-testing`) with `navigator.modelContext` as a fallback; they drive the page through a host object in `useWebMcp.ts`.
 - `public/llms.txt`: the agent guide for links, WebMCP tools and `data-*` attributes; keep it in step with `urlState.ts`, `webmcp.ts` and the labels of the controls.
@@ -61,7 +64,7 @@ Every control is a [UI SDK](https://ui-sdk.dev) component (`@ui-sdk/vue`, import
 The library also gives agents the tools `snapshot`, `act` and `query`, which find controls by label. So a label is an interface:
 
 - Use a UI SDK component for each new control and popup, and only style it. Look for one in the docs before you write your own. Agents cannot see a bare `<button>`.
-- Give each control its own words. `check` must match one control only, and a control in a row carries the domain (`Save lumen.io`). Keep a label the same when its state changes.
+- Give each control its own words. `check` must match one control only, and a control in a row carries the domain (`Save lumen.io`). So a second button that asks DNS says "look up", not "check". Keep a label the same when its state changes.
 - Return the promise from a button's `@click`, so that an agent's press waits for the result.
 - Mark what only the visitor may decide with `data-agent-confirm="what it does"`. Links that leave the site get `data-agent-hidden`.
 - Labels listed in `public/llms.txt` are public. Update that file when one changes.
@@ -79,7 +82,7 @@ The library also gives agents the tools `snapshot`, `act` and `query`, which fin
 
 ## Current Availability Procedure
 
-1. The UI expands a base label plus selected TLDs into full domains; results cached per domain (definitive statuses only, 5 min) are reused and only the rest go to the worker. Many names at once are checked with up to 6 endings first, and only names with a free one get the rest.
+1. The UI expands a base label plus selected TLDs into full domains; results cached per domain (definitive statuses only, 5 min) are reused and only the rest go to the worker. Many names at once are checked with up to 6 endings first, and only names with a free one get the rest. "check again" with the same names asks DNS about everything once more.
 2. `useNameChecks` starts `domainCheck.worker.ts` and receives incremental progress/results. The worker checks 25 domains at a time.
 3. Ask the first resolver (Cloudflare) for NS. Nameservers for exactly this name mean `registered`; most taken names need only this one query.
 4. Anything else goes to the second resolver (Google) as a DS query. The registry's own zone answers DS, so a registered name with broken nameservers cannot look free. An unclear answer (SERVFAIL, timeout) leads to the question that a resolver has not had yet.
@@ -87,7 +90,7 @@ The library also gives agents the tools `snapshot`, `act` and `query`, which fin
 6. `decideStatus` applies the rules in order: any proof of existence → `registered`; NXDOMAIN from two different resolvers and no hint of existence → `available`; the rest → `indeterminate`, with `unsureReason` `no-answer` (another try can help) or `cannot-tell` (it cannot).
 7. Second-level names under registries that only sell third-level names (`THIRD_LEVEL_ONLY_TLDS`) are never `available`. The page offers and checks the sold ending (`com.br`) instead.
 8. A `registered` name with working nameservers gets one more query for its `_for-sale` record. A missing answer changes nothing.
-9. RDAP is opt-in, for `available` and `indeterminate` rows. Once the visitor agreed (in the question or the settings), `useSearchSession` asks by itself about the first `MAX_AUTO_REGISTRY_LOOKUPS` such domains of each name that is searched or opened. "Only this time" is a consent for the domains in the question and is not stored. "Not found" confirms a free name or marks it `reserved` when the registry says it does not sell it. "Found" makes it `registered`, with a phase when it is expiring or on hold. A failed lookup never changes the DNS status, is not cached and can be retried.
+9. RDAP is opt-in, for `available` and `indeterminate` rows. Once the visitor agreed (in the question or the settings), `useSearchSession` asks by itself about the first `MAX_AUTO_REGISTRY_LOOKUPS` such domains of each name that is searched or opened. "Only this time" is a consent for the domains in the question and is not stored. Before a consent nothing goes to IANA either. The button for all registries leaves out domains for which a DNS service was silent: DNS gets another try first. "Not found" confirms a free name or marks it `reserved` when the registry says it does not sell it. "Found" makes it `registered`, with a phase when it is expiring or on hold. A failed lookup never changes the DNS status, is not cached and can be retried.
 
 Important limitation: recursive DNS cannot prove registry availability. NXDOMAIN is a strong signal, but expired, reserved, premium-priced, blocked, switched-off and registry-policy cases need RDAP or a registrar. DNS cannot show a premium price at all.
 
@@ -98,6 +101,7 @@ Important limitation: recursive DNS cannot prove registry availability. NXDOMAIN
 - Format, lint and type check: `npm run check` (`npx vp check --fix` repairs formatting)
 - Type check with Vue templates: `npm run typecheck`
 - Find a design token: `npm run tokens <word>`
+- Renew the list of registries that offer a lookup: `npm run registries` (one request to IANA)
 - Test: `npm test` (Vitest through Vite+; one run: `npx vp test run`)
 - Build: `npm run build`
 - Preview as Cloudflare serves it: `npm run preview`

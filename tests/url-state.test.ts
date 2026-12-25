@@ -13,16 +13,14 @@ test('plain anchors are not searches', () => {
   assert.equal(isStateHash('#name=lumen'), true)
 })
 
-test('a link reads name, groups, endings, view and actions', () => {
-  const request = parse('#name=Lumen&groups=popular&tlds=.de,fr+jp&search=co&filter=country&taken=1&verify=1')
+test('a link reads name, groups, endings and actions', () => {
+  // The last three set up a list that older versions had. Such links still work.
+  const request = parse('#name=Lumen&groups=popular&tlds=.de,fr+jp&verify=1&search=co&filter=country&taken=1')
 
   assert.equal(request.name, 'Lumen')
   assert.ok(popular.every(tld => request.tlds!.includes(tld)))
   assert.ok(['.de', '.fr', '.jp'].every(tld => request.tlds!.includes(tld)))
   assert.equal(request.tlds!.length, new Set(request.tlds).size)
-  assert.equal(request.search, 'co')
-  assert.equal(request.filter, 'country')
-  assert.equal(request.taken, true)
   assert.equal(request.verify, true)
   assert.equal(request.run, true)
   assert.deepEqual(request.ignored, [])
@@ -51,22 +49,22 @@ test('old links with an ending that is not sold check the one that is', () => {
 })
 
 test('two-label endings survive a written link', () => {
-  const hash = buildUrlHash({ label: 'lumen', tlds: ['.co.za', '.com.br', '.com'] })
+  const hash = buildUrlHash({ names: ['lumen'], tlds: ['.co.za', '.com.br', '.com'] })
   assert.equal(hash, '#name=lumen&tlds=com,com.br,co.za')
   assert.deepEqual(parse(hash).tlds, ['.com', '.com.br', '.co.za'])
 })
 
 test('the full country group is written as a group', () => {
   const country = TLD_GROUPS.find(group => group.key === 'country')!.tlds
-  const hash = buildUrlHash({ label: 'lumen', tlds: [...country] })
+  const hash = buildUrlHash({ names: ['lumen'], tlds: [...country] })
   assert.equal(hash, '#name=lumen&groups=country')
   assert.deepEqual(parse(hash).tlds, country)
 })
 
-test('unknown endings, groups and filters are reported, never checked', () => {
-  const request = parse('#name=lumen&tlds=com,notreal&groups=fancy&filter=weird')
+test('unknown endings and groups are reported, never checked', () => {
+  const request = parse('#name=lumen&tlds=com,notreal&groups=fancy')
   assert.deepEqual(request.tlds, ['.com'])
-  assert.deepEqual(request.ignored, ['group “fancy”', '.notreal', 'filter “weird”'])
+  assert.deepEqual(request.ignored, ['group “fancy”', '.notreal'])
 
   const onlyUnknown = parse('#name=lumen.notreal')
   assert.deepEqual(onlyUnknown.tlds, [], 'an unknown ending must not fall back to other endings')
@@ -80,21 +78,22 @@ test('the fragment wins over the query string', () => {
 })
 
 test('a written link reads back to the same search', () => {
-  const view = {
-    label: 'lumen',
-    tlds: [...popular, '.de', '.fr'],
-    search: 'a b',
-    filter: 'popular' as const,
-    taken: true,
-  }
-  const hash = buildUrlHash(view)
+  const tlds = [...popular, '.de', '.fr']
+  const hash = buildUrlHash({ names: ['lumen'], tlds })
+  assert.equal(hash, '#name=lumen&groups=popular&tlds=de,fr')
 
-  assert.match(hash, /^#name=lumen&groups=popular&tlds=de,fr&/)
   const request = parse(hash)
   assert.equal(request.name, 'lumen')
-  assert.deepEqual([...request.tlds!].sort(), [...view.tlds].sort())
-  assert.equal(request.search, 'a b')
-  assert.equal(request.filter, 'popular')
-  assert.equal(request.taken, true)
+  assert.deepEqual([...request.tlds!].sort(), [...tlds].sort())
   assert.equal(request.verify, false, 'one-off actions are never written back')
+})
+
+test('several names travel in one link', () => {
+  const hash = buildUrlHash({ names: ['lumen', 'pebble', 'tide'], tlds: ['.com'] })
+  assert.equal(hash, '#names=lumen,pebble,tide&tlds=com')
+  assert.equal(parse(hash).name, 'lumen, pebble, tide', 'the field shows them as a list')
+
+  assert.deepEqual(parse('#names=lumen.io,pebble.com').tlds, ['.com', '.io'], 'full domains bring their endings')
+  assert.equal(parse('#names=lumen.io,pebble').tlds, undefined, 'one without an ending keeps the selection')
+  assert.equal(parse('#names=lumen').name, 'lumen')
 })

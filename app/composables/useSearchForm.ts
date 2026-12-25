@@ -1,13 +1,16 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { compareTlds } from '~/utils/resultPresentation'
-import { joinWords, parseDomainInput, readStoredEndings, toKnownEnding } from '~/utils/domainInput'
+import { MAX_LISTED_NAMES } from '~/config/appConfig'
+import { joinWords, parseDomainInput, readStoredEndings, splitList, toKnownEnding } from '~/utils/domainInput'
+import { compareTlds, joinNames } from '~/utils/resultPresentation'
 import { popularTLDs } from '~/utils/tlds'
 
 const ENDINGS_KEY = 'tiptil:endings'
 
-// One name, or a text with spaces: a description, or a name of several words.
+// One name, a list of names, or a text with spaces: a description, or a name of
+// several words.
 export type SearchRequest =
   | { kind: 'name'; label: string }
+  | { kind: 'list'; labels: string[] }
   // The names that its words give when they are joined.
   | { kind: 'phrase'; text: string; labels: string[] }
 
@@ -61,7 +64,7 @@ export const findNameProblem = (label: string): NameProblem | null => {
 }
 
 /**
- * The name and the endings to check. The form shows this state, and links and
+ * The names and the endings to check. The form shows this state, and links and
  * agents change the same state, so all of them follow the same rules.
  *
  * `canSuggest`: an AI model is connected, so any text can be searched for.
@@ -74,24 +77,71 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
   const chosen = computed(() => new Set(endings.value))
   const orderedEndings = computed(() => [...endings.value].sort(compareTlds))
 
-  const isPhrase = computed(() => /\S\s+\S/.test(name.value))
-  const joined = computed(() => (isPhrase.value ? joinWords(name.value) : []))
-  const parsed = computed(() => parseDomainInput(isPhrase.value ? '' : name.value))
-  const knownSuffix = computed(() => toKnownEnding(parsed.value.suffix) ?? '')
-  const addsSuffix = computed(() => Boolean(knownSuffix.value) && !chosen.value.has(knownSuffix.value))
-  // How many endings a check covers, with one that was typed in the name.
-  const count = computed(() => endings.value.length + (addsSuffix.value ? 1 : 0))
+  // --- "lumen, pebble, tide" ---
 
-  const problem = computed(() => {
+  const items = computed(() => splitList(name.value)?.map(text => ({ text, ...parseDomainInput(text) })))
+  const isList = computed(() => items.value !== undefined)
+  const validItems = computed(() => items.value?.filter(({ label }) => label && !findNameProblem(label)) ?? [])
+  const allListed = computed(() => Array.from(new Set(validItems.value.map(({ label }) => label))))
+  const listed = computed(() => allListed.value.slice(0, MAX_LISTED_NAMES))
+  const leftOut = computed(() => items.value?.filter(item => !validItems.value.includes(item)) ?? [])
+
+  // --- "quiet backup" ---
+
+  const isPhrase = computed(() => !isList.value && /\S\s+\S/.test(name.value))
+  const joined = computed(() => (isPhrase.value ? joinWords(name.value) : []))
+
+  // --- "lumen", "lumen.io" ---
+
+  const parsed = computed(() => parseDomainInput(isPhrase.value || isList.value ? '' : name.value))
+  const knownSuffix = computed(() => toKnownEnding(parsed.value.suffix) ?? '')
+
+  // Endings that were typed with a name and are not chosen yet.
+  const newEndings = computed(() => {
+    const typed = isList.value ? validItems.value.map(({ suffix }) => toKnownEnding(suffix) ?? '') : [knownSuffix.value]
+    return Array.from(new Set(typed)).filter(ending => ending && !chosen.value.has(ending))
+  })
+  const addsSuffix = computed(() => newEndings.value.length > 0)
+  // How many endings a check covers.
+  const count = computed(() => endings.value.length + newEndings.value.length)
+
+  const problem = computed((): NameProblem | null => {
+    if (isList.value) {
+      return listed.value.length > 0 ? null : { message: 'None of these can be a domain name.', suggestions: [] }
+    }
     if (!isPhrase.value) return findNameProblem(parsed.value.label)
     return canSuggest.value || joined.value.length > 0 ? null : NOT_LATIN
   })
   const visibleProblem = computed(() => (problem.value?.soft && !attempted.value ? null : problem.value))
   const label = computed(() => (problem.value ? '' : parsed.value.label))
-  const canSubmit = computed(() => (isPhrase.value || Boolean(parsed.value.label)) && count.value > 0)
+  // The names that a check of this text puts on the sheet. For a phrase, without an AI model.
+  const labels = computed(() => {
+    if (problem.value) return []
+    if (isList.value) return listed.value
+    if (isPhrase.value) return joined.value
+    return parsed.value.label ? [parsed.value.label] : []
+  })
+  const canSubmit = computed(() => (isPhrase.value || isList.value || Boolean(parsed.value.label)) && count.value > 0)
+
+  const listNote = computed(() => {
+    const parts: string[] = []
+    if (leftOut.value.length > 0) {
+      const names = leftOut.value.map(({ text }) => `“${text}”`)
+      const shown = names.length > 3 ? [...names.slice(0, 3), `${names.length - 3} more`] : names
+      parts.push(
+        `${joinNames(shown)} cannot be a domain name, so tiptil leaves ${names.length === 1 ? 'it' : 'them'} out.`,
+      )
+    }
+    if (allListed.value.length > MAX_LISTED_NAMES) {
+      parts.push(`tiptil checks the first ${MAX_LISTED_NAMES} names of a list.`)
+    }
+    if (newEndings.value.length > 0) parts.push(`tiptil will add ${joinNames(newEndings.value)} to your endings.`)
+    return parts.join(' ')
+  })
 
   // What tiptil made of the input, when that is not what was typed.
   const note = computed(() => {
+    if (isList.value && !problem.value) return listNote.value
     if (problem.value || !parsed.value.label || !parsed.value.rewritten) return ''
     const quoted = `“${parsed.value.label}”`
 
@@ -113,7 +163,11 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
     if (isPhrase.value) {
       return { kind: 'phrase', text: name.value.trim().replace(/\s+/g, ' '), labels: joined.value }
     }
-    if (addsSuffix.value) endings.value = [...endings.value, knownSuffix.value]
+    if (newEndings.value.length > 0) endings.value = [...endings.value, ...newEndings.value]
+    if (isList.value) {
+      attempted.value = false
+      return { kind: 'list', labels: listed.value }
+    }
 
     name.value = parsed.value.label
     attempted.value = false
@@ -171,9 +225,11 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
     endings,
     orderedEndings,
     count,
+    isList,
     isPhrase,
     joined,
     label,
+    labels,
     problem,
     visibleProblem,
     canSubmit,

@@ -14,34 +14,29 @@
       <div v-for="index in 3 - Math.min(names.length, 2)" :key="`blank-${index}`" class="sheet-row blank"></div>
     </div>
 
-    <ul class="marks tt-caps" aria-label="What the marks mean">
-      <li v-for="(tone, index) in MARKS" :key="tone">
-        <span class="mark" :class="{ struck: index > 1 }" aria-hidden="true">
-          <CatalogMark :tone="tone" :variant="index" still class="mark-pen" />
-        </span>
-        {{ TONE_LABELS[tone] }}
-      </li>
-    </ul>
+    <MarkLegend :tones="MARKS" class="preview-marks" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PageSession } from '~/composables/useSearchSession'
-import { TONE_LABELS, type ResultTone } from '~/utils/resultPresentation'
+import type { ResultTone } from '~/utils/resultPresentation'
 import { getStampFontSize } from '~/utils/sheetColumns'
 
 const props = defineProps<{ session: PageSession }>()
 
+// A long list would push the rest of the page out of view.
+const MAX_ROWS = 6
 const MARKS: ResultTone[] = ['free', 'unclear', 'taken', 'forsale', 'parked']
 
 const { layout } = props.session.sheet
-const { isPhrase, joined, label } = props.session.form
+const { isPhrase, labels } = props.session.form
 
 const isIdea = computed(() => isPhrase.value && props.session.settings.isAssistantReady.value)
 const names = computed(() => {
   if (isIdea.value) return ['first name', 'second name', 'third name']
-  return isPhrase.value ? joined.value : [label.value || 'yourname']
+  return labels.value.length > 0 ? labels.value.slice(0, MAX_ROWS) : ['yourname']
 })
 </script>
 
@@ -78,44 +73,8 @@ const names = computed(() => {
   height: 61px;
 }
 
-.marks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  margin: 22px 0 0;
-  padding: 0;
-  font-size: var(--ds-text-sm);
-  list-style: none;
-}
-
-.marks li {
-  display: inline-flex;
-  gap: var(--ds-gap-group);
-  align-items: center;
-}
-
-.mark {
-  position: relative;
-  width: 44px;
-  height: 28px;
-  border: var(--ds-border-control);
-  border-radius: var(--ds-radius-stamp);
-  background-color: var(--ds-surface-raised);
-}
-
-.mark.struck {
-  border-color: var(--ds-ink-3);
-  background-color: var(--ds-surface);
-  background-image: radial-gradient(var(--ds-halftone) 0.9px, transparent 1.2px);
-  background-size: 4px 4px;
-}
-
-.mark-pen {
-  --pen-width: 3.4;
-  top: -15.8%;
-  left: -12%;
-  width: 124%;
-  height: 131.6%;
+.preview-marks {
+  margin-top: 22px;
 }
 
 @media (max-width: 1180px) {

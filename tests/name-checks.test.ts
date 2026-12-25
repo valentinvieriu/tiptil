@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 
 import { useNameChecks } from '~/composables/useNameChecks'
 import { resetRdapBootstrapCacheForTests } from '~/composables/domain/rdap'
-import { CheckStage, DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
+import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 
 const { AVAILABLE, REGISTERED, RESERVED, INDETERMINATE, ERROR } = DomainAvailabilityStatus
 
 interface CheckRequest {
   domains: string[]
-  concurrencyLimit: number
+  concurrency: number
 }
 
 // What DNS says about each name, and what the registry answers for it.
@@ -37,11 +37,9 @@ class FakeWorker {
           isParkedByNs: false,
           ...(status === INDETERMINATE ? { unsureReason: 'cannot-tell' as const } : {}),
         }
-        this.onmessage?.({ data: { type: 'single_result', result } })
+        this.onmessage?.({ data: { type: 'result', result } })
       }
-      this.onmessage?.({
-        data: { type: 'progress', progressState: { stage: CheckStage.COMPLETE, domainsProcessed: domains.length } },
-      })
+      this.onmessage?.({ data: { type: 'done' } })
     })
   }
 
@@ -91,9 +89,7 @@ test('a check asks the worker for 25 names at a time and never asks a registry',
   const { checkDomains, getTone } = setUp()
   await checkDomains(['lumen.example', 'lumen.invalid', 'lumen.test'])
 
-  assert.deepEqual(workerRequests, [
-    { domains: ['lumen.example', 'lumen.invalid', 'lumen.test'], concurrencyLimit: 25 },
-  ])
+  assert.deepEqual(workerRequests, [{ domains: ['lumen.example', 'lumen.invalid', 'lumen.test'], concurrency: 25 }])
   assert.equal(getTone('lumen.test'), 'free')
   assert.equal(getTone('lumen.example'), 'taken')
   assert.equal(getTone('lumen.invalid'), 'unclear')
@@ -123,7 +119,7 @@ test('a check that repeats asks again about unsure names only', async () => {
   dns = { 'lumen.test': AVAILABLE }
   const { checkDomains } = setUp()
   await checkDomains(['lumen.test', 'lumen.example'])
-  await checkDomains(['lumen.test', 'lumen.example'], { again: true })
+  await checkDomains(['lumen.test', 'lumen.example'], { again: 'stale' })
   assert.deepEqual(workerRequests.at(-1)?.domains, ['lumen.example'])
 })
 
@@ -151,7 +147,7 @@ test('a reserved name counts as not available, and stays so in a repeated search
   assert.equal(verified?.rdapVerification?.reservedNote, 'lumen.test is a reserved name')
   assert.equal(statusOf('lumen.test'), RESERVED)
 
-  await checkDomains(['lumen.test'], { again: true })
+  await checkDomains(['lumen.test'], { again: 'stale' })
   assert.equal(workerRequests.length, 1)
   assert.equal(statusOf('lumen.test'), RESERVED)
 })
@@ -195,11 +191,11 @@ test('a failed lookup does not make an old DNS answer look fresh', async () => {
 
   vi.setSystemTime(Date.now() + 4 * 60_000)
   await verify('lumen.test')
-  await checkDomains(['lumen.test'], { again: true })
+  await checkDomains(['lumen.test'], { again: 'stale' })
   assert.equal(workerRequests.length, 1, 'still cached after 4 minutes')
 
   vi.setSystemTime(Date.now() + 2 * 60_000)
-  await checkDomains(['lumen.test'], { again: true })
+  await checkDomains(['lumen.test'], { again: 'stale' })
   assert.equal(workerRequests.length, 2, 'asked again after 6 minutes')
 })
 
@@ -224,7 +220,7 @@ test('a late registry answer does not overrule a newer DNS result', async () => 
   await vi.waitFor(() => assert.equal(registryRequests.length, 1))
 
   dns = { 'lumen.test': REGISTERED }
-  await checkDomains(['lumen.test'], { again: true })
+  await checkDomains(['lumen.test'], { again: 'stale' })
   answerLate()
 
   assert.equal((await lookup)?.status, REGISTERED)

@@ -33,20 +33,18 @@ const setUp = () => {
     checks,
     form,
     results: ref([]),
-    requested: ref(null),
+    searched: ref([]),
+    total: ref(0),
     state: ref('done'),
     linkIgnored: ref([]),
     linkProblem: ref(undefined),
     checkError: ref(''),
-    view: { clearFilters: () => {} },
     lookups: {
-      isSupportLoading: ref(false),
       canAsk: () => true,
       hasConsent: ref(true),
       wasRefused: ref(false),
       pending: ref(null),
       notAsked: ref([]),
-      getSupportState: () => 'supported',
       request: async (domains: string[]) => void requestedLookups.push(domains),
     },
     settings: { assistant: ref({ enabled: true, url: 'http://ollama.test', model: 'thinker', thinks: true }) },
@@ -54,7 +52,7 @@ const setUp = () => {
   const block = sheet.addBlock({
     kind: 'ideas',
     text: 'a quiet tool',
-    run: { phase: 'thinking', step: '', thoughts: '', answer: '', problem: '' },
+    run: { asked: 'first names', phase: 'thinking', step: '', thoughts: '', answer: '', problem: '' },
   })
   return { session, block, requestedLookups, group: () => '' }
 }

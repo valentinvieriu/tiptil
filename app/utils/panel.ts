@@ -2,20 +2,17 @@ import { shallowRef } from 'vue'
 import type { NamesBlock } from '~/composables/useNameSheet'
 
 /**
- * What the side panel shows. It is the one place for details and choices that
- * would crowd the page. To add a view: name it here, and give it a title and a
+ * What the side panel shows. It is the one place for choices and explanations that
+ * would crowd the page. Results never go here: they stand under their name, where
+ * nothing covers the sheet. To add a view: name it here, and give it a title and a
  * component in components/PanelBody.vue.
  */
-export type PanelView =
-  | { name: 'settings' | 'how' | 'endings' }
-  | { name: 'domain'; domain: string }
-  | { name: 'thoughts'; block: NamesBlock }
+export type PanelView = { name: 'settings' | 'how' | 'endings' | 'saved' } | { name: 'thoughts'; block: NamesBlock }
 
 export const panelView = shallowRef<PanelView | null>(null)
 
 export const isPanelOpen = (view: PanelView): boolean => {
   const open = panelView.value
-  if (open?.name === 'domain' && view.name === 'domain') return open.domain === view.domain
   if (open?.name === 'thoughts' && view.name === 'thoughts') return open.block.id === view.block.id
   return open?.name === view.name
 }

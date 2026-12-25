@@ -2,7 +2,15 @@ import { test } from 'vite-plus/test'
 import assert from 'node:assert/strict'
 
 import { DomainAvailabilityStatus, type DnsEvidence, type DomainResult } from '~/composables/domain/types'
-import { getSilentProviders, groupResults, splitTaken, splitUnsureByCause } from '~/utils/resultGroups'
+import {
+  countTones,
+  describeTally,
+  getSilentProviders,
+  groupResults,
+  pickBest,
+  summarizeResults,
+} from '~/utils/resultGroups'
+import type { BoardTone } from '~/utils/resultPresentation'
 
 const { AVAILABLE, REGISTERED, RESERVED, INDETERMINATE, ERROR } = DomainAvailabilityStatus
 
@@ -34,41 +42,42 @@ test('every status lands in the list that fits it, and nothing that has an owner
   assert.deepEqual(domains(groups.taken), ['lumen.f', 'lumen.g', 'lumen.h'])
 })
 
-test('unsure rows split by cause and keep their order', () => {
-  const split = splitUnsureByCause([
-    make({ domain: 'lumen.a', unsureReason: 'no-answer' }),
-    make({ domain: 'lumen.b', unsureReason: 'cannot-tell' }),
-    make({ domain: 'lumen.c', status: ERROR, error: true }),
-  ])
-  assert.deepEqual(domains(split['no-answer']), ['lumen.a', 'lumen.c'])
-  assert.deepEqual(domains(split['cannot-tell']), ['lumen.b'])
+test('"none free" needs an answer for every ending', () => {
+  const tally = (...tones: BoardTone[]) => describeTally(countTones(tones))
+  assert.equal(tally('taken', 'parked', 'reserved'), 'none free')
+  assert.equal(tally('taken', 'unclear', 'error'), '2 unsure')
+  assert.equal(tally('free', 'confirmed', 'unclear', 'taken'), '2 free')
+  assert.equal(tally('free', 'pending', 'taken', 'skipped'), '2 of 3')
+  assert.equal(tally('skipped', 'skipped'), 'not checked')
+  assert.equal(tally('skipped', 'taken'), 'none free')
 })
 
-test('taken rows come as expiring, for sale, parked, taken, reserved, without empty parts', () => {
-  const taken = (domain: string, overrides: Partial<DomainResult> = {}) =>
-    make({ domain, status: REGISTERED, ...overrides })
-  const rows = [
-    make({ domain: 'lumen.dev', status: RESERVED }),
-    taken('lumen.com'),
-    taken('lumen.app', { isParkedByNs: true }),
-    taken('lumen.net'),
-    taken('lumen.xyz', { isParkedByNs: true, forSale: { price: 'EUR 900' } }),
-    taken('lumen.io', { rdapVerification: { status: 'found', checkedAt: '', phase: 'pending-delete' } }),
-  ]
-  assert.deepEqual(
-    splitTaken(rows).map(part => [part.tone, domains(part.results)]),
-    [
-      ['expiring', ['lumen.io']],
-      ['forsale', ['lumen.xyz']],
-      ['parked', ['lumen.app']],
-      ['taken', ['lumen.com', 'lumen.net']],
-      ['reserved', ['lumen.dev']],
-    ],
+test('the summary counts by what to do next, and names the taken ones that can still come free', () => {
+  const taken = (overrides: Partial<DomainResult> = {}) => make({ status: REGISTERED, ...overrides })
+  assert.equal(
+    summarizeResults([
+      make({ status: AVAILABLE }),
+      make(),
+      taken(),
+      taken({ isParkedByNs: true }),
+      taken({ forSale: {} }),
+    ]),
+    '1 free, 1 unsure, 3 taken (1 for sale, 1 parked)',
   )
-  assert.deepEqual(
-    splitTaken([taken('lumen.com')]).map(part => part.tone),
-    ['taken'],
-  )
+  assert.equal(summarizeResults([taken()]), 'none free, 1 taken')
+  assert.equal(summarizeResults([make(), taken()]), '1 unsure, 1 taken')
+})
+
+test('a name opens at its first free domain, or else at the closest thing to one', () => {
+  const taken = make({ domain: 'lumen.com', status: REGISTERED })
+  const sale = make({ domain: 'lumen.net', status: REGISTERED, forSale: {} })
+  const unsure = make({ domain: 'lumen.ph' })
+  const free = make({ domain: 'lumen.io', status: AVAILABLE })
+  assert.equal(pickBest([taken, sale, unsure, free])?.domain, 'lumen.io')
+  assert.equal(pickBest([taken, sale, unsure])?.domain, 'lumen.ph')
+  assert.equal(pickBest([taken, sale])?.domain, 'lumen.net')
+  assert.equal(pickBest([taken])?.domain, 'lumen.com')
+  assert.equal(pickBest([]), undefined)
 })
 
 test('a DNS service is called silent against the names it was asked about, not all names', () => {

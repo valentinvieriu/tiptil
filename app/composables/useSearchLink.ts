@@ -6,46 +6,61 @@ import {
   parseUrlRequest,
   readUrlParams,
   type UrlRequest,
+  type UrlView,
 } from '~/utils/urlState'
 
-type LinkState = Parameters<typeof buildUrlHash>[0]
+export interface LinkState extends UrlView {
+  // Changes with each search, and only then.
+  search: number
+}
 
 /**
- * Keeps the search and the address bar in step. A search can be opened from a
- * link such as #name=lumen&groups=popular, and the address follows the search,
- * so any search can be shared. Format: utils/urlState.ts and public/llms.txt.
+ * Keeps the last search and the address bar in step. A search can be opened from
+ * a link such as #name=lumen&groups=popular, and the address follows the search,
+ * so any search can be shared. Each search is a step in the browser's history,
+ * so Back returns to the one before. Format: utils/urlState.ts and public/llms.txt.
  */
 export const useSearchLink = (state: Ref<LinkState | null>, open: (request: UrlRequest) => void) => {
   let isReady = false
   let lastWritten = ''
+  // The search that the current history entry holds.
+  let entry: number | undefined
   let writeTimer: ReturnType<typeof setTimeout> | undefined
 
-  const write = (hash: string) => {
+  const write = (hash: string, search: number | undefined) => {
+    // The page without a search is no place to go back to, so the first one replaces it.
+    const isNewEntry = isStateHash(location.hash) && search !== entry
+    entry = search
     lastWritten = hash
     if (location.hash === hash) return
+    const url = `${location.pathname}${location.search}${hash}`
     try {
-      // Keep the router's history state; replace, so typing in the result
-      // filter does not pile up history entries.
-      history.replaceState(history.state, '', `${location.pathname}${location.search}${hash}`)
+      // Keeps the router's history state.
+      if (isNewEntry) history.pushState(history.state, '', url)
+      else history.replaceState(history.state, '', url)
     } catch {
       // Safari limits how often the URL can change; the next write catches up.
     }
   }
 
   watch(
-    () => state.value && buildUrlHash(state.value),
-    hash => {
-      if (!hash || !isReady) return
+    () => ({ hash: state.value ? buildUrlHash(state.value) : '', search: state.value?.search }),
+    ({ hash, search }, before) => {
+      if (!isReady || (hash === before.hash && search === before.search)) return
       clearTimeout(writeTimer)
-      writeTimer = setTimeout(() => write(hash), 250)
+      // A visitor who ticks off endings changes the address only once.
+      writeTimer = setTimeout(() => write(hash, search), 250)
     },
   )
 
   const read = () => {
-    // Plain anchors such as #saved are navigation, not a new search.
+    // Plain anchors such as #why-trust are navigation, not a new search.
     if (!isStateHash(location.hash) || location.hash === lastWritten) return
+    clearTimeout(writeTimer)
     lastWritten = location.hash
     open(parseUrlRequest(readUrlParams(location.hash, '')))
+    // The address stands for this search already, whatever way it is written.
+    entry = state.value?.search
   }
 
   // A ?query reached the server before this ran; move it into the fragment so

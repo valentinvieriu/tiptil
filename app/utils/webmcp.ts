@@ -3,6 +3,7 @@ import type { CompareOutcome, NameIdea } from '~/composables/useNameSheet'
 import { MAX_COMPARED_ENDINGS, MAX_COMPARED_NAMES } from '~/config/appConfig'
 import {
   RESULT_TONES,
+  TLD_GROUPS,
   TONE_LABELS,
   TONE_MEANING,
   describeResult,
@@ -12,7 +13,7 @@ import {
   getResultAction,
   getResultTone,
   getUnsureCause,
-  type RdapSupportState,
+  hasNoLookup,
   type ResultTone,
 } from './resultPresentation'
 import { parseUrlRequest, type UrlRequest } from './urlState'
@@ -38,10 +39,12 @@ export type CheckState =
 
 export interface PageSnapshot {
   state: CheckState
-  label?: string
-  tlds: string[]
+  // The names of the last search. Empty before the first one.
+  names: string[]
+  // How many domains the search asked about.
+  requested: number
   results: DomainResult[]
-  // Answers about the names that were compared side by side.
+  // Answers about every other name on the page.
   compared: DomainResult[]
   ignored: string[]
   // Names the last registry batch left out, because their registry did not answer.
@@ -49,7 +52,6 @@ export interface PageSnapshot {
   // Why the last request could not start a check.
   invalidReason?: string
   checkError?: string
-  rdapSupport: (result: DomainResult) => RdapSupportState
 }
 
 export type VerifyRequest =
@@ -63,13 +65,11 @@ export interface WebMcpHost {
   applyRequest: (request: UrlRequest) => Promise<void>
   /** Asks the registries about these names, through the usual consent step. */
   requestVerify: (domains: string[]) => VerifyRequest
-  /** Resolves once the page knows which registries offer a lookup (or at the timeout). */
-  registrySupportReady: () => Promise<void>
   /**
    * Domains the registry step can take now: free or unsure, not answered yet, registry offers lookups.
    * Those of the search come first; the compared names are in the second list.
    */
-  verifiable: () => Promise<{ searched: string[]; compared: string[] }>
+  verifiable: () => { searched: string[]; compared: string[] }
   /** Resolves with the state once it leaves every state in `busy`, or at the timeout. */
   waitWhile: (busy: CheckState[], timeoutMs: number) => Promise<CheckState>
   /** Whether the visitor said no to the last question about registry lookups. */
@@ -83,6 +83,8 @@ export interface WebMcpHost {
 }
 
 const GROUP_VALUES = ['popular', 'country', 'modern', 'all'] as const
+
+const GROUP_SIZES = TLD_GROUPS.map(({ key, tlds }) => `${key} (${tlds.length})`).join(', ')
 
 const CHECK_TIMEOUT_MS = 90_000
 // The visitor reads the notice before agreeing; give them time.
@@ -117,7 +119,7 @@ export interface ResultSummary {
   // Only for "unclear": why DNS could not decide.
   unsure_cause?: ReturnType<typeof getUnsureCause>
   registry?: {
-    lookup: RdapSupportState
+    lookup: 'supported' | 'unsupported'
     answer?: string
     // Only for "expiring", and "taken" on hold.
     phase?: string
@@ -131,14 +133,14 @@ export interface ResultSummary {
   next_step?: { label: string; url: string }
 }
 
-export const summarizeResult = (result: DomainResult, rdapSupport: RdapSupportState): ResultSummary => {
+export const summarizeResult = (result: DomainResult): ResultSummary => {
   const status = getResultTone(result)
   const action = getResultAction(result)
   const summary: ResultSummary = {
     domain: result.domain,
     status,
     label: TONE_LABELS[status],
-    reason: describeResult(result, rdapSupport),
+    reason: describeResult(result),
   }
   if (status === 'unclear') summary.unsure_cause = getUnsureCause(result)
 
@@ -147,7 +149,7 @@ export const summarizeResult = (result: DomainResult, rdapSupport: RdapSupportSt
     const expiry = getExpiryDate(result)?.toISOString().slice(0, 10)
     const note = getRegistryNote(result)
     summary.registry = {
-      lookup: rdapSupport,
+      lookup: hasNoLookup(result) ? 'unsupported' : 'supported',
       ...(verification ? { answer: verification.status } : {}),
       ...(verification?.phase ? { phase: verification.phase } : {}),
       ...(expiry ? { expiry_date: expiry } : {}),
@@ -179,6 +181,8 @@ export interface Report {
   state: CheckState
   note: string
   name?: string
+  // Set in place of `name` when the search was for a list.
+  names?: string[]
   checked?: number
   requested?: number
   counts?: Partial<Record<ResultTone, number>>
@@ -213,7 +217,7 @@ export const buildReport = (
   const compared = only ? snapshot.compared.filter(({ domain }) => only.has(domain) && !searched.has(domain)) : []
 
   for (const result of [...snapshot.results, ...compared]) {
-    const summary = summarizeResult(result, snapshot.rdapSupport(result))
+    const summary = summarizeResult(result)
     counts[summary.status] = (counts[summary.status] ?? 0) + 1
     if (wanted && !wanted.has(summary.status)) continue
     if (only && !only.has(summary.domain)) continue
@@ -232,9 +236,9 @@ export const buildReport = (
       snapshot.state === 'error' && snapshot.checkError
         ? `${STATE_NOTES.error} ${snapshot.checkError}`
         : STATE_NOTES[snapshot.state],
-    ...(snapshot.label ? { name: snapshot.label } : {}),
+    ...(snapshot.names.length > 1 ? { names: snapshot.names } : snapshot.names[0] ? { name: snapshot.names[0] } : {}),
     checked: snapshot.results.length,
-    requested: snapshot.tlds.length,
+    requested: snapshot.requested,
     counts,
     results,
     ...(snapshot.ignored.length ? { ignored: snapshot.ignored } : {}),
@@ -324,7 +328,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     title: 'Compare names',
     description:
       `Check up to ${MAX_COMPARED_NAMES} different names at once with the same few endings, and show them side by side on the page. ` +
-      'Use it to find out which of your name ideas are still free. It leaves the search on the page alone. ' +
+      "Use it to find out which of your name ideas are still free. The visitor's own search stays as it is. " +
       'Returns the free, unsure and taken endings of each name. Uses public DNS from this browser tab.',
     inputSchema: {
       type: 'object',
@@ -375,7 +379,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       'Check which domains with a name are still free, in this browser tab, using public DNS. ' +
       'Give a name ("lumen") with endings and/or groups, or a full domain ("lumen.ai") alone. ' +
       'With a bare name and no endings, the endings the visitor selected last time are used. ' +
-      'Replaces the search on the page and waits for the results (up to 90 seconds). ' +
+      'Becomes the search on the page and waits for the results (up to 90 seconds). The names from before stay on the sheet. ' +
       'DNS suggests but cannot prove a domain is free; use verify_with_registry to confirm names.',
     inputSchema: {
       type: 'object',
@@ -388,7 +392,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
         tlds: stringList(
           'Endings to check, with or without the dot: ["com", ".io", "co.uk"]. Where a registry sells names one level down, "br" checks com.br.',
         ),
-        groups: stringList('Groups of endings: popular (18), country (105), modern (20), or all.', {
+        groups: stringList(`Groups of endings: ${GROUP_SIZES}, or all.`, {
           type: 'string',
           enum: GROUP_VALUES,
         }),
@@ -402,8 +406,6 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       if (!request.name) return reply({ state: 'invalid', note: 'Give a name, such as "lumen" or "lumen.ai".' }, true)
       await host.applyRequest(request)
       await host.waitWhile(['checking'], CHECK_TIMEOUT_MS)
-      // So each free or unsure name says whether its registry can answer for it.
-      await host.registrySupportReady()
       const report = buildReport(host.snapshot())
       return reply(report, report.state === 'invalid' || report.state === 'error')
     },
@@ -412,7 +414,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
     name: 'get_results',
     title: 'Read the results',
     description:
-      'Read the results of the current search on the page, whether an agent or the visitor started it. ' +
+      'Read the results of the last search on the page, whether an agent or the visitor started it. ' +
       'Use it to poll while state is "checking" or "verifying".',
     inputSchema: {
       type: 'object',
@@ -447,7 +449,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
       type: 'object',
       properties: {
         domains: stringList(
-          'Free or unclear domains to ask about, such as ["lumen.io"]. Leave out to ask about every such name on the page.',
+          'Free or unclear domains to ask about, such as ["lumen.io"]. Leave out to ask about every such name of the last search.',
         ),
       },
       additionalProperties: false,
@@ -465,7 +467,7 @@ export const createTools = (host: WebMcpHost): WebMcpTool[] => [
         return reply({ state, note: `${STATE_NOTES[state]} Registry lookups need a finished check.` }, true)
       }
 
-      const { searched, compared } = await host.verifiable()
+      const { searched, compared } = host.verifiable()
       const verifiable = new Set(asked.length ? [...searched, ...compared] : searched)
       const domains = asked.length ? asked.filter(domain => verifiable.has(domain)) : [...verifiable]
       const skipped = asked.filter(domain => !verifiable.has(domain))

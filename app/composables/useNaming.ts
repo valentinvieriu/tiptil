@@ -3,7 +3,16 @@ import type { NameSheet, NamesBlock, NamingRun } from '~/composables/useNameShee
 import { isDescription, joinWords } from '~/utils/domainInput'
 import { getVariations } from '~/utils/nameVariations'
 
-const newRun = (): NamingRun => ({ phase: 'thinking', step: '', thoughts: '', answer: '', problem: '' })
+const FIRST_NAMES = 'first names'
+
+const newRun = (asked: string): NamingRun => ({
+  asked,
+  phase: 'thinking',
+  step: '',
+  thoughts: '',
+  answer: '',
+  problem: '',
+})
 
 export const CLOSE_NAMES = 'Close to yours'
 export const SAME_FEEL = 'Same feel'
@@ -48,13 +57,14 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
   const isRunning = (block: NamesBlock): boolean => running.value?.id === block.id
 
   /** Lets the model work on this block. Resolves when it is done, was stopped or failed. */
-  const run = async (block: NamesBlock, task: string, group: (label: string) => string) => {
+  const run = async (block: NamesBlock, asked: string, task: string, group: (label: string) => string) => {
     stop()
     const stopper = new AbortController()
     const { signal } = stopper
     active.value = { block, stopper }
-    const before = { run: block.run, names: block.names.length }
-    block.run = newRun()
+    const before = { run: block.run, earlier: block.earlier ?? [], names: block.names.length }
+    if (before.run?.thoughts.trim()) block.earlier = [...before.earlier, before.run]
+    block.run = newRun(asked)
     // The visitor can ask for more names in this block while it still runs.
     const isReplaced = () => active.value?.block.id === block.id && active.value.stopper !== stopper
 
@@ -70,8 +80,10 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     if (!signal.aborted || isReplaced()) return
     if (block.names.length === 0) sheet.removeBlock(block)
     // Half an answer promises names that never came, so the last whole one comes back.
-    else if (before.run?.phase === 'done' && block.names.length === before.names) block.run = before.run
-    else if (block.run) block.run.answer = ''
+    else if (before.run?.phase === 'done' && block.names.length === before.names) {
+      block.run = before.run
+      block.earlier = before.earlier
+    } else if (block.run) block.run.answer = ''
   }
 
   /** Names for a text such as "a quiet backup tool for hobby developers". */
@@ -79,12 +91,12 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     const known = sheet.blocks.value.find(block => block.kind === 'ideas' && !block.like && block.text === text)
     if (known) return more(known as NamesBlock, 'more names')
 
-    const block = sheet.addBlock({ kind: 'ideas', text, run: newRun() })
+    const block = sheet.addBlock({ kind: 'ideas', text, run: newRun(FIRST_NAMES) })
     const own = joinWords(text).map(name => ({ name }))
     const checkOwn = () => sheet.compare(own, undefined, { block, group: () => OWN_WORDS })
     // Two or three words can be the name already, so these come first.
     if (!isDescription(text)) void checkOwn()
-    await run(block, `The visitor typed: "${text}"`, () => '')
+    await run(block, FIRST_NAMES, `The visitor typed: "${text}"`, () => '')
     if (block.run?.problem && block.names.length === 0) await checkOwn()
   }
 
@@ -94,7 +106,7 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     const known = sheet.blocks.value.find(block => block.kind === 'ideas' && block.like === label)
     if (known) return more(known as NamesBlock, 'more names')
 
-    const block = sheet.addBlock({ kind: 'ideas', text: label, like: label, run: newRun() })
+    const block = sheet.addBlock({ kind: 'ideas', text: label, like: label, run: newRun(FIRST_NAMES) })
     const variations = getVariations(label)
       .slice(0, 3)
       .map(name => ({ name }))
@@ -102,6 +114,7 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     const still = free.length ? `Only these endings are free: ${free.slice(0, 6).join(', ')}.` : 'No ending is free.'
     await run(
       block,
+      FIRST_NAMES,
       `The visitor wants the name "${label}", but most endings are taken. ${still} Suggest about 5 names that keep "${label}" or change it a little, and about 5 other names with the same feel.`,
       group,
     )
@@ -110,7 +123,7 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
   /** Adds names to a block that has some. */
   const more = async (block: NamesBlock, what: MoreNames) => {
     const about = block.like ? `names like "${block.like}"` : `names for "${block.text}"`
-    await run(block, `The visitor looks for ${about} and saw your first ones. ${MORE_NAMES[what]}`, () => what)
+    await run(block, what, `The visitor looks for ${about} and saw your first ones. ${MORE_NAMES[what]}`, () => what)
   }
 
   return { running, isBusy, isRunning, stop, suggest, suggestLike, more }

@@ -15,18 +15,22 @@ It must never look like:
 
 ## Interaction principles
 
-- **The page stays put.** Nothing that opens may move what the visitor just pressed. Details open below it, or in the side panel over the page.
-- **One sheet, one field.** A name, a description, a saved name and a suggestion all use the same field and the same rows. Do not add a second place for results.
-- **One panel for details and choices.** Settings, the endings, the reason for a mark, the explanation: each is a view of [the side panel](#the-side-panel), not a page or a popup.
+- **The page stays put.** Nothing that opens may move what the visitor just pressed. Results open below it. Choices open in the side panel over the page.
+- **Nothing covers the answers.** What tiptil knows about a domain stands on the page, under its row, where the marks stay in view.
+- **One sheet, one field.** A name, a list, a description, a saved name and a suggestion all use the same field and the same rows. Do not add a second place for results.
+- **One panel for choices and explanations.** Settings, the endings, the saved names, how tiptil checks: each is a view of [the side panel](#the-side-panel), not a page or a popup.
+- **Every removal has a way back.** Remove at once, without a question, and offer "Undo".
+- **One press, one Tab stop.** A row of marks is a toolbar: Tab goes to the next row, and the arrow keys go along it. When a pressed control disappears, move the focus to what took its place.
 - **Ask once.** After the visitor has agreed to something, do it. Do not make them press again for each result.
 - **An empty thing takes no space.** Saved names appear when there are some. AI is not mentioned to someone who has it switched off, except when they type a description.
-- **Never overstate.** "Free" is "likely free" until the registry confirms it. Show facts, never a score.
+- **Never overstate.** "Free" is "likely free" until the registry confirms it, and "none free" needs an answer for every ending. Show facts, never a score.
 
 | What the visitor chose | How long it lasts |
 | --- | --- |
-| Theme, endings, panel width, settings, saved names | On this device, until they change it |
-| The search | In the address (`#name=`), so a link, a refresh and Back show it again |
-| Filter, open rows, the open panel | Until the page is loaded again |
+| Theme, endings, settings, saved names | On this device, until they change it |
+| The last search | In the address (`#name=`, `#names=`), so a link and Back show it again |
+| The sheet with its answers | Until the tab closes, so a refresh or a visit to a shop loses nothing |
+| The order of the rows, the open panel | Until the page is loaded again |
 | "Only this time" for the registry | For the domains in the question; never stored |
 
 ## Look and feel
@@ -37,8 +41,8 @@ It must never look like:
 - **The pencil recedes.** Taken is graphite, halftone and pale ink, never a colour of its own.
 - **Three voices.** Condensed capitals for what is scanned, normal width for sentences, mono only for domain names and technical text. Never set a sentence in capitals, and never track capitals wide.
 - **A second line means pressed.** Hover, pressed and active draw a second line inside the box. A dashed line means unsure or a warning.
-- **Only the pen moves.** Each stroke is drawn once. Popups fade in. Under `prefers-reduced-motion` nothing moves.
-- The guide holes at the ends of a row are a hint of a punched card. Do not add more of it.
+- **Only the pen moves.** Each stroke is drawn once, when the answer comes in. A mark that only changes its place is not drawn again. Popups fade in. Under `prefers-reduced-motion` nothing moves.
+- **No decoration that looks like a control or a state.** A mark, a dot or a line on the sheet has a meaning, and the page says which.
 - Fonts, icons and pictures ship with the app. Nothing comes from another server.
 
 ## Design system
@@ -61,7 +65,7 @@ To add a colour, add a palette value for light and for dark, and one role that j
 | --- | --- |
 | Page, printed box, hovered item | `--ds-surface`, `--ds-surface-raised`, `--ds-surface-soft` |
 | Main text, explanation, count or caption | `--ds-ink-1`, `--ds-ink-2`, `--ds-ink-3` |
-| Free, chosen, saved | `--ds-pen`, and `--ds-pen-soft` for a row that the page points at |
+| Free, chosen, saved | `--ds-pen` |
 | Taken | `--ds-pencil` for the strike, `--ds-halftone` for the dots. Never for text: use `--ds-ink-3` |
 | Structure in red, an error | `--ds-spot`, `--ds-danger` |
 | Solid plate of ink (button, pressed box, hint) | `--ds-action-bg` with `--ds-action-text` |
@@ -97,7 +101,9 @@ Do not add a fourth without a reason that you write down here. Where the pointer
 
 ## The sheet
 
-A row is one name, a column is one ending. The first 18 endings keep a column; with more than 20, the rest share one column per group. The head sticks to the top of the window. Pressing a name opens its lists below it: free, unsure, taken (closed).
+A row is one name, a column is one ending. The first 18 endings keep a column; with more than 20, the rest share one column per group. The head sticks to the top of the window. With several names, pressing a column head puts the names that are free there on top.
+
+Pressing a name or a mark opens the row. Below it, in one box, stand: one domain in full (the answer and the next step on the left, what tiptil asked on the right), the endings without a column of their own, and what the name needs next. At first it shows the best domain: free, or else the closest to it.
 
 | Mark | Meaning |
 | --- | --- |
@@ -109,17 +115,19 @@ A row is one name, a column is one ending. The first 18 endings keep a column; w
 | Crossed out twice | Reserved by the registry |
 | Pale ink, a dot | Not answered yet, not asked |
 
-Pressing a mark opens its reason in the side panel. The same domain always gets the same loop.
+The key under the sheet explains the marks that are on it, and only those. The same domain always gets the same loop.
 
-Names from the AI model are ordinary rows below a heading with the description, each with a few words on why it fits. While the model works, a strip shows its latest thoughts and "stop". Then one or two sentences name its favourite.
+The line at the side of a group of names says how far the group goes. Its heading says what the names have in common, such as "Names like lumen".
+
+Names from the AI model are ordinary rows below a heading with the description, each with a few words on why it fits. While the model works, a strip shows its thoughts and "stop". It follows the newest line until the visitor scrolls back to read. Then one or two sentences name its favourite, and "what it thought" keeps the thoughts of every request.
 
 ## The side panel
 
 One panel ([SidePanel.vue](./app/components/SidePanel.vue)) lies over the right side of the page. A view is a name in [panel.ts](./app/utils/panel.ts), and a title and a component in [PanelBody.vue](./app/components/PanelBody.vue).
 
-- **Wide:** the page is not dimmed and stays in use, so one mark after another can be pressed. The edge has a grip to change the width, and the device remembers it.
+- **Wide:** the page is not dimmed and stays in use, so an ending can be added while the sheet shows it.
 - **Small:** a drawer over a dimmed page, from the right, or from the bottom on a phone.
-- **Closing:** the X, Escape, a press on empty page, or the same control again. Focus returns to the control that opened it.
+- **Closing:** the X, Escape, a press on empty page, or the same control again. Escape works wherever the focus is. Focus returns to the control that opened it.
 - **Exception:** the question before a registry is asked is a dialog in the middle, because nothing can go on without an answer.
 
 ## Review every new view

@@ -1,15 +1,11 @@
-import { CheckStage, type DomainResult, type ProgressState } from './types'
+import type { DomainCheckMessage, DomainCheckRequest } from '../domainCheck.worker'
+import type { DomainResult } from './types'
 
 export interface WorkerCheckOptions {
   onResult: (result: DomainResult) => void
   signal?: AbortSignal
   concurrency?: number
 }
-
-type WorkerMessage =
-  | { type: 'progress'; progressState: Partial<ProgressState> }
-  | { type: 'single_result'; result: DomainResult }
-  | { type: 'error'; message: string }
 
 /**
  * Checks these domains in a worker of their own, next to any other check.
@@ -29,13 +25,10 @@ export const checkInWorker = (domains: string[], { onResult, signal, concurrency
     const stop = () => finish()
     signal?.addEventListener('abort', stop)
 
-    worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
-      if (data.type === 'single_result') return onResult(data.result)
-      if (data.type === 'error') return finish(new Error(data.message))
-      const { stage, detailedMessage } = data.progressState
-      if (stage === CheckStage.COMPLETE) finish()
-      else if (stage === CheckStage.ERROR) finish(new Error(detailedMessage || 'The check failed.'))
+    worker.onmessage = ({ data }: MessageEvent<DomainCheckMessage>) => {
+      if (data.type === 'result') onResult(data.result)
+      else finish(data.type === 'error' ? new Error(data.message) : undefined)
     }
     worker.onerror = event => finish(new Error(event.message || 'The check failed.'))
-    worker.postMessage({ domains, concurrencyLimit: concurrency })
+    worker.postMessage({ domains, concurrency } satisfies DomainCheckRequest)
   })

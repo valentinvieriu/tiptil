@@ -1,15 +1,20 @@
 <template>
   <header class="panel-head">
-    <DrawerTitle class="panel-title" :class="title.look">{{ title.text }}</DrawerTitle>
+    <DrawerTitle class="panel-title tt-display">{{ TITLES[view.name] }}</DrawerTitle>
     <DrawerClose class="panel-close" aria-label="close the panel">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
     </DrawerClose>
   </header>
   <div class="panel-scroll">
-    <DomainDetails v-if="view.name === 'domain'" :key="view.domain" :session="session" :domain="view.domain" />
-    <EndingsPicker v-else-if="view.name === 'endings'" v-model="endings" />
+    <EndingsPicker v-if="view.name === 'endings'" v-model="endings" />
+    <SavedList v-else-if="view.name === 'saved'" :session="session" />
     <HowItWorks v-else-if="view.name === 'how'" />
-    <p v-else-if="view.name === 'thoughts'" class="thoughts">{{ view.block.run?.thoughts }}</p>
+    <template v-else-if="view.name === 'thoughts'">
+      <section v-for="(run, index) in thoughtful" :key="index" class="thoughts">
+        <h3 v-if="thoughtful.length > 1" class="tt-caps">{{ run.asked }}</h3>
+        <p>{{ run.thoughts }}</p>
+      </section>
+    </template>
     <SettingsForm v-else />
   </div>
   <!-- The panel can cover the page's own button. -->
@@ -33,18 +38,20 @@ const props = defineProps<{
 const { endings } = props.session.form
 const { skipped, rerun } = props.session
 
+// Each request to the AI model, oldest first.
+const thoughtful = computed(() => {
+  if (props.view.name !== 'thoughts') return []
+  const { earlier = [], run } = props.view.block
+  return [...earlier, ...(run ? [run] : [])].filter(({ thoughts }) => thoughts.trim())
+})
+
 const TITLES = {
   settings: 'Settings',
   how: 'How tiptil checks',
   endings: 'Endings',
+  saved: 'Saved',
   thoughts: 'What it thought',
 }
-
-const title = computed(() =>
-  props.view.name === 'domain'
-    ? { text: props.view.domain, look: 'mono' }
-    : { text: TITLES[props.view.name], look: 'tt-display' },
-)
 </script>
 
 <style scoped>
@@ -63,13 +70,6 @@ const title = computed(() =>
   min-width: 0;
   margin: 0;
   font-size: var(--ds-text-3xl);
-}
-
-.panel-title.mono {
-  font-size: var(--ds-text-xl);
-  font-weight: var(--ds-weight-semibold);
-  line-height: var(--ds-leading-snug);
-  overflow-wrap: anywhere;
 }
 
 .panel-close {
@@ -99,7 +99,18 @@ const title = computed(() =>
   stroke-linecap: round;
 }
 
-.thoughts {
+.thoughts + .thoughts {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: var(--ds-border-rule);
+}
+
+.thoughts h3 {
+  margin: 0 0 8px;
+  font-size: var(--ds-text-sm);
+}
+
+.thoughts p {
   margin: 0;
   color: var(--ds-ink-2);
   line-height: var(--ds-leading-normal);

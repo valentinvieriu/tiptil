@@ -16,13 +16,7 @@ import {
   DNS_STATUS_REFUSED,
   DNS_STATUS_SERVFAIL,
 } from '~/composables/domain/constants'
-import {
-  CheckStage,
-  DomainAvailabilityStatus,
-  ErrorCategory,
-  type DomainResult,
-  type ProgressState,
-} from '~/composables/domain/types'
+import { DomainAvailabilityStatus, ErrorCategory, type DomainResult } from '~/composables/domain/types'
 import { ACTIVE_DOH_PROVIDERS, PROVIDERS } from '~/config/appConfig'
 import type { DnsResponse } from '~/utils/DohResolver'
 
@@ -339,7 +333,7 @@ test('each ending is tested once per run, and a failed test is tried again', asy
   const randomQueries = () => new Set(requests.filter(({ name }) => /^x.{12,}\.de$/.test(name)).map(({ name }) => name))
   const tests: WildcardTests = new Map()
   const run = (domain: string) =>
-    checkDomainAvailability(domain, ACTIVE_DOH_PROVIDERS, undefined, undefined, tests).then(result => result.status)
+    checkDomainAvailability(domain, ACTIVE_DOH_PROVIDERS, undefined, tests).then(result => result.status)
 
   assert.equal(await run('first.de'), INDETERMINATE)
   assert.equal(randomQueries().size, 1)
@@ -509,7 +503,7 @@ test('a silent resolver is given up after its timeout, and the for-sale query af
   assert.equal(result.evidence?.[0]?.detail, 'DNS request timed out')
 })
 
-test('aborting rejects, reports the cancellation and sends nothing more', async () => {
+test('aborting rejects and sends nothing more', async () => {
   const domain = 'name.test'
   const stopAt: Array<[string, NameWorld['name']]> = [
     ['CF NS', {}],
@@ -521,23 +515,16 @@ test('aborting rejects, reports the cancellation and sends nothing more', async 
 
   for (const [stop, name] of stopAt) {
     const controller = new AbortController()
-    const stages: CheckStage[] = []
     const requests = mockDns(({ key, name: asked, init }) => {
       const label = asked === domain || asked.startsWith('_for-sale.') ? key : `${key} random`
       if (label !== stop) return name?.[key]
       queueMicrotask(() => controller.abort())
       return hang(init)
     })
-    await assert.rejects(
-      checkDomainAvailability(domain, ACTIVE_DOH_PROVIDERS, controller.signal, (state: ProgressState) =>
-        stages.push(state.stage),
-      ),
-      stop,
-    )
+    await assert.rejects(checkDomainAvailability(domain, ACTIVE_DOH_PROVIDERS, controller.signal), stop)
     const count = requests.length
     await new Promise(resolve => setTimeout(resolve, 5))
     assert.equal(requests.length, count, stop)
-    assert.equal(stages.at(-1), CheckStage.CANCELLED, stop)
   }
 })
 
@@ -702,14 +689,9 @@ test('resolveTld matches multi-label public suffixes', () => {
   assert.equal(resolveTld('singleword'), null)
 })
 
-test('the worker checks 25 names at a time and keeps its message protocol', async () => {
-  interface WorkerMessage {
-    type: string
-    result?: DomainResult
-    progressState?: ProgressState
-  }
-  const messages: WorkerMessage[] = []
-  const scope: { postMessage: (message: WorkerMessage) => void; onmessage?: (event: unknown) => Promise<void> } = {
+test('the worker checks 25 names at a time, sends each result once and then says that it is done', async () => {
+  const messages: DomainCheckMessage[] = []
+  const scope: { postMessage: (message: DomainCheckMessage) => void; onmessage?: (event: unknown) => Promise<void> } = {
     postMessage: message => messages.push(message),
   }
   vi.stubGlobal('self', scope)
@@ -723,23 +705,13 @@ test('the worker checks 25 names at a time and keeps its message protocol', asyn
     running--
     return NX
   })
-  const tlds = Array.from({ length: 60 }, (_, index) => `.t${index}`)
-  await scope.onmessage!({ data: { domains: tlds.map(tld => `name${tld}`) } })
+  const domains = Array.from({ length: 60 }, (_, index) => `name.t${index}`)
+  await scope.onmessage!({ data: { domains, concurrency: 25 } })
 
   assert.equal(most, 25)
-  const results = messages.filter(message => message.type === 'single_result').map(message => message.result!)
-  assert.deepEqual(results.map(result => result.domain).sort(), tlds.map(tld => `name${tld}`).sort())
+  const results = messages.flatMap(message => (message.type === 'result' ? [message.result] : []))
+  assert.deepEqual(results.map(result => result.domain).sort(), domains.sort())
   assert.ok(results.every(result => result.status === AVAILABLE))
-
-  const last = messages.at(-1)!
-  assert.equal(last.type, 'progress')
-  assert.equal(last.progressState?.stage, CheckStage.COMPLETE)
-  assert.equal(last.progressState?.domainsProcessed, 60)
-  assert.deepEqual(last.progressState?.providers, [
-    { url: PROVIDERS.cloudflare.baseUrl, name: 'Cloudflare', active: true },
-    { url: PROVIDERS.google.baseUrl, name: 'Google', active: true },
-  ])
-  // Only the last progress message may end the run on the page.
-  const complete = messages.filter(message => message.progressState?.stage === CheckStage.COMPLETE)
-  assert.equal(complete.length, 1)
+  assert.equal(messages.length, 61)
+  assert.equal(messages.at(-1)!.type, 'done')
 })

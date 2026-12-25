@@ -12,18 +12,18 @@
 
     https://tiptil.app/#name=lumen&groups=popular&tlds=de,fr
 
-Parameters (all optional except `name`, which a check needs):
+    https://tiptil.app/#names=lumen,pebble,tide&groups=popular
+
+Parameters (all optional except `name` or `names`, which a check needs):
 
 | Parameter | Aliases | Value | Meaning |
 | --- | --- | --- | --- |
-| `name` | `q`, `domain` | `lumen`, or a full domain such as `lumen.ai` | The name to check. tiptil validates it like typed input: a to z, 0 to 9 and hyphens, 2 to 63 characters, with no hyphen at the start or end. Non-Latin names are not supported yet. |
+| `name` | `q`, `domain` | `lumen`, or a full domain such as `lumen.ai` | The name to check. tiptil validates it like typed input: a to z, 0 to 9 and hyphens, 2 to 63 characters, with no hyphen at the start or end. What stands before the name does not count: `shop.lumen.co.uk` checks `lumen`. Non-Latin names are not supported yet. |
+| `names` | | `lumen,pebble,tide` | Up to 30 names, separated by commas. Each one becomes a row. A long list starts with a few endings, and only the names that have a free one get the rest. |
 | `groups` | `group` | `popular`, `country`, `modern` or `all`, separated by commas | Check every ending in these groups. |
 | `tlds` | `tld`, `endings` | Endings separated by commas, with or without a dot: `com,io,.dev` | Check these endings. tiptil leaves out endings that it does not know and shows a note on the page. |
 | `run` | | `1` (default) or `0` | `0` only fills in the form. It does not start the check. |
-| `search` | | text | Show only the results that contain this text. |
-| `filter` | | `all`, `popular`, `country` or `modern` | Show only the results from this group. |
-| `taken` | | `1` or `0` | `1` opens the list of taken domains, which is closed by default. |
-| `verify` | `rdap` | `1` | After the check, ask the registries (RDAP) about the free and unsure names. The visitor must agree first, because the registry can log the name, the IP address and the time. If the visitor has not agreed for good on this device, the page asks and waits. |
+| `verify` | `rdap` | `1` | After the check, ask the registries (RDAP) about the free and unsure names. The visitor must agree first, because the registry can log the name, the IP address and the time. If the visitor has not agreed for good on this device, the page asks and waits. It works with one name, not with a list. |
 
 Rules:
 
@@ -31,15 +31,17 @@ Rules:
 - If you give only `name` with a full domain (`#name=lumen.ai`), tiptil checks only that domain.
 - If you give only a name without an ending (`#name=lumen`), tiptil uses the endings that the visitor selected last time.
 - Some registries sell names only one level down. For these, the ending is the one that is really sold, such as `com.br` or `co.za`. The short form also works: `tlds=br` checks `com.br`.
-- Groups: `popular` has 18 endings (com, org, net, info, co, io, app, dev, ai, me, tv, online, store, website, blog, tech, site, xyz). `country` has 105 country endings. `modern` has 20 newer endings such as shop, studio and live.
-- If the page is already open, change the fragment to start a new search. The page does not need to reload.
-- After a check starts, the address bar shows the search in its short form, so you can share it.
+- Groups: `popular` has 18 endings (com, org, net, info, co, io, app, dev, ai, me, tv, online, store, website, blog, tech, site, xyz). `country` has 121 country endings, such as de, co.uk, com.au and com.br. `modern` has 20 newer endings such as shop, studio and live.
+- If the page is already open, change the fragment to start a new search. The page does not need to reload. The names from before stay on the sheet.
+- After a check starts, the address bar shows the search in its short form, so you can share it. Each search is a step in the browser's history.
+- Older links can have `search`, `filter` or `taken`. They still work, but these three have no effect any more.
 
 ## Examples
 
 - One domain: `https://tiptil.app/#name=lumen.ai`
 - Popular endings: `https://tiptil.app/#name=lumen&groups=popular`
-- Selected endings, including taken ones: `https://tiptil.app/#name=lumen&tlds=com,io,dev,app&taken=1`
+- Selected endings: `https://tiptil.app/#name=lumen&tlds=com,io,dev,app`
+- Three names side by side: `https://tiptil.app/#names=lumen,pebble,tide&tlds=com,io,dev`
 - Country endings, then ask the registries: `https://tiptil.app/#name=lumen&groups=country&verify=1`
 
 ## WebMCP tools
@@ -52,8 +54,8 @@ In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers
 | --- | --- | --- |
 | `check_domains` | `name` (required), `tlds` (list), `groups` (list) | Starts a search, as a link does, and waits up to 90 seconds for the results. The rules for `name`, `tlds` and `groups` are the same as in a link. |
 | `compare_names` | `names` (required, a list of `{ "name": "lumen", "why": "short, means light" }`), `endings` (list) | Checks up to 12 names at once with the same few endings (up to 6), and puts each one on the page as a row. Use it to find out which of your name ideas are still free. The page shows `why` next to the name. It does not change the current search. |
-| `get_results` | `statuses` (optional list, such as `["free"]`) | Returns the results of the current search, whether an agent or the visitor started it. Use it to wait while `state` is `checking` or `verifying`. |
-| `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about `free` and `unclear` names. Without `domains`, it asks about every such name whose registry offers a lookup. If the visitor has not agreed for good, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. If they agreed for good, the page asks about the first 10 free and unsure domains of each search by itself, so you may not need this tool. A name becomes `confirmed`, `taken`, `expiring` or `reserved`. The page asks each registry server about one name at a time, so many names take a while. If a registry does not answer, the name keeps its status, and the page asks that registry no more in this batch. Ask again later, not at once. |
+| `get_results` | `statuses` (optional list, such as `["free"]`) | Returns the results of the last search, whether an agent or the visitor started it. It has `name`, or `names` when the search was for a list. Use it to wait while `state` is `checking` or `verifying`. |
+| `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about `free` and `unclear` names. Without `domains`, it asks about every such name of the last search whose registry offers a lookup. If the visitor has not agreed for good, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. If they agreed for good, the page asks about the first 10 free and unsure domains of each search by itself, so you may not need this tool. A name becomes `confirmed`, `taken`, `expiring` or `reserved`. The page asks each registry server about one name at a time, so many names take a while. If a registry does not answer, the name keeps its status, and the page asks that registry no more in this batch. Ask again later, not at once. |
 | `save_domains` | `domains` (required list) | Saves domains from the page in the visitor's list on this device. Use it only when the visitor asks for it. |
 
 Each tool returns JSON with `ok` (`false` when the page could not do what was asked), `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `label`, `reason`, and, where it applies:
@@ -67,7 +69,7 @@ The JSON has `registry_stopped` when a registry did not answer and the page stop
 
 ### Tools for every control
 
-The controls on the page come from UI SDK (https://ui-sdk.dev), which adds three tools of its own. Use them for what the first five do not do: choose endings, open the row of a name, filter a list, or change the theme.
+The controls on the page come from UI SDK (https://ui-sdk.dev), which adds three tools of its own. Use them for what the first five do not do: choose endings, open the row of a name, take a name off the sheet, or change the theme.
 
 | Tool | What it does |
 | --- | --- |
@@ -79,19 +81,22 @@ A step finds a control by any whole words in its label. These labels stay the sa
 
 | Label | Action | What it does |
 | --- | --- | --- |
-| `Name` | `setValue` | The name to check. It can also be a few words, see below. |
+| `Name` | `setValue` | The name to check, or several names with commas between them. It can also be a few words, see below. |
 | `choose endings` | `press` | Opens the panel with the list of endings, or closes it. |
 | `Chosen endings` | `setValue`, with a list | The exact endings to check, with the dot. It is in that panel. |
 | `Popular`, `Country`, `Modern` | `setPressed` | Adds or removes a whole group of endings. They are in the same panel. |
-| `check` | `press` | Starts the check. The step ends when all results are in (or after 15 seconds, while the check goes on). |
+| `check` | `press` | Starts the check. The step ends when all results are in (or after 15 seconds, while the check goes on). With the same name in the field, it checks everything again. |
 | `stop` | `press` | Stops a running check. |
-| `open lumen` | `press` | Opens the row of a name with all its results, or closes it. The open name becomes the current search. |
-| `Filter the results`, `Show endings` | `setValue` | The text filter, and the group filter (`all`, `popular`, `country`, `modern`). The page shows them only when a check covers more than 24 endings. |
-| `Save lumen.io` | `setPressed` | Saves the name on this device, or removes it. |
-| `Show names` | `setValue` | `all`, or `saved` for the saved list. The page shows it only when something is saved. |
-| `why? lumen.io` | `press` | Opens the panel with the evidence for this domain, or closes it. |
-| `ask the registry: lumen.io` | `press` | Asks the registry about one domain, after the visitor agrees. It is in the panel that `why? lumen.io` opens. |
-| `ask the registries about` | `press` | Asks about all free and unsure domains of the current search, after the visitor agrees. |
+| `open lumen` | `press` | Opens the row of a name, or closes it. One row is open at a time. Below it stands one domain in full: the answer, the evidence and the next step. |
+| `Endings of lumen` | `press`, with an ending such as `[".io"]` | The marks of the open row. It shows that domain below the row. |
+| `More endings for lumen` | `press`, with an ending | The marks of the endings that share a column. There is one such control for each group, and its label goes on with the first and the last ending. |
+| `take lumen off the sheet` | `press` | Removes the row of a name. A message offers `Undo`. |
+| `start over` | `press` | Empties the sheet. A message offers `Undo`. |
+| `Save lumen.io` | `setPressed` | Saves the domain on this device, or removes it. It stands below the open row, for the domain that is shown there. The page does not offer it for a domain that is simply taken. |
+| `Saved` | `press` | Opens the panel with the saved domains, or closes it. The page shows it only when something is saved. |
+| `look up lumen.io again` | `press` | Asks DNS about one domain again. The page shows it when a DNS service did not answer. |
+| `ask the registry: lumen.io` | `press` | Asks the registry about one domain, after the visitor agrees. It stands below the open row. |
+| `ask the registries about` | `press` | Asks about the free and unsure domains of the open name, after the visitor agrees. |
 | `How it works` | `press` | Opens the panel with the explanation, or closes it. |
 | `Settings` | `press` | Opens the panel with the settings, or closes it. |
 | `Theme` | `setValue` | `system`, `light` or `dark`. It is in the settings. |
@@ -114,13 +119,15 @@ Two things stay with the visitor:
 
 ## How to read the page
 
-The page is one sheet. Each name of the visit is a row, and each chosen ending is a column. One name at a time is the current search: the last one that was checked or opened. The address bar, `get_results` and the list of results are about that name.
+The page is one sheet. Each name of the visit is a row, and each chosen ending is a column. The address bar and `get_results` are about the last search: one name, or a list. If you open another row after a search for one name, that name takes its place.
 
-A panel on the right (on a phone, from the bottom) shows one thing at a time: the evidence for a domain, the endings, the settings, or how tiptil checks. The page behind it stays in use on a wide screen.
+A panel on the right (on a phone, from the bottom) shows one thing at a time: the endings, the saved domains, the settings, or how tiptil checks. The page behind it stays in use on a wide screen.
+
+The sheet stays until the tab closes, so a reload does not empty it. It never leaves the browser.
 
 A name has no spaces. If the field holds a few words, the button joins them and checks the names that this gives (`quiet backup` gives `quietbackup` and `quiet-backup`). If the visitor connected an AI model of their own (Ollama) in the settings, the button reads `suggest names` instead. An agent does not need this: think of names yourself and call `compare_names`.
 
-The sheet has a `data-check` attribute with the state of the current search:
+The sheet has a `data-check` attribute with the state of the last search:
 
 - `idle`: no check yet.
 - `checking`: the check is running. Wait.
@@ -131,7 +138,7 @@ The sheet has a `data-check` attribute with the state of the current search:
 - `error`: the check stopped with an error.
 - `invalid`: the link could not start a check. The name is not valid (the form shows why), or the link has no ending that tiptil checks.
 
-Each result of the current search is an `article` element with `data-domain` (for example `lumen.io`) and `data-status`:
+Each mark on the sheet is an element with `data-domain` (for example `lumen.io`) and `data-status`. With more than 20 endings, those after the first 18 share one column per group, and their marks are on the page only while the row is open.
 
 | `data-status` | Label on the page | Meaning |
 | --- | --- | --- |
@@ -144,8 +151,8 @@ Each result of the current search is an `article` element with `data-domain` (fo
 | `taken` | taken | Registered. |
 | `reserved` | reserved | Nobody registered it, but the registry does not sell it. It is not free. |
 | `error` | check failed | The check failed. Run it again. |
-
-Domains with the status `expiring`, `forsale`, `parked`, `taken` or `reserved` are in a closed list. Add `taken=1` to the link to show them.
+| `pending` | checking | The answer is on its way. |
+| `skipped` | not checked | Nobody asked yet, for example because the first few endings of a suggested name are taken. |
 
 ## Limits
 
