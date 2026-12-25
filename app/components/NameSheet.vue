@@ -95,17 +95,17 @@ const leaveOut = (tld: string) => {
   top: 0;
   z-index: 4;
   padding: 7px 0 5px;
-  border-top: 2px solid var(--tt-ink);
-  border-bottom: 1.5px solid var(--tt-ink);
-  background-color: var(--tt-paper);
-  background-image: var(--tt-grain);
+  border-top: var(--ds-border-panel);
+  border-bottom: var(--ds-border-control);
+  background-color: var(--ds-surface);
+  background-image: var(--ds-grain);
 }
 
 .sheet-corner {
   display: flex;
   gap: 14px;
   align-items: center;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
 }
 
 .column {
@@ -113,11 +113,11 @@ const leaveOut = (tld: string) => {
   min-height: 30px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-family: var(--tt-display);
-  font-stretch: 62%;
-  font-weight: 800;
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-display);
+  font-weight: var(--ds-weight-extrabold);
   line-height: 1.1;
   text-align: center;
   white-space: nowrap;
@@ -126,7 +126,7 @@ const leaveOut = (tld: string) => {
 
 .column:hover:not(:disabled) {
   text-decoration: line-through;
-  text-decoration-color: var(--tt-graphite);
+  text-decoration-color: var(--ds-pencil);
   text-decoration-thickness: 1.5px;
 }
 
@@ -135,7 +135,7 @@ const leaveOut = (tld: string) => {
 }
 
 .column-fold {
-  font-size: 0.8rem;
+  font-size: var(--ds-text-xs);
   text-align: center;
   white-space: nowrap;
 }
@@ -144,7 +144,7 @@ const leaveOut = (tld: string) => {
 .sheet-row {
   position: relative;
   padding: 12px 0;
-  border-bottom: 1px solid var(--tt-hair);
+  border-bottom: var(--ds-border-rule);
 }
 
 .sheet-row::before,
@@ -157,8 +157,8 @@ const leaveOut = (tld: string) => {
   height: 9px;
   margin-top: -4.5px;
   border-radius: 50%;
-  background: var(--tt-hair);
-  box-shadow: inset 0 1.5px 0 var(--tt-graphite);
+  background: var(--ds-rule);
+  box-shadow: inset 0 1.5px 0 var(--ds-pencil);
 }
 
 .sheet-row::after {
@@ -182,7 +182,7 @@ const leaveOut = (tld: string) => {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 640px) {
   .sheet-row::before,
   .sheet-row::after {
     left: -13px;

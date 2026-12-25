@@ -53,8 +53,8 @@ const names = computed(() => {
 .preview-name {
   overflow: hidden;
   padding-right: 18px;
-  color: var(--tt-ink-3);
-  font-size: 1.27rem;
+  color: var(--ds-ink-3);
+  font-size: var(--ds-text-xl);
   line-height: 32px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -64,13 +64,13 @@ const names = computed(() => {
   display: grid;
   place-items: center;
   height: 36px;
-  border: 1.5px solid var(--tt-ink-3);
-  border-radius: var(--tt-radius-stamp);
+  border: 1.5px solid var(--ds-ink-3);
+  border-radius: var(--ds-radius-stamp);
   color: transparent;
-  background: var(--tt-paper-hi);
-  font-family: var(--tt-display);
-  font-stretch: 62%;
-  font-weight: 800;
+  background: var(--ds-surface-raised);
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-display);
+  font-weight: var(--ds-weight-extrabold);
   line-height: 1;
 }
 
@@ -84,13 +84,13 @@ const names = computed(() => {
   gap: 12px 28px;
   margin: 22px 0 0;
   padding: 0;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
   list-style: none;
 }
 
 .marks li {
   display: inline-flex;
-  gap: 12px;
+  gap: var(--ds-gap-group);
   align-items: center;
 }
 
@@ -98,15 +98,15 @@ const names = computed(() => {
   position: relative;
   width: 44px;
   height: 28px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  background-color: var(--tt-paper-hi);
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  background-color: var(--ds-surface-raised);
 }
 
 .mark.struck {
-  border-color: var(--tt-ink-3);
-  background-color: var(--tt-paper);
-  background-image: radial-gradient(var(--tt-dot) 0.9px, transparent 1.2px);
+  border-color: var(--ds-ink-3);
+  background-color: var(--ds-surface);
+  background-image: radial-gradient(var(--ds-halftone) 0.9px, transparent 1.2px);
   background-size: 4px 4px;
 }
 
@@ -120,11 +120,11 @@ const names = computed(() => {
 
 @media (max-width: 1180px) {
   .preview-stamp {
-    color: var(--tt-ink-3);
+    color: var(--ds-ink-3);
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   /* A phone shows a few endings here; the rest would fill the screen. */
   .preview .sheet-cells > :nth-child(n + 11),
   .idea .sheet-cells > :nth-child(n + 6) {

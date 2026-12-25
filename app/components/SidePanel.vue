@@ -65,8 +65,8 @@ const handleOpenChange = (open: boolean, details: DialogOpenChangeDetails<Drawer
 .drawer {
   display: flex;
   flex-direction: column;
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
 }
 
 .drawer:focus,
@@ -77,14 +77,14 @@ const handleOpenChange = (open: boolean, details: DialogOpenChangeDetails<Drawer
 .drawer[data-side='right'] {
   width: min(480px, calc(100vw - 40px));
   height: 100dvh;
-  border-left: 2px solid var(--tt-ink);
+  border-left: var(--ds-border-panel);
 }
 
 .drawer[data-side='bottom'] {
   width: 100%;
   max-height: 86dvh;
-  border-top: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius-panel) var(--tt-radius-panel) 0 0;
+  border-top: var(--ds-border-panel);
+  border-radius: var(--ds-radius-panel) var(--ds-radius-panel) 0 0;
 }
 
 /* The part that the panel can grow into is empty. Presses there reach the page. */
@@ -102,7 +102,7 @@ const handleOpenChange = (open: boolean, details: DialogOpenChangeDetails<Drawer
 .drawer-handle {
   position: relative;
   width: 2px;
-  background: var(--tt-ink);
+  background: var(--ds-action-bg);
   pointer-events: auto;
 }
 
@@ -113,19 +113,19 @@ const handleOpenChange = (open: boolean, details: DialogOpenChangeDetails<Drawer
   left: -4px;
   width: 10px;
   height: 44px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius);
-  background: var(--tt-paper-hi);
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-surface-raised);
 }
 
 .drawer-handle:is([data-hovering], [data-dragging])::after {
-  background: var(--tt-ink);
+  background: var(--ds-action-bg);
 }
 
 .drawer-sheet {
   display: flex;
   flex-direction: column;
-  background: var(--tt-paper-hi);
+  background: var(--ds-surface-raised);
   pointer-events: auto;
 }
 </style>

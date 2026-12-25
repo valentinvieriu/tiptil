@@ -3,11 +3,11 @@
     <h3 id="setting-theme" class="tt-caps">Theme</h3>
     <SegmentedControl
       :value="scheme.value"
-      class="themes"
+      class="tt-segments themes"
       aria-label="Theme"
       @value-change="value => colorScheme.set(value as (typeof colorScheme.values)[number])"
     >
-      <SegmentedControlItem v-for="value in colorScheme.values" :key="value" :value="value" class="theme tt-caps">
+      <SegmentedControlItem v-for="value in colorScheme.values" :key="value" :value="value">
         {{ value }}
       </SegmentedControlItem>
     </SegmentedControl>
@@ -54,22 +54,22 @@ const CONFIRM = `Sends up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains of each search
 .panel-scroll section + section {
   margin-top: 26px;
   padding-top: 20px;
-  border-top: 1px solid var(--tt-hair);
+  border-top: var(--ds-border-rule);
 }
 
 .panel-scroll section > h3 {
   margin: 0 0 12px;
-  font-size: 1.07rem;
+  font-size: var(--ds-text-lg);
 }
 
 .panel-scroll .note {
   margin: 12px 0 0;
-  color: var(--tt-ink-2);
-  font-size: 0.9rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .panel-scroll .note a {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -77,38 +77,11 @@ const CONFIRM = `Sends up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains of each search
 .panel-scroll .stays {
   margin-top: 30px;
   padding-top: 14px;
-  border-top: 1px solid var(--tt-hair);
+  border-top: var(--ds-border-rule);
 }
 
 .themes {
   display: flex;
-}
-
-.theme {
-  flex: 1;
-  min-height: 44px;
-  border: 1.5px solid var(--tt-ink);
-  color: var(--tt-ink);
-  background: none;
-  font-size: 0.9rem;
-  cursor: pointer;
-}
-
-.theme + .theme {
-  margin-left: -1.5px;
-}
-
-.theme:first-of-type {
-  border-radius: var(--tt-radius) 0 0 var(--tt-radius);
-}
-
-.theme:last-of-type {
-  border-radius: 0 var(--tt-radius) var(--tt-radius) 0;
-}
-
-.theme[data-checked] {
-  color: var(--tt-paper);
-  background: var(--tt-ink);
 }
 
 .switch-row {
@@ -119,14 +92,14 @@ const CONFIRM = `Sends up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains of each search
 }
 
 .switch-label {
-  font-weight: 650;
+  font-weight: var(--ds-weight-semibold);
   cursor: pointer;
 }
 
 .switch-note {
   grid-column: 2;
-  color: var(--tt-ink-2);
-  font-size: 0.9rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .switch {
@@ -134,27 +107,27 @@ const CONFIRM = `Sends up to ${MAX_AUTO_REGISTRY_LOOKUPS} domains of each search
   width: 44px;
   height: 24px;
   padding: 3px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius);
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-control);
   background: transparent;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color var(--ds-duration-fast) ease;
 }
 
 .switch-thumb {
   width: 14px;
   height: 14px;
-  border-radius: var(--tt-radius-stamp);
-  background: var(--tt-ink);
-  transition: translate 140ms ease;
+  border-radius: var(--ds-radius-stamp);
+  background: var(--ds-action-bg);
+  transition: translate var(--ds-duration-fast) ease;
 }
 
 .switch[data-checked] {
-  background: var(--tt-ink);
+  background: var(--ds-action-bg);
 }
 
 .switch[data-checked] .switch-thumb {
-  background: var(--tt-paper);
+  background: var(--ds-surface);
   translate: 20px;
 }
 </style>

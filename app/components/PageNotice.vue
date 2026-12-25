@@ -18,11 +18,11 @@ defineProps<{ tone?: 'warn' | 'danger' }>()
   justify-content: space-between;
   margin-bottom: 18px;
   padding: 10px 14px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: 8px;
-  color: var(--tt-ink-2);
-  background: var(--tt-paper-hi);
-  font-size: 0.875rem;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-note);
+  color: var(--ds-ink-2);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-text-sm);
 }
 
 .notice p {
@@ -30,7 +30,7 @@ defineProps<{ tone?: 'warn' | 'danger' }>()
 }
 
 .notice :deep(strong) {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .notice.warn {
@@ -38,10 +38,10 @@ defineProps<{ tone?: 'warn' | 'danger' }>()
 }
 
 .notice.danger {
-  border-color: var(--tt-red-ink);
+  border-color: var(--ds-danger);
 }
 
 .notice.danger :deep(strong) {
-  color: var(--tt-red-ink);
+  color: var(--ds-danger);
 }
 </style>

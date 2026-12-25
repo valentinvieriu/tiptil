@@ -89,22 +89,22 @@ const sends = computed(() => {
 
 .consent-title {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: var(--ds-text-2xl);
 }
 
 .consent-body {
   max-width: 62ch;
   margin: 10px 0 0;
-  color: var(--tt-ink-2);
-  font-size: 0.93rem;
-  line-height: 1.55;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-leading-normal);
 }
 
 .consent-actions {
   margin-top: 20px;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: var(--ds-gap-inline) var(--ds-gap-group);
   align-items: center;
 }
 </style>

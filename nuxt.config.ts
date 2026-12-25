@@ -91,6 +91,8 @@ export default defineNuxtPlugin(nuxtApp => {
     // condensed black caps for halls and codes, normal width for reading.
     '@fontsource-variable/archivo/wdth.css',
     '@fontsource-variable/red-hat-mono/wght.css',
+    '~/assets/tokens.css',
+    '~/assets/shared.css',
   ],
 
   app: {
@@ -105,6 +107,7 @@ export default defineNuxtPlugin(nuxtApp => {
           content:
             'See which endings of a name are still free. Your browser asks DNS directly: no account, no tracking, and no domain shop’s search box.',
         },
+        // The surface in tokens.css. A <meta> cannot read a CSS variable.
         { name: 'theme-color', content: '#e5e1d7', media: '(prefers-color-scheme: light)' },
         { name: 'theme-color', content: '#1a1917', media: '(prefers-color-scheme: dark)' },
       ],

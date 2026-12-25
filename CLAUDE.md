@@ -29,8 +29,10 @@ The site is static: Nitro's `static` preset writes `.output/public`, and Cloudfl
 - `app/utils/panel.ts`, `app/components/SidePanel.vue`, `PanelBody.vue`: the one panel over the page for details and choices. A new view needs a name in `panel.ts`, and a title and a component in `PanelBody.vue`. Views: `DomainDetails.vue` (why a domain got its mark), `EndingsPicker.vue`, `HowItWorks.vue`, `SettingsForm.vue` with `AssistantSettings.vue`, and what the AI model thought.
 - `app/components/WhyTrust.vue`: the short explanation on the empty page.
 - `app/components/RegistryConsent.vue`: the question before a registry is contacted: after each search, only this time, or not now.
-- `app/utils/colorScheme.ts`: the theme. It follows the system until the visitor chooses. Colours in `layouts/default.vue` are `light-dark()` pairs.
-- `app/layouts/default.vue`: global styles, the one shared tooltip and the messages (toasts).
+- `app/assets/tokens.css`: every raw colour, and the shared roles (`--ds-*`). `app/assets/shared.css`: base styles and the classes that components share.
+- `scripts/design-tokens.ts`: `npm run tokens <word>` finds a token.
+- `app/utils/colorScheme.ts`: the theme. It follows the system until the visitor chooses. A role in `tokens.css` holds both colours as a `light-dark()` pair.
+- `app/layouts/default.vue`: the one shared tooltip and the messages (toasts).
 - `app/composables/domain/checkInWorker.ts`: starts a worker for one check and passes its results on.
 - `app/composables/domainCheck.worker.ts`: batch processing, concurrency limiting, per-domain worker progress.
 - `app/composables/domain/checker.ts`: decides what to ask, and in which order.
@@ -65,6 +67,16 @@ The library also gives agents the tools `snapshot`, `act` and `query`, which fin
 - Labels listed in `public/llms.txt` are public. Update that file when one changes.
 - Scoped styles do not reach a part that the library moves or wraps, such as the items of a segmented control. Use `:deep()`, `:global()` or an unscoped block there.
 
+## Styles
+
+[DESIGN.md](./DESIGN.md) is the design brief: read [Interaction principles](./DESIGN.md#interaction-principles) before a new view, and [Choose by purpose](./DESIGN.md#choose-by-purpose) before a new style.
+
+- Find a value with `npm run tokens <word>`. Use `--ds-*` roles in components. The palette (`--tt-*`) and raw colours stay in `tokens.css`; `tests/design-tokens.test.ts` checks this.
+- Use a shared class (`.tt-btn`, `.tt-link`, `.tt-input`, `.tt-segments`, …) before you write a new rule. When a second component needs the same rule, move it to `shared.css`.
+- A size or a drawing that only one component needs stays in that component.
+- Use plain CSS, no Tailwind utilities.
+- When you change a role, a class or a pattern, change `DESIGN.md` in the same commit. Do not copy values into it.
+
 ## Current Availability Procedure
 
 1. The UI expands a base label plus selected TLDs into full domains; results cached per domain (definitive statuses only, 5 min) are reused and only the rest go to the worker. Many names at once are checked with up to 6 endings first, and only names with a free one get the rest.
@@ -85,6 +97,7 @@ Important limitation: recursive DNS cannot prove registry availability. NXDOMAIN
 - Dev server: `npm run dev`
 - Format, lint and type check: `npm run check` (`npx vp check --fix` repairs formatting)
 - Type check with Vue templates: `npm run typecheck`
+- Find a design token: `npm run tokens <word>`
 - Test: `npm test` (Vitest through Vite+; one run: `npx vp test run`)
 - Build: `npm run build`
 - Preview as Cloudflare serves it: `npm run preview`

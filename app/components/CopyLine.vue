@@ -23,20 +23,20 @@ const copy = async () => {
 <style scoped>
 .copy-line {
   display: flex;
-  gap: 12px;
+  gap: var(--ds-gap-group);
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
   padding: 6px 12px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: 8px;
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-note);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
 }
 
 .copy-line code {
   overflow-x: auto;
-  font-size: 0.82rem;
+  font-size: var(--ds-text-xs);
   white-space: nowrap;
 }
 </style>

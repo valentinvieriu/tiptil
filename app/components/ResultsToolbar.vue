@@ -11,7 +11,7 @@
             v-bind="item"
             v-model="search"
             type="search"
-            class="mono"
+            class="tt-input mono"
             aria-label="Filter the results"
             placeholder="Filter, for example .de"
             autocomplete="off"
@@ -20,9 +20,9 @@
         </template>
       </ToolbarInput>
     </div>
-    <SegmentedControl v-if="filterOptions.length > 2" v-model="filter" class="segmented" aria-label="Show endings">
-      <SegmentedControlItem v-for="option in filterOptions" :key="option.value" class="segment" :value="option.value">
-        {{ option.label }} <span>{{ option.count }}</span>
+    <SegmentedControl v-if="filterOptions.length > 2" v-model="filter" class="tt-segments" aria-label="Show endings">
+      <SegmentedControlItem v-for="option in filterOptions" :key="option.value" :value="option.value">
+        {{ option.label }} <span class="count">{{ option.count }}</span>
       </SegmentedControlItem>
     </SegmentedControl>
     <ToolbarButton v-if="isFiltered" class="tt-link" @click="clearFilters">clear filter</ToolbarButton>
@@ -58,75 +58,23 @@ const { search, filter, filterOptions, isFiltered, clearFilters } = props.view
   width: 14px;
   height: 14px;
   fill: none;
-  stroke: var(--tt-ink);
+  stroke: var(--ds-ink-1);
   stroke-width: 1.6;
   stroke-linecap: round;
   transform: translateY(-50%);
 }
 
 .toolbar-filter input {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px 0 34px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius);
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
-  font-size: 0.875rem;
+  padding-left: 34px;
 }
 
-.toolbar-filter input:focus {
-  outline: 2px solid var(--tt-biro);
-  outline-offset: 2px;
-}
-
-/* Joined boxes, like tabs cut into the edge of a catalog. */
-.segmented {
-  display: inline-flex;
-}
-
-.segmented :deep(.segment) {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  height: 38px;
-  padding: 0 12px;
-  border: 1.5px solid var(--tt-ink);
-  color: var(--tt-ink);
-  background: transparent;
-  font-family: var(--tt-display);
-  font-size: 0.8rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.segmented :deep(.segment:not(:first-of-type)) {
-  margin-left: -1.5px;
-}
-
-.segmented :deep(.segment:first-of-type) {
-  border-radius: var(--tt-radius) 0 0 var(--tt-radius);
-}
-
-.segmented :deep(.segment:last-of-type) {
-  border-radius: 0 var(--tt-radius) var(--tt-radius) 0;
-}
-
-.segmented :deep(.segment span) {
-  color: var(--tt-ink-3);
+.count {
+  color: var(--ds-ink-3);
   font-variant-numeric: tabular-nums;
 }
 
-.segmented :deep(.segment[data-checked]) {
-  color: var(--tt-paper);
-  background: var(--tt-ink);
-}
-
-.segmented :deep(.segment[data-checked] span) {
-  color: var(--tt-paper);
+[data-checked] > .count {
+  color: inherit;
   opacity: 0.7;
 }
 </style>

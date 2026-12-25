@@ -85,9 +85,9 @@ const suggest = () =>
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0 0 16px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: 8px;
-  background: var(--tt-paper-hi);
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-note);
+  background: var(--ds-surface-raised);
 }
 
 .details.two {
@@ -107,9 +107,9 @@ const suggest = () =>
 .ledger {
   margin: 14px 0 0;
   padding-top: 10px;
-  border-top: 1px solid var(--tt-hair);
-  color: var(--tt-ink-2);
-  font-size: 0.93rem;
+  border-top: var(--ds-border-rule);
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-base);
 }
 
 .ledger .tt-link {
@@ -117,18 +117,18 @@ const suggest = () =>
 }
 
 .side {
-  border-left: 1.5px solid var(--tt-ink);
+  border-left: var(--ds-border-control);
 }
 
 .side p {
   margin: 8px 0 14px;
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
 }
 
 .side .side-title {
   margin-top: 0;
-  color: var(--tt-ink);
-  font-size: 2.1rem;
+  color: var(--ds-ink-1);
+  font-size: var(--ds-text-3xl);
 }
 
 /* The name can be long. */
@@ -143,26 +143,26 @@ const suggest = () =>
 .variations {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--ds-gap-inline);
 }
 
 .variation {
   min-height: 36px;
   max-width: 100%;
   padding: 0 10px;
-  border: 1.2px solid var(--tt-ink);
-  border-radius: 4px;
-  color: var(--tt-ink);
+  border: 1.2px solid var(--ds-ink-1);
+  border-radius: var(--ds-radius-chip);
+  color: var(--ds-ink-1);
   background: none;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .variation:hover {
   box-shadow:
-    inset 0 0 0 1.5px var(--tt-paper-hi),
-    inset 0 0 0 2.5px var(--tt-ink);
+    inset 0 0 0 1.5px var(--ds-surface-raised),
+    inset 0 0 0 2.5px var(--ds-ink-1);
 }
 
 @media (max-width: 1180px) {
@@ -171,12 +171,12 @@ const suggest = () =>
   }
 
   .side {
-    border-top: 1.5px solid var(--tt-ink);
+    border-top: var(--ds-border-control);
     border-left: 0;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .main,
   .side {
     padding: 12px 14px 14px;

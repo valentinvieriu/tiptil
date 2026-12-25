@@ -51,24 +51,24 @@ const title = computed(() =>
 .panel-head {
   display: flex;
   flex: none;
-  gap: 16px;
+  gap: var(--ds-gap-group);
   align-items: center;
   justify-content: space-between;
   min-height: 62px;
   padding: 10px 12px 10px 22px;
-  border-bottom: 2px solid var(--tt-ink);
+  border-bottom: var(--ds-border-panel);
 }
 
 .panel-title {
   min-width: 0;
   margin: 0;
-  font-size: 1.9rem;
+  font-size: var(--ds-text-3xl);
 }
 
 .panel-title.mono {
-  font-size: 1.27rem;
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--ds-text-xl);
+  font-weight: var(--ds-weight-semibold);
+  line-height: var(--ds-leading-snug);
   overflow-wrap: anywhere;
 }
 
@@ -80,14 +80,14 @@ const title = computed(() =>
   height: 44px;
   padding: 0;
   border: 0;
-  border-radius: var(--tt-radius);
-  color: var(--tt-ink);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-ink-1);
   background: none;
   cursor: pointer;
 }
 
 .panel-close:hover {
-  background: var(--tt-paper-lo);
+  background: var(--ds-surface-soft);
 }
 
 .panel-close svg {
@@ -101,8 +101,8 @@ const title = computed(() =>
 
 .thoughts {
   margin: 0;
-  color: var(--tt-ink-2);
-  line-height: 1.6;
+  color: var(--ds-ink-2);
+  line-height: var(--ds-leading-normal);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -110,7 +110,7 @@ const title = computed(() =>
 .panel-foot {
   flex: none;
   padding: 12px 22px;
-  border-top: 2px solid var(--tt-ink);
+  border-top: var(--ds-border-panel);
 }
 
 .panel-foot .tt-btn {

@@ -120,14 +120,14 @@ const askLabel = computed(() => {
 <style scoped>
 .verdict {
   display: flex;
-  gap: 22px;
+  gap: var(--ds-gap-section);
   align-items: center;
   margin: 6px 0 0 8px;
-  font-size: 2rem;
+  font-size: var(--ds-text-3xl);
 }
 
 .verdict .free {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .verdict-stamp {
@@ -138,10 +138,10 @@ const askLabel = computed(() => {
   min-width: 84px;
   height: 52px;
   padding: 0 12px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  background: var(--tt-paper);
-  font-size: 1.4rem;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  background: var(--ds-surface);
+  font-size: var(--ds-text-2xl);
 }
 
 .verdict-stamp .tt-display {
@@ -158,81 +158,81 @@ const askLabel = computed(() => {
 
 .meaning {
   margin: 20px 0 0;
-  font-size: 0.97rem;
-  line-height: 1.55;
+  font-size: var(--ds-text-base);
+  line-height: var(--ds-leading-normal);
 }
 
 .next {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: var(--ds-gap-inline) var(--ds-gap-group);
   align-items: center;
   margin-top: 20px;
 }
 
 .next .tt-btn[data-pressed] {
-  border-color: var(--tt-biro);
-  color: var(--tt-paper);
-  background: var(--tt-biro);
+  border-color: var(--ds-pen);
+  color: var(--ds-action-text);
+  background: var(--ds-pen);
 }
 
 h3 {
   margin: 28px 0 0;
   padding-top: 16px;
-  border-top: 1px solid var(--tt-hair);
-  font-size: 0.95rem;
+  border-top: var(--ds-border-rule);
+  font-size: var(--ds-text-base);
 }
 
 .facts {
   display: grid;
-  gap: 14px;
+  gap: var(--ds-gap-group);
   margin: 14px 0 0;
 }
 
 .fact dt {
-  color: var(--tt-ink-3);
-  font-family: var(--tt-display);
-  font-size: 0.8rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  color: var(--ds-ink-3);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
   text-transform: uppercase;
 }
 
 .fact dd {
   margin: 2px 0 0;
-  font-size: 0.93rem;
+  font-size: var(--ds-text-base);
   overflow-wrap: anywhere;
 }
 
 .fact dd:is(.good, .bad, .warn) {
-  font-weight: 600;
+  font-weight: var(--ds-weight-semibold);
 }
 
 .fact dd.good {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .fact dd.bad {
-  color: var(--tt-red-ink);
+  color: var(--ds-danger);
 }
 
 .log {
   margin-top: 22px;
-  border-top: 1px solid var(--tt-hair);
+  border-top: var(--ds-border-rule);
 }
 
 .log-toggle {
   display: flex;
-  gap: 8px;
+  gap: var(--ds-gap-inline);
   align-items: center;
   width: 100%;
   min-height: 44px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
   cursor: pointer;
 }
 
@@ -246,7 +246,7 @@ h3 {
 }
 
 .log-toggle span {
-  color: var(--tt-ink-3);
+  color: var(--ds-ink-3);
 }
 
 .log ol {
@@ -254,16 +254,16 @@ h3 {
   gap: 4px;
   margin: 4px 0 0;
   padding: 0;
-  color: var(--tt-ink-2);
-  font-size: 0.8rem;
-  line-height: 1.55;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-leading-normal);
   list-style: none;
   overflow-wrap: anywhere;
 }
 
 .log li.sub {
   padding-left: 14px;
-  color: var(--tt-ink-3);
+  color: var(--ds-ink-3);
 }
 
 .log li.sub::before {

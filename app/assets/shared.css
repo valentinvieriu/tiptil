@@ -1,0 +1,442 @@
+/* The base styles and the classes that components share. Values are in tokens.css. */
+
+html,
+body,
+#__nuxt {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  color: var(--ds-ink-1);
+  background-color: var(--ds-surface);
+  background-image: var(--ds-grain);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-base);
+  font-weight: var(--ds-weight-regular);
+  font-stretch: var(--ds-width-text);
+  line-height: var(--ds-leading-normal);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  caret-color: var(--ds-pen);
+  scrollbar-color: var(--ds-rule) transparent;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::selection {
+  color: var(--ds-action-text);
+  background: var(--ds-pen);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 3px;
+}
+
+::placeholder {
+  color: var(--ds-ink-3);
+  opacity: 1;
+}
+
+strong,
+b {
+  font-weight: var(--ds-weight-semibold);
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.mono {
+  font-family: var(--ds-font-mono);
+  font-stretch: normal;
+}
+
+/* The catalog's loud voice: condensed black caps, for halls and titles. */
+.tt-display {
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-display);
+  font-weight: var(--ds-weight-black);
+  line-height: var(--ds-leading-display);
+  text-transform: uppercase;
+}
+
+/* Codes, captions and small labels: condensed caps, never tracked wide. */
+.tt-caps {
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
+  text-transform: uppercase;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Buttons: printed boxes. A second line inside means pressed or hovered. */
+.tt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-gap-inline);
+  min-height: 44px;
+  padding: 0 20px;
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-ink-1);
+  background: transparent;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-base);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-extrabold);
+  line-height: 1;
+  letter-spacing: var(--ds-tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    box-shadow var(--ds-duration-fast) ease,
+    background-color var(--ds-duration-fast) ease,
+    color var(--ds-duration-fast) ease;
+}
+
+.tt-btn:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 2px var(--ds-surface),
+    inset 0 0 0 3.5px var(--ds-ink-1);
+}
+
+.tt-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.tt-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Ink: the one solid button per decision. */
+.tt-btn-ink {
+  color: var(--ds-action-text);
+  background: var(--ds-action-bg);
+}
+
+.tt-btn-ink:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--ds-surface);
+}
+
+.tt-btn-sm {
+  min-height: 32px;
+  padding: 0 12px;
+  border-width: 1.5px;
+  font-size: var(--ds-text-xs);
+}
+
+.tt-btn-sm:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1.5px var(--ds-surface),
+    inset 0 0 0 2.5px var(--ds-ink-1);
+}
+
+.tt-btn-ink.tt-btn-sm:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--ds-surface);
+}
+
+/* Link: an underlined caption, for everything secondary. */
+.tt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-gap-field);
+  min-height: 32px;
+  padding: 0 1px;
+  border: 0;
+  color: var(--ds-ink-1);
+  background: none;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-decoration-color: var(--ds-ink-3);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    text-decoration-color var(--ds-duration-fast) ease,
+    color var(--ds-duration-fast) ease;
+}
+
+/* A small text field. The search field has its own look. */
+.tt-input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-text-md);
+}
+
+.tt-input:focus {
+  outline: 2px solid var(--ds-focus);
+  outline-offset: 2px;
+}
+
+/* A segmented control: joined boxes, like tabs cut into the edge of a catalog. */
+.tt-segments {
+  display: inline-flex;
+}
+
+.tt-segments > [data-slot='segmented-control-item'] {
+  display: inline-flex;
+  flex: 1 0 auto;
+  gap: var(--ds-gap-field);
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border: var(--ds-border-control);
+  color: var(--ds-ink-1);
+  background: none;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tt-segments > [data-slot='segmented-control-item']:first-of-type {
+  border-radius: var(--ds-radius-control) 0 0 var(--ds-radius-control);
+}
+
+.tt-segments > [data-slot='segmented-control-item']:not(:first-of-type) {
+  margin-left: -1.5px;
+}
+
+.tt-segments > [data-slot='segmented-control-item']:last-of-type {
+  border-radius: 0 var(--ds-radius-control) var(--ds-radius-control) 0;
+}
+
+.tt-segments > [data-slot='segmented-control-item'][data-checked] {
+  color: var(--ds-action-text);
+  background: var(--ds-action-bg);
+}
+
+@media (pointer: coarse) {
+  .tt-segments > [data-slot='segmented-control-item'] {
+    min-height: 44px;
+  }
+}
+
+/* A button within a sentence. */
+.note-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  color: var(--ds-ink-1);
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tt-link:hover:not(:disabled),
+.tt-link:is([data-open], [aria-expanded='true']) {
+  text-decoration-color: var(--ds-ink-1);
+}
+
+.tt-link:is(:disabled, [data-disabled]) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* What opens over the page: the registry question and the list of AI models. */
+.page-popup {
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-panel);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
+  transition:
+    opacity var(--ds-duration-fast) ease,
+    translate var(--ds-duration-fast) ease;
+}
+
+.page-popup:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.page-popup:not([data-presentation='sheet']):is([data-starting-style], [data-ending-style]) {
+  translate: 0 -4px;
+}
+
+.page-popup:focus,
+.page-popup:focus-visible {
+  outline: none;
+}
+
+/* On a small touch screen a popup comes up as a sheet. */
+.page-popup[data-presentation='sheet'] {
+  width: 100%;
+  border-width: 2px 0 0;
+  border-radius: var(--ds-radius-panel) var(--ds-radius-panel) 0 0;
+}
+
+.page-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 21;
+  height: fit-content;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow-y: auto;
+}
+
+.page-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--ds-backdrop);
+  transition: opacity var(--ds-duration-fast) ease;
+}
+
+.page-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.page-hint {
+  z-index: 30;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-action-text);
+  background: var(--ds-action-bg);
+  font-size: var(--ds-text-xs);
+  line-height: var(--ds-leading-normal);
+  transition: opacity var(--ds-duration-fast) ease;
+}
+
+.page-hint:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.toasts {
+  z-index: 40;
+  width: min(360px, calc(100vw - 32px));
+  height: var(--toast-front-height);
+  margin: 16px;
+}
+
+.toast {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: calc(100 - var(--toast-index));
+  display: flex;
+  gap: var(--ds-gap-group);
+  align-items: center;
+  padding: 10px 12px 10px 16px;
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-note);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-text-sm);
+  translate: var(--toast-swipe-x, 0px) calc(var(--toast-index) * -10px + var(--toast-swipe-y, 0px));
+  scale: calc(1 - var(--toast-index) * 0.04);
+  transition:
+    translate var(--ds-duration-base) ease,
+    scale var(--ds-duration-base) ease,
+    opacity var(--ds-duration-base) ease;
+  user-select: none;
+}
+
+.toast[data-expanded] {
+  translate: var(--toast-swipe-x, 0px)
+    calc(-1 * (var(--toast-offset) + var(--toast-index) * 10px) + var(--toast-swipe-y, 0px));
+  scale: 1;
+}
+
+.toast[data-swiping] {
+  transition: none;
+}
+
+.toast:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+
+.toast-title {
+  flex: 1;
+}
+
+.toast-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  color: var(--ds-ink-2);
+  background: none;
+  cursor: pointer;
+}
+
+.toast-close svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.tt-spinner {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tt-spin 800ms linear infinite;
+}
+
+@keyframes tt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

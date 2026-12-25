@@ -28,7 +28,7 @@ import { GUIDE_TONES, TONE_HINTS, TONE_LABELS } from '~/utils/resultPresentation
 
 .key-guide-item {
   display: flex;
-  gap: 16px;
+  gap: var(--ds-gap-group);
   align-items: flex-start;
 }
 
@@ -38,9 +38,9 @@ import { GUIDE_TONES, TONE_HINTS, TONE_LABELS } from '~/utils/resultPresentation
   width: 46px;
   height: 35px;
   margin: 6px 4px 0;
-  border: 1.5px solid var(--tt-ink);
+  border: var(--ds-border-control);
   border-radius: 2px;
-  background: var(--tt-paper-hi);
+  background: var(--ds-surface-raised);
 }
 
 .key-mark {
@@ -54,13 +54,13 @@ import { GUIDE_TONES, TONE_HINTS, TONE_LABELS } from '~/utils/resultPresentation
 .key-guide-copy {
   display: grid;
   gap: 1px;
-  color: var(--tt-ink-2);
-  font-size: 0.86rem;
-  line-height: 1.45;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-normal);
 }
 
 .key-guide-copy strong {
-  color: var(--tt-ink);
-  font-size: 0.86rem;
+  color: var(--ds-ink-1);
+  font-size: var(--ds-text-sm);
 }
 </style>

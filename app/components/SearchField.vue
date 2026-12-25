@@ -158,7 +158,7 @@ useShortcut(
 .line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--ds-gap-inline);
 }
 
 .field {
@@ -171,11 +171,11 @@ useShortcut(
   min-height: 60px;
   max-height: 200px;
   padding: 14px 56px 14px 18px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius);
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
-  font-size: 1.47rem;
+  border: var(--ds-border-panel);
+  border-radius: var(--ds-radius-control);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-text-2xl);
   line-height: 28px;
   resize: none;
 }
@@ -183,17 +183,17 @@ useShortcut(
 .field-input:focus {
   outline: none;
   box-shadow:
-    inset 0 0 0 2px var(--tt-paper-hi),
-    inset 0 0 0 3.5px var(--tt-ink);
+    inset 0 0 0 2px var(--ds-surface-raised),
+    inset 0 0 0 3.5px var(--ds-ink-1);
 }
 
 .field-input:focus-visible {
-  outline: 2px solid var(--tt-biro);
+  outline: 2px solid var(--ds-focus);
   outline-offset: 3px;
 }
 
 .field[data-invalid] .field-input {
-  border-color: var(--tt-red-ink);
+  border-color: var(--ds-danger);
 }
 
 .field-kbd {
@@ -204,11 +204,11 @@ useShortcut(
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1.5px solid var(--tt-ink-3);
-  border-radius: 4px;
-  color: var(--tt-ink-2);
-  font-family: var(--tt-mono);
-  font-size: 0.87rem;
+  border: 1.5px solid var(--ds-ink-3);
+  border-radius: var(--ds-radius-chip);
+  color: var(--ds-ink-2);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-sm);
   pointer-events: none;
 }
 
@@ -222,13 +222,13 @@ useShortcut(
   height: 44px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
   background: none;
   cursor: pointer;
 }
 
 .field-clear:hover {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .field-clear svg {
@@ -243,7 +243,7 @@ useShortcut(
 .go {
   min-width: 220px;
   min-height: 60px;
-  font-size: 1.13rem;
+  font-size: var(--ds-text-lg);
 }
 
 /* A running check is no dead end, so the button counts instead of fading. */
@@ -260,8 +260,8 @@ useShortcut(
   justify-content: space-between;
   min-height: 24px;
   margin: 6px 0 14px;
-  color: var(--tt-ink-2);
-  font-size: 0.97rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-base);
 }
 
 .note {
@@ -270,17 +270,17 @@ useShortcut(
 }
 
 .note.error {
-  color: var(--tt-red-ink);
+  color: var(--ds-danger);
 }
 
 .inline-suggestion {
   padding: 0 3px;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
   font-size: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--tt-biro);
+  text-decoration-color: var(--ds-pen);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -293,7 +293,7 @@ useShortcut(
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .line {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -301,7 +301,7 @@ useShortcut(
   .field-input {
     min-height: 56px;
     padding: 12px 50px 12px 14px;
-    font-size: 1.2rem;
+    font-size: var(--ds-text-lg);
   }
 
   .field-kbd {

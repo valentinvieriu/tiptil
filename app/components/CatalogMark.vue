@@ -111,12 +111,12 @@ const TAG_HOLE = 'M 102.4 2 a 1.8 1.8 0 1 0 3.6 0 a 1.8 1.8 0 1 0 -3.6 0'
 }
 
 .biro {
-  stroke: var(--tt-biro);
+  stroke: var(--ds-pen);
 }
 
 .graphite {
   --pen-dur: 260ms;
-  stroke: var(--tt-graphite);
+  stroke: var(--ds-pencil);
 }
 
 .tail {

@@ -26,9 +26,9 @@
             >
             <Button class="tt-link" aria-label="clear recent names" @click="clearRecent">clear</Button>
           </p>
-          <SegmentedControl v-if="saved.length" v-model="shown" class="shown" aria-label="Show names">
-            <SegmentedControlItem value="all" class="tt-caps">all names</SegmentedControlItem>
-            <SegmentedControlItem value="saved" class="tt-caps">
+          <SegmentedControl v-if="saved.length" v-model="shown" class="tt-segments shown" aria-label="Show names">
+            <SegmentedControlItem value="all">all names</SegmentedControlItem>
+            <SegmentedControlItem value="saved">
               saved <span class="shown-count">{{ saved.length }}</span>
             </SegmentedControlItem>
           </SegmentedControl>
@@ -116,8 +116,8 @@ main {
 
 .title {
   margin: 24px 0 26px;
-  font-size: clamp(3.3rem, 7.6vw, 7.2rem);
-  line-height: 0.88;
+  font-size: var(--ds-text-hero);
+  line-height: var(--ds-leading-display);
 }
 
 .recent {
@@ -133,50 +133,22 @@ main {
   max-width: 100%;
   padding: 0;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-size: 0.93rem;
+  font-size: var(--ds-text-base);
   text-decoration: underline;
-  text-decoration-color: var(--tt-hair);
+  text-decoration-color: var(--ds-rule);
   text-underline-offset: 4px;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .recent-name:hover {
-  text-decoration-color: var(--tt-ink);
+  text-decoration-color: var(--ds-ink-1);
 }
 
 .shown {
-  display: inline-flex;
   margin-left: auto;
-}
-
-.shown :deep([data-slot='segmented-control-item']) {
-  display: inline-flex;
-  gap: 7px;
-  align-items: center;
-  min-height: 34px;
-  padding: 0 13px;
-  border: 1.5px solid var(--tt-ink);
-  color: var(--tt-ink);
-  background: none;
-  font-size: 0.87rem;
-  cursor: pointer;
-}
-
-.shown :deep([data-slot='segmented-control-item']:first-of-type) {
-  border-radius: var(--tt-radius) 0 0 var(--tt-radius);
-}
-
-.shown :deep([data-slot='segmented-control-item']:last-of-type) {
-  margin-left: -1.5px;
-  border-radius: 0 var(--tt-radius) var(--tt-radius) 0;
-}
-
-.shown :deep([data-slot='segmented-control-item'][data-checked]) {
-  color: var(--tt-paper);
-  background: var(--tt-ink);
 }
 
 .shown-count {
@@ -185,25 +157,25 @@ main {
   min-width: 20px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 3px;
-  color: var(--tt-paper);
-  background: var(--tt-biro);
-  font-size: 0.8rem;
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-action-text);
+  background: var(--ds-pen);
+  font-size: var(--ds-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .invite {
   display: inline-flex;
-  gap: 14px;
+  gap: var(--ds-gap-group);
   align-items: center;
   align-self: center;
   min-height: 60px;
   margin-top: auto;
   padding: 0 8px;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-size: 1.73rem;
+  font-size: var(--ds-text-2xl);
   cursor: pointer;
 }
 
@@ -230,14 +202,6 @@ main {
 
   .title {
     margin: 10px 0 18px;
-  }
-
-  .invite {
-    font-size: 1.47rem;
-  }
-
-  .shown :deep([data-slot='segmented-control-item']) {
-    min-height: 42px;
   }
 }
 </style>

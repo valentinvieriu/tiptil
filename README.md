@@ -58,6 +58,8 @@ npm run typecheck  # types in Vue templates
 npm test
 ```
 
+The look follows a short [design brief](DESIGN.md). To find a colour, a size or a line, run `npm run tokens <word>`, for example `npm run tokens border` (Node 22.18 or newer).
+
 ## Production
 
 The site is static. The build writes plain files to `.output/public`, and Cloudflare serves them.

@@ -64,13 +64,13 @@ const copyList = async () => {
   gap: 0 20px;
   align-items: center;
   padding: 7px 0 5px;
-  border-top: 2px solid var(--tt-ink);
-  border-bottom: 1.5px solid var(--tt-ink);
+  border-top: var(--ds-border-panel);
+  border-bottom: var(--ds-border-control);
 }
 
 .saved-title {
   margin: 0 auto 0 0;
-  font-size: 0.95rem;
+  font-size: var(--ds-text-base);
 }
 
 .saved-list {
@@ -85,10 +85,10 @@ const copyList = async () => {
 .saved-item {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto auto;
-  gap: 10px;
+  gap: var(--ds-gap-inline);
   align-items: center;
   padding: 9px 0;
-  border-bottom: 1px solid var(--tt-hair);
+  border-bottom: var(--ds-border-rule);
 }
 
 /* The row's mark in miniature: ring for free, strike for taken. */
@@ -96,36 +96,36 @@ const copyList = async () => {
   position: relative;
   width: 12px;
   height: 12px;
-  border: 1.5px solid var(--tt-ink-3);
+  border: 1.5px solid var(--ds-ink-3);
   border-radius: 2px;
 }
 
 .saved-item.free .saved-dot,
 .saved-item.confirmed .saved-dot {
-  border-color: var(--tt-biro);
+  border-color: var(--ds-pen);
   border-radius: 50%;
 }
 
 .saved-item.confirmed .saved-dot {
   box-shadow:
-    inset 0 0 0 2px var(--tt-paper),
-    inset 0 0 0 3.5px var(--tt-biro);
+    inset 0 0 0 2px var(--ds-surface),
+    inset 0 0 0 3.5px var(--ds-pen);
 }
 
 .saved-item.unclear .saved-dot,
 .saved-item.error .saved-dot {
   border-style: dashed;
-  border-color: var(--tt-biro);
+  border-color: var(--ds-pen);
 }
 
 .saved-item:is(.expiring, .forsale, .parked, .taken) .saved-dot {
-  background: linear-gradient(135deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%);
+  background: linear-gradient(135deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%);
 }
 
 .saved-item.reserved .saved-dot {
   background:
-    linear-gradient(135deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%),
-    linear-gradient(45deg, transparent 44%, var(--tt-graphite) 44% 58%, transparent 58%);
+    linear-gradient(135deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%),
+    linear-gradient(45deg, transparent 44%, var(--ds-pencil) 44% 58%, transparent 58%);
 }
 
 .saved-main {
@@ -135,39 +135,39 @@ const copyList = async () => {
 
 .saved-name {
   overflow: hidden;
-  font-size: 1.07rem;
+  font-size: var(--ds-text-lg);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .saved-label {
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
 }
 
 .saved-name strong {
-  color: var(--tt-ink);
-  font-weight: 600;
+  color: var(--ds-ink-1);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .saved-item.free .saved-name strong,
 .saved-item.confirmed .saved-name strong {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .saved-tone {
-  color: var(--tt-ink-3);
-  font-family: var(--tt-display);
-  font-size: 0.72rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
+  color: var(--ds-ink-3);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
+  line-height: var(--ds-leading-snug);
   text-transform: uppercase;
 }
 
 .saved-link {
   min-height: 28px;
-  font-size: 0.74rem;
+  font-size: var(--ds-text-xs);
 }
 
 .saved-remove {
@@ -177,14 +177,14 @@ const copyList = async () => {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
-  color: var(--tt-ink-3);
+  border-radius: var(--ds-radius-chip);
+  color: var(--ds-ink-3);
   background: none;
   cursor: pointer;
 }
 
 .saved-remove:hover {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .saved-remove svg {

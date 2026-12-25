@@ -1,0 +1,139 @@
+/*
+ * tiptil: every ending of a name, printed like a catalog and marked in pen.
+ *
+ * The only place with raw values. The palette (--tt-*) is private to this file;
+ * components use the roles (--ds-*). DESIGN.md says which role to use when, and
+ * `npm run tokens <word>` finds one.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* === Palette: grey newsprint, soft ink, one spot colour, one pen === */
+  --tt-newsprint: #e5e1d7;
+  --tt-stamp-stock: #eeebe4;
+  --tt-pulp-shade: #d8d3c7;
+  --tt-press-black: #1b1a18;
+  --tt-soft-ink: #4c4843;
+  --tt-worn-ink: #635e56;
+  --tt-pencil-hairline: #b9b4a9;
+  --tt-printers-red: #c02f2a;
+  --tt-printers-red-type: #a82824;
+  --tt-ballpoint-blue: #2b3f9e;
+  --tt-graphite: #7b766d;
+
+  /* The same catalog, printed on ink-soaked charcoal stock. */
+  --tt-night-newsprint: #1a1917;
+  --tt-night-stamp-stock: #22211e;
+  --tt-night-pulp-shade: #131210;
+  --tt-night-press-ink: #e4dfd3;
+  --tt-night-soft-ink: #bdb7ab;
+  --tt-night-worn-ink: #948e83;
+  --tt-night-pencil-hairline: #4a463f;
+  --tt-night-printers-red: #e0584d;
+  --tt-night-printers-red-type: #ea7a70;
+  --tt-gel-pen-blue: #9aabff;
+  --tt-night-graphite: #8a847a;
+
+  --tt-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .09 0 0 0 0 .08 .42 0 0 0 -.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tt-night-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .83 .3 0 0 0 -.11'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* === Colour roles: one name, a value for each theme === */
+  --ds-surface: light-dark(var(--tt-newsprint), var(--tt-night-newsprint));
+  --ds-surface-raised: light-dark(var(--tt-stamp-stock), var(--tt-night-stamp-stock));
+  --ds-surface-soft: light-dark(var(--tt-pulp-shade), var(--tt-night-pulp-shade));
+  --ds-backdrop: rgb(19 18 16 / 0.42);
+  --ds-grain: var(--tt-grain);
+
+  --ds-ink-1: light-dark(var(--tt-press-black), var(--tt-night-press-ink));
+  --ds-ink-2: light-dark(var(--tt-soft-ink), var(--tt-night-soft-ink));
+  --ds-ink-3: light-dark(var(--tt-worn-ink), var(--tt-night-worn-ink));
+  --ds-rule: light-dark(var(--tt-pencil-hairline), var(--tt-night-pencil-hairline));
+
+  /* The solid button, and every other plate of ink with paper-coloured text. */
+  --ds-action-bg: var(--ds-ink-1);
+  --ds-action-text: var(--ds-surface);
+
+  /* The pen: free, chosen, saved, and where the keyboard is. */
+  --ds-pen: light-dark(var(--tt-ballpoint-blue), var(--tt-gel-pen-blue));
+  --ds-pen-soft: light-dark(rgb(43 63 158 / 0.08), rgb(154 171 255 / 0.1));
+  --ds-focus: var(--ds-pen);
+
+  /* The pencil and the halftone: taken. */
+  --ds-pencil: light-dark(var(--tt-graphite), var(--tt-night-graphite));
+  --ds-halftone: light-dark(rgb(27 26 24 / 0.17), rgb(228 223 211 / 0.13));
+
+  /* The printer's red: structure. Danger is the same red, readable as text. */
+  --ds-spot: light-dark(var(--tt-printers-red), var(--tt-night-printers-red));
+  --ds-danger: light-dark(var(--tt-printers-red-type), var(--tt-night-printers-red-type));
+
+  /* === Type: three voices, set by the classes in shared.css === */
+  --ds-font-display: 'Archivo Variable', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+  --ds-font-sans: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-mono: 'Red Hat Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Archivo's width axis: condensed for stamps and titles, wide for reading. */
+  --ds-width-display: 62%;
+  --ds-width-label: 75%;
+  --ds-width-text: 94%;
+
+  --ds-weight-regular: 400;
+  --ds-weight-semibold: 600;
+  --ds-weight-bold: 700;
+  --ds-weight-extrabold: 800;
+  --ds-weight-black: 850;
+
+  --ds-text-xs: 0.8rem;
+  --ds-text-sm: 0.875rem;
+  --ds-text-base: 0.9375rem;
+  --ds-text-md: 1rem;
+  --ds-text-lg: 1.125rem;
+  --ds-text-xl: 1.25rem;
+  --ds-text-2xl: 1.5rem;
+  --ds-text-3xl: 2rem;
+  --ds-text-hero: clamp(3.3rem, 7.6vw, 7.2rem);
+
+  --ds-leading-display: 0.9;
+  --ds-leading-snug: 1.3;
+  --ds-leading-normal: 1.5;
+
+  --ds-tracking-label: 0.02em;
+
+  /* === Space between things. Padding belongs to the component. === */
+  --ds-gap-field: 6px;
+  --ds-gap-inline: 8px;
+  --ds-gap-group: 14px;
+  --ds-gap-section: 22px;
+
+  /* === Lines and corners === */
+  --ds-border-rule: 1px solid var(--ds-rule);
+  --ds-border-control: 1.5px solid var(--ds-ink-1);
+  --ds-border-panel: 2px solid var(--ds-ink-1);
+
+  --ds-radius-stamp: 3px;
+  --ds-radius-chip: 4px;
+  --ds-radius-control: 6px;
+  --ds-radius-note: 8px;
+  --ds-radius-panel: 10px;
+
+  /* === Motion === */
+  --ds-duration-fast: 140ms;
+  --ds-duration-base: 220ms;
+}
+
+/* The visitor's choice in the settings wins over the system. */
+:root[data-color-scheme='light'] {
+  color-scheme: light;
+}
+
+:root[data-color-scheme='dark'] {
+  color-scheme: dark;
+  --ds-grain: var(--tt-night-grain);
+}
+
+/* light-dark() is for colours only, and the grain is a picture. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-color-scheme='light']) {
+    --ds-grain: var(--tt-night-grain);
+  }
+}

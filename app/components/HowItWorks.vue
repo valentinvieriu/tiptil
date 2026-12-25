@@ -45,23 +45,23 @@ const STEPS = [
 <style scoped>
 .steps {
   display: grid;
-  gap: 16px;
+  gap: var(--ds-gap-group);
   margin: 0;
   padding: 0;
-  color: var(--tt-ink-2);
-  font-size: 0.95rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-base);
   list-style: none;
 }
 
 .steps li {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
-  gap: 14px;
+  gap: var(--ds-gap-group);
 }
 
 .steps strong {
   display: block;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .step-number {
@@ -69,19 +69,19 @@ const STEPS = [
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  color: var(--tt-ink);
-  font-family: var(--tt-display);
-  font-size: 0.87rem;
-  font-stretch: 75%;
-  font-weight: 800;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-ink-1);
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-sm);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-extrabold);
 }
 
 .marks-title {
   margin: 30px 0 0;
   padding-top: 18px;
-  border-top: 1px solid var(--tt-hair);
-  font-size: 0.95rem;
+  border-top: var(--ds-border-rule);
+  font-size: var(--ds-text-base);
 }
 </style>

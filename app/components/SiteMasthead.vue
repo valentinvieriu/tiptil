@@ -36,12 +36,12 @@ const LINKS = [
   align-items: center;
   justify-content: space-between;
   padding: 20px 0 8px;
-  border-bottom: 2px solid var(--tt-red);
+  border-bottom: 2px solid var(--ds-spot);
 }
 
 .brand {
   display: block;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   text-decoration: none;
 }
 
@@ -58,18 +58,18 @@ const LINKS = [
 
 .topnav-link {
   display: inline-flex;
-  gap: 7px;
+  gap: var(--ds-gap-field);
   align-items: center;
   min-height: 36px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-family: var(--tt-display);
-  font-size: 0.86rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-sm);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
   text-decoration: none;
   text-transform: uppercase;
   cursor: pointer;

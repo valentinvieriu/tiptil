@@ -9,6 +9,7 @@
     "test": "vp test",
     "check": "vp check",
     "typecheck": "nuxt typecheck",
+    "tokens": "node scripts/design-tokens.ts",
     "preview": "npm run build && wrangler dev",
     "postinstall": "nuxt prepare",
     "deploy": "npm run build && wrangler deploy"

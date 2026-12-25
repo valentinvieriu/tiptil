@@ -63,13 +63,13 @@ const variant = computed(() =>
   min-width: 0;
   height: 36px;
   padding: 0;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  color: var(--tt-ink);
-  background-color: var(--tt-paper-hi);
-  font-family: var(--tt-display);
-  font-stretch: 62%;
-  font-weight: 800;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-ink-1);
+  background-color: var(--ds-surface-raised);
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-display);
+  font-weight: var(--ds-weight-extrabold);
   line-height: 1;
   white-space: nowrap;
 }
@@ -88,24 +88,24 @@ button.stamp {
 
 button.stamp:hover,
 .stamp.shown {
-  outline: 1.5px solid var(--tt-ink);
+  outline: 1.5px solid var(--ds-ink-1);
   outline-offset: 2px;
 }
 
 button.stamp:focus-visible {
-  outline: 2px solid var(--tt-biro);
+  outline: 2px solid var(--ds-focus);
   outline-offset: 4px;
 }
 
 /* Saved: filled in with the same pen. */
 .stamp.saved {
-  color: var(--tt-paper);
-  background: var(--tt-biro);
+  color: var(--ds-action-text);
+  background: var(--ds-pen);
 }
 
 .stamp.pending {
-  border-color: var(--tt-ink-3);
-  color: var(--tt-ink-3);
+  border-color: var(--ds-ink-3);
+  color: var(--ds-ink-3);
 }
 
 .stamp.unsure {
@@ -114,10 +114,10 @@ button.stamp:focus-visible {
 
 /* Taken: halftone grey, struck in graphite, so it recedes. */
 .stamp.crossed {
-  border-color: var(--tt-ink-3);
-  color: var(--tt-ink-3);
-  background-color: var(--tt-paper);
-  background-image: radial-gradient(var(--tt-dot) 0.9px, transparent 1.2px);
+  border-color: var(--ds-ink-3);
+  color: var(--ds-ink-3);
+  background-color: var(--ds-surface);
+  background-image: radial-gradient(var(--ds-halftone) 0.9px, transparent 1.2px);
   background-size: 4px 4px;
 }
 
@@ -136,7 +136,7 @@ button.stamp:focus-visible {
   width: 3px;
   height: 3px;
   border-radius: 50%;
-  background: var(--tt-graphite);
+  background: var(--ds-pencil);
 }
 
 /* The head of the column says which ending it is. */

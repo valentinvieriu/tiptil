@@ -204,19 +204,19 @@ watch(isRunning, async () => {
   gap: 4px 20px;
   align-items: baseline;
   padding: 22px 0 9px;
-  border-bottom: 2px solid var(--tt-ink);
+  border-bottom: var(--ds-border-panel);
 }
 
 .names-head h2 {
   margin: 0;
-  color: var(--tt-ink-2);
-  font-size: 1.13rem;
-  font-weight: 400;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-lg);
+  font-weight: var(--ds-weight-regular);
   overflow-wrap: anywhere;
 }
 
 .names-head strong {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .thoughts-toggle {
@@ -232,12 +232,12 @@ watch(isRunning, async () => {
   grid-template-columns: var(--sheet-name) minmax(0, 1fr) auto;
   align-items: start;
   padding: 20px 0 18px;
-  border-bottom: 1.5px dashed var(--tt-ink);
+  border-bottom: 1.5px dashed var(--ds-ink-1);
 }
 
 .working-title {
   margin: 0;
-  font-size: 2rem;
+  font-size: var(--ds-text-3xl);
 }
 
 .working-text {
@@ -247,8 +247,8 @@ watch(isRunning, async () => {
   height: 106px;
   overflow: hidden;
   padding-right: 24px;
-  color: var(--tt-ink-2);
-  font-size: 1.13rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-lg);
   line-height: 26.5px;
 }
 
@@ -261,7 +261,7 @@ watch(isRunning, async () => {
 }
 
 .working-text strong {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 .caret {
@@ -269,7 +269,7 @@ watch(isRunning, async () => {
   width: 0.5em;
   height: 1.05em;
   vertical-align: -0.18em;
-  background: var(--tt-biro);
+  background: var(--ds-pen);
 }
 
 .stop-icon {
@@ -283,21 +283,21 @@ watch(isRunning, async () => {
   max-width: 84ch;
   margin: 0;
   padding: 14px 0 6px;
-  font-size: 1.1rem;
+  font-size: var(--ds-text-lg);
   overflow-wrap: anywhere;
 }
 
 .says .mono {
-  font-weight: 600;
+  font-weight: var(--ds-weight-semibold);
   text-decoration: underline;
-  text-decoration-color: var(--tt-biro);
+  text-decoration-color: var(--ds-pen);
   text-underline-offset: 4px;
 }
 
 .group-title {
   margin: 0;
   padding: 18px 0 5px;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
 }
 
 .blank {
@@ -307,11 +307,11 @@ watch(isRunning, async () => {
 .names-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: var(--ds-gap-inline) var(--ds-gap-group);
   align-items: center;
   padding: 14px 0 10px;
-  color: var(--tt-ink-3);
-  font-size: 0.9rem;
+  color: var(--ds-ink-3);
+  font-size: var(--ds-text-sm);
 }
 
 .names-foot p {
@@ -327,13 +327,13 @@ watch(isRunning, async () => {
   background: none;
   font-size: inherit;
   text-decoration: line-through;
-  text-decoration-color: var(--tt-graphite);
+  text-decoration-color: var(--ds-pencil);
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .hopeless:hover {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
 }
 
 /* Under the name that these are like, with a rule at the side. */
@@ -349,20 +349,20 @@ watch(isRunning, async () => {
   top: 0;
   bottom: 0;
   left: 8px;
-  border-left: 1.5px solid var(--tt-ink);
+  border-left: var(--ds-border-control);
 }
 
 @media (max-width: 1180px) {
   .working {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 10px;
+    gap: var(--ds-gap-inline);
   }
 
   .working-text {
     grid-row: 2;
     grid-column: 1 / -1;
     padding: 0;
-    font-size: 1rem;
+    font-size: var(--ds-text-md);
   }
 
   .nested {
@@ -374,7 +374,7 @@ watch(isRunning, async () => {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .names-foot .tt-btn {
     min-height: 40px;
   }

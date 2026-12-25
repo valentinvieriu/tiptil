@@ -20,7 +20,7 @@
           <FieldLabel class="field-label tt-caps">Ollama address</FieldLabel>
           <Input
             v-model="address"
-            class="setting-input mono"
+            class="tt-input mono"
             type="text"
             inputmode="url"
             autocomplete="off"
@@ -69,7 +69,7 @@
         <Select :items="options" :value="assistant.model || null" placeholder="Choose a model" @value-change="choose">
           <div class="model">
             <SelectLabel class="field-label tt-caps">Model</SelectLabel>
-            <SelectTrigger class="setting-input model-trigger mono">
+            <SelectTrigger class="tt-input model-trigger mono">
               <SelectValue />
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
             </SelectTrigger>
@@ -197,7 +197,7 @@ onMounted(() => {
 <style scoped>
 .ai {
   display: grid;
-  gap: 16px;
+  gap: var(--ds-gap-group);
 }
 
 .ai > h3 {
@@ -218,23 +218,12 @@ onMounted(() => {
 .field-label {
   display: block;
   margin-bottom: 6px;
-  color: var(--tt-ink-2);
-  font-size: 0.8rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-xs);
 }
 
-.setting-input {
-  width: 100%;
-  height: 44px;
-  padding: 0 12px;
-  border: 2px solid var(--tt-ink);
-  border-radius: var(--tt-radius);
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
-  font-size: 0.95rem;
-}
-
-.address[data-invalid] .setting-input {
-  border-color: var(--tt-red-ink);
+.address[data-invalid] .tt-input {
+  border-color: var(--ds-danger);
 }
 
 .outcome:empty {
@@ -246,8 +235,8 @@ onMounted(() => {
 }
 
 .fix {
-  color: var(--tt-ink-2);
-  font-size: 0.88rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .fix p {
@@ -255,7 +244,7 @@ onMounted(() => {
 }
 
 .fix a {
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   text-decoration: underline;
 }
 
@@ -277,8 +266,8 @@ onMounted(() => {
 
 .small {
   margin: -8px 0 0;
-  color: var(--tt-ink-2);
-  font-size: 0.82rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-xs);
 }
 </style>
 
@@ -303,22 +292,22 @@ onMounted(() => {
   align-items: baseline;
   justify-content: space-between;
   padding: 9px 10px;
-  border-radius: 4px;
-  font-size: 0.9rem;
+  border-radius: var(--ds-radius-chip);
+  font-size: var(--ds-text-sm);
   cursor: pointer;
 }
 
 .model-item[data-highlighted] {
-  background: var(--tt-paper-lo);
+  background: var(--ds-surface-soft);
 }
 
 .model-item[data-selected] {
-  color: var(--tt-paper);
-  background: var(--tt-ink);
+  color: var(--ds-action-text);
+  background: var(--ds-action-bg);
 }
 
 .model-note {
-  font-size: 0.78rem;
+  font-size: var(--ds-text-xs);
   opacity: 0.8;
 }
 </style>

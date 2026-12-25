@@ -149,18 +149,18 @@ section + section {
 .group-head h4,
 .taken-part h5 {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: var(--ds-text-sm);
 }
 
 .group-head .free {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .group-note {
   max-width: 78ch;
   margin: 0 0 4px;
-  color: var(--tt-ink-2);
-  font-size: 0.9rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .rows {
@@ -175,30 +175,30 @@ section + section {
 }
 
 .taken-note {
-  color: var(--tt-ink-2);
-  font-size: 0.9rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .taken-peek {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
-  color: var(--tt-ink-3);
-  font-size: 0.93rem;
+  color: var(--ds-ink-3);
+  font-size: var(--ds-text-base);
   cursor: pointer;
 }
 
 .taken-peek span {
   text-decoration: line-through;
-  text-decoration-color: var(--tt-graphite);
+  text-decoration-color: var(--ds-pencil);
 }
 
 .taken-peek .worth {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .taken-peek:hover {
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
 }
 
 .taken-part {

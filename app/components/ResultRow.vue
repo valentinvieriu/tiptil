@@ -131,9 +131,9 @@ const action = computed(() => getResultAction(props.result))
 
 <style scoped>
 .result {
-  --tone: var(--tt-ink-2);
+  --tone: var(--ds-ink-2);
   min-width: 0;
-  border-bottom: 1px solid var(--tt-hair);
+  border-bottom: var(--ds-border-rule);
   scroll-margin: 120px;
   transition:
     background-color 400ms ease,
@@ -145,22 +145,22 @@ const action = computed(() => getResultAction(props.result))
 }
 
 .result:is(.free, .confirmed) {
-  --tone: var(--tt-biro);
+  --tone: var(--ds-pen);
 }
 
 .result:is(.unclear, .error, .expiring, .forsale) {
-  --tone: var(--tt-ink);
+  --tone: var(--ds-ink-1);
 }
 
 .result:is(.parked, .taken, .reserved) {
-  --tone: var(--tt-ink-3);
+  --tone: var(--ds-ink-3);
 }
 
 /* The page points at this row: it is ringed in biro for a moment. */
 .result.highlighted {
-  border-radius: 4px;
-  background: var(--tt-biro-wash);
-  box-shadow: 0 0 0 2px var(--tt-biro);
+  border-radius: var(--ds-radius-chip);
+  background: var(--ds-pen-soft);
+  box-shadow: 0 0 0 2px var(--ds-pen);
 }
 
 .result-row {
@@ -181,13 +181,13 @@ const action = computed(() => getResultAction(props.result))
   margin-left: -5px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink-3);
+  color: var(--ds-ink-3);
   background: none;
   cursor: pointer;
 }
 
 .save:hover {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .save svg {
@@ -201,7 +201,7 @@ const action = computed(() => getResultAction(props.result))
 
 /* Saved is a mark by your own hand, so it takes the biro. */
 .save[data-pressed] {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .save[data-pressed] svg {
@@ -215,38 +215,38 @@ const action = computed(() => getResultAction(props.result))
 
 .name {
   margin: 0;
-  font-size: 1.13rem;
-  line-height: 1.3;
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-leading-snug);
   overflow-wrap: anywhere;
 }
 
 /* Every row shares the label; the ending is what differs, so it leads. */
 .name-label {
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
 }
 
 .name-tld {
-  color: var(--tt-ink);
-  font-weight: 600;
+  color: var(--ds-ink-1);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .result:is(.free, .confirmed) .name-tld {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 /* Only names you cannot simply register get the strike. */
 .result:is(.taken, .parked, .forsale, .expiring, .reserved) .name-tld {
   text-decoration: line-through;
-  text-decoration-color: var(--tt-graphite);
+  text-decoration-color: var(--ds-pencil);
   text-decoration-thickness: 1.5px;
 }
 
 .compact .name {
-  font-size: 1rem;
+  font-size: var(--ds-text-md);
 }
 
 .compact .name-tld {
-  color: var(--tt-ink-2);
+  color: var(--ds-ink-2);
 }
 
 .state {
@@ -255,14 +255,14 @@ const action = computed(() => getResultAction(props.result))
   gap: 0 10px;
   align-items: baseline;
   margin: 0;
-  color: var(--tt-ink-2);
-  font-size: 0.87rem;
-  line-height: 1.4;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-normal);
 }
 
 .asking {
   display: inline-flex;
-  gap: 7px;
+  gap: var(--ds-gap-field);
   align-items: center;
 }
 
@@ -275,11 +275,11 @@ const action = computed(() => getResultAction(props.result))
 .tone-word {
   flex: none;
   color: var(--tone);
-  font-family: var(--tt-display);
-  font-size: 0.83rem;
-  font-stretch: 75%;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-family: var(--ds-font-display);
+  font-size: var(--ds-text-xs);
+  font-stretch: var(--ds-width-label);
+  font-weight: var(--ds-weight-bold);
+  letter-spacing: var(--ds-tracking-label);
   text-transform: uppercase;
 }
 

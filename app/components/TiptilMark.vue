@@ -26,8 +26,8 @@
 
 .tt-mark-word {
   display: inline-block;
-  font-family: var(--tt-display);
-  font-stretch: 62%;
+  font-family: var(--ds-font-display);
+  font-stretch: var(--ds-width-display);
   font-weight: 900;
   letter-spacing: -0.005em;
   line-height: 0.8;
@@ -50,7 +50,7 @@
 
 .tt-mark-ring path {
   fill: none;
-  stroke: var(--tt-biro);
+  stroke: var(--ds-pen);
   stroke-width: 2.7;
   stroke-linejoin: round;
   stroke-linecap: round;

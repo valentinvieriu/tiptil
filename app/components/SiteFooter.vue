@@ -23,9 +23,9 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   gap: 10px 22px;
   align-items: center;
   padding: 16px 0 40px;
-  border-top: 2px solid var(--tt-ink);
-  color: var(--tt-ink-2);
-  font-size: 0.84rem;
+  border-top: var(--ds-border-panel);
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
 }
 
 .imprint p {
@@ -34,6 +34,6 @@ const [firstProvider, secondProvider] = DNS_SERVICES
 }
 
 .imprint-mark {
-  font-size: 1.9rem;
+  font-size: var(--ds-text-3xl);
 }
 </style>

@@ -52,13 +52,13 @@ const [firstProvider, secondProvider] = DNS_SERVICES
 <style scoped>
 .why {
   padding: 28px 0 20px;
-  border-top: 2px solid var(--tt-red);
+  border-top: 2px solid var(--ds-spot);
 }
 
 .why-title {
   margin: 0;
   padding: 34px 0 26px;
-  border-bottom: 2px solid var(--tt-ink);
+  border-bottom: var(--ds-border-panel);
   font-size: clamp(2.9rem, 6.4vw, 6.1rem);
 }
 
@@ -80,16 +80,16 @@ const [firstProvider, secondProvider] = DNS_SERVICES
 .reason h3 {
   margin: 0;
   padding-right: 20px;
-  font-size: 2.2rem;
+  font-size: var(--ds-text-3xl);
 }
 
 .reason p {
   max-width: 60ch;
   margin: 0;
   padding-right: 36px;
-  color: var(--tt-ink-2);
-  font-size: 1.13rem;
-  line-height: 1.55;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-lg);
+  line-height: var(--ds-leading-normal);
 }
 
 .proof {
@@ -97,17 +97,17 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   flex-wrap: wrap;
   gap: 8px 22px;
   align-items: center;
-  color: var(--tt-ink-2);
-  font-size: 1.05rem;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-md);
 }
 
 .proof s {
-  color: var(--tt-ink-3);
-  text-decoration-color: var(--tt-graphite);
+  color: var(--ds-ink-3);
+  text-decoration-color: var(--ds-pencil);
 }
 
 .own {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .answers {
@@ -117,8 +117,8 @@ const [firstProvider, secondProvider] = DNS_SERVICES
 }
 
 .answers strong {
-  color: var(--tt-ink);
-  font-weight: 600;
+  color: var(--ds-ink-1);
+  font-weight: var(--ds-weight-semibold);
 }
 
 .proof-stamp {
@@ -127,11 +127,11 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   place-items: center;
   width: 74px;
   height: 46px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  color: var(--tt-ink);
-  background: var(--tt-paper-hi);
-  font-size: 1.27rem;
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-ink-1);
+  background: var(--ds-surface-raised);
+  font-size: var(--ds-text-xl);
   text-transform: none;
 }
 
@@ -150,8 +150,8 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   align-items: baseline;
   margin: 0;
   padding: 18px 0 0;
-  border-top: 2px solid var(--tt-ink);
-  color: var(--tt-ink-2);
+  border-top: var(--ds-border-panel);
+  color: var(--ds-ink-2);
 }
 
 @media (max-width: 1180px) {
@@ -169,7 +169,7 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 640px) {
   .why-title {
     padding: 26px 0 20px;
   }
@@ -180,7 +180,7 @@ const [firstProvider, secondProvider] = DNS_SERVICES
   }
 
   .reason h3 {
-    font-size: 2rem;
+    font-size: var(--ds-text-3xl);
   }
 
   .proof {

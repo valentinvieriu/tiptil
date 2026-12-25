@@ -143,7 +143,7 @@ onUnmounted(() => clearTimeout(detailsTimer))
 
 .who {
   display: flex;
-  gap: 10px;
+  gap: var(--ds-gap-inline);
   align-items: center;
   min-width: 0;
   padding-right: 18px;
@@ -155,19 +155,19 @@ onUnmounted(() => clearTimeout(detailsTimer))
 
 .name {
   display: flex;
-  gap: 9px;
+  gap: var(--ds-gap-inline);
   align-items: center;
   max-width: 100%;
   min-height: 32px;
   padding: 0;
   border: 0;
-  color: var(--tt-ink);
+  color: var(--ds-ink-1);
   background: none;
-  font-size: 1.27rem;
-  line-height: 1.25;
+  font-size: var(--ds-text-xl);
+  line-height: var(--ds-leading-snug);
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: var(--tt-hair);
+  text-decoration-color: var(--ds-rule);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 5px;
   overflow-wrap: anywhere;
@@ -175,7 +175,7 @@ onUnmounted(() => clearTimeout(detailsTimer))
 }
 
 .name:hover {
-  text-decoration-color: var(--tt-ink);
+  text-decoration-color: var(--ds-ink-1);
 }
 
 .name svg {
@@ -195,15 +195,15 @@ onUnmounted(() => clearTimeout(detailsTimer))
 
 .why {
   margin: 0;
-  color: var(--tt-ink-2);
-  font-size: 0.9rem;
-  line-height: 1.35;
+  color: var(--ds-ink-2);
+  font-size: var(--ds-text-sm);
+  line-height: var(--ds-leading-snug);
 }
 
 .tally {
   margin-left: auto;
-  color: var(--tt-ink-3);
-  font-size: 0.87rem;
+  color: var(--ds-ink-3);
+  font-size: var(--ds-text-sm);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -211,23 +211,23 @@ onUnmounted(() => clearTimeout(detailsTimer))
 
 .tally.some,
 .fold.some {
-  color: var(--tt-biro);
+  color: var(--ds-pen);
 }
 
 .fold {
   height: 36px;
   padding: 0 4px;
-  border: 1.5px solid var(--tt-ink);
-  border-radius: var(--tt-radius-stamp);
-  color: var(--tt-ink-3);
+  border: var(--ds-border-control);
+  border-radius: var(--ds-radius-stamp);
+  color: var(--ds-ink-3);
   background: none;
-  font-size: 0.87rem;
+  font-size: var(--ds-text-sm);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .fold:hover {
-  outline: 1.5px solid var(--tt-ink);
+  outline: 1.5px solid var(--ds-ink-1);
   outline-offset: 2px;
 }
 
@@ -237,7 +237,7 @@ onUnmounted(() => clearTimeout(detailsTimer))
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .minor,
   .name-row:not(.open) .fold {
     display: none;
