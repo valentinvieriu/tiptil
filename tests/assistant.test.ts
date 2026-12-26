@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { ref } from 'vue'
 import { describeStep, suggestNames } from '~/assistant/agent'
+import { requestedNames } from '~/utils/domainInput'
 import { createAssistantTools, trimReply } from '~/assistant/tools'
 import { DomainAvailabilityStatus, type DomainResult } from '~/composables/domain/types'
 import { useNameChecks } from '~/composables/useNameChecks'
@@ -35,6 +36,7 @@ const setUp = () => {
     results: ref([]),
     searched: ref([]),
     total: ref(0),
+    unchecked: ref(0),
     state: ref('done'),
     linkIgnored: ref([]),
     linkProblem: ref(undefined),
@@ -113,6 +115,40 @@ test('the model thinks, checks its names with the page, and then answers', async
   const reply = requests[1].messages.find((message: { role: string }) => message.role === 'tool')
   expect(reply.content).toContain('"free":[".dev"]')
   expect(reply.content).toContain('"taken":[".com"]')
+})
+
+test('the requested number of names limits suggestions even when the model offers more', async () => {
+  expect(requestedNames('Suggest three short names for a private mushroom notebook')).toBe(3)
+  expect(requestedNames('I want 2 domain ideas')).toBe(2)
+  expect(requestedNames('A notebook for 3 hikers')).toBeUndefined()
+  const { session, block, group } = setUp()
+  const compare = createAssistantTools(session, { block, group }, 3).compare_names!
+  const ask = (names: string[], endings = ['.com', '.dev']) => compare.execute!({ names, endings }, {} as never)
+  await ask(['taken'], ['.com'])
+  await ask(['mote', 'lumen'])
+  await ask(['pebble', 'tide'])
+  await ask(['extra'])
+  expect(block.names.map(row => row.label)).toEqual(['taken', 'mote', 'lumen', 'pebble'])
+  expect(session.checks.answers.has('tide.dev')).toBe(false)
+})
+
+test('a counted request ends with a recommendation even if the model keeps finding taken names', async () => {
+  const { session, block, group } = setUp()
+  block.text = 'Suggest three short names for a notebook'
+  const compare = (name: string) => ({
+    role: 'assistant',
+    content: '',
+    tool_calls: [{ function: { name: 'compare_names', arguments: { names: [{ name }], endings: ['.com'] } } }],
+  })
+  const requests = stubOllama(
+    [compare('hush')],
+    [compare('still')],
+    [{ role: 'assistant', content: 'Neither looks free.' }],
+  )
+  await suggestNames(session, { block, group, task: block.text, signal: new AbortController().signal })
+  expect(requests[0].messages[0].content).toContain('exactly 3 names')
+  expect(requests[2].tools?.length ?? 0).toBe(0)
+  expect(block.run?.answer).toBe('Neither looks free.')
 })
 
 test('an Ollama that does not answer is an error, not silence', async () => {

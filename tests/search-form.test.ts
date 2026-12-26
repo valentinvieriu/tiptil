@@ -32,7 +32,7 @@ test('an ending that was typed with the name joins the chosen ones', () => {
 
   expect(form.count.value).toBe(2)
   expect(form.note.value).toContain('add .co.za')
-  expect(form.submit()).toEqual({ kind: 'name', label: 'lumen' })
+  expect(form.submit()).toEqual({ kind: 'name', label: 'lumen', domain: 'lumen.co.za' })
   expect(form.orderedEndings.value).toEqual(['.com', '.co.za'])
   expect(form.name.value).toBe('lumen')
 })

@@ -1,6 +1,6 @@
 <template>
   <!-- Under the open name: one domain in full, the endings without a column, and what the name needs next. -->
-  <section class="details" :aria-label="`Results for ${label}`">
+  <section v-if="session.form.endings.value.length" class="details" :aria-label="`Results for ${label}`">
     <CheckNotices :session="session" class="notices" />
 
     <DomainDetails v-if="shown" :key="label" :session="session" :result="shown" />
@@ -39,8 +39,8 @@
       </div>
     </div>
 
-    <footer class="part ledger">
-      <p><strong>{{ summarizeResults(openResults) }}.</strong> {{ describeCheck(openResults) }}</p>
+    <footer v-if="openResults.length && !isOpenChecking" class="part ledger">
+      <p><strong>{{ summarizeResults(openResults, skipped) }}.</strong> {{ describeCheck(openResults) }}</p>
       <div class="ledger-actions">
         <Button v-if="askableCount > 1 || isBatchRunning" class="tt-link" :disabled="isBusy" @click="askAll">
           <span v-if="isBatchRunning" class="tt-spinner" aria-hidden="true"></span>
@@ -63,7 +63,8 @@ import { describeCheck, getDomainTld } from '~/utils/resultPresentation'
 
 const props = defineProps<{ session: PageSession; label: string }>()
 
-const { openResults, isOpenChecking, selected, settleSelection, askable, askAll, checks, naming } = props.session
+const { openResults, skipped, isOpenChecking, selected, settleSelection, askable, askAll, checks, naming } =
+  props.session
 const { isBatchRunning } = props.session.lookups
 const { isAssistantReady } = props.session.settings
 
@@ -76,10 +77,16 @@ const shown = computed(() => checks.answers.get(selected.value))
 
 const folds = computed(() =>
   props.session.sheet.layout.value.folds.map(fold => {
-    const { free, unsure, waiting } = countTones(fold.tlds.map(tld => checks.getTone(`${props.label}${tld}`)))
+    const { free, unsure, waiting, skipped } = countTones(fold.tlds.map(tld => checks.getTone(`${props.label}${tld}`)))
     const summary = waiting
       ? 'asking DNS…'
-      : [`${free} free`, unsure ? `${unsure} unsure` : ''].filter(Boolean).join(', ')
+      : [
+          free || !skipped ? `${free} free` : '',
+          unsure ? `${unsure} unsure` : '',
+          skipped ? `${skipped} not checked` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
     return { ...fold, summary }
   }),
 )
@@ -87,13 +94,13 @@ const folds = computed(() =>
 // --- What the name needs next ---
 
 const groups = computed(() => groupResults(openResults.value))
-const isMostlyTaken = computed(
-  () => openResults.value.length > 0 && groups.value.taken.length * 2 >= openResults.value.length,
-)
+const isMostlyTaken = computed(() => !skipped.value && groups.value.taken.length * 2 > openResults.value.length)
 const hasSuggestions = computed(() =>
   props.session.sheet.blocks.value.some(block => block.kind === 'ideas' && block.like === props.label),
 )
-const canSuggest = computed(() => isAssistantReady.value && !hasSuggestions.value && !naming.isBusy.value)
+const canSuggest = computed(
+  () => isAssistantReady.value && !skipped.value && !hasSuggestions.value && !naming.isBusy.value,
+)
 const needsHelp = computed(
   () => isMostlyTaken.value && !isOpenChecking.value && (canSuggest.value || !isAssistantReady.value),
 )
@@ -130,6 +137,10 @@ const askAllLabel = computed(() => {
   border: var(--ds-border-control);
   border-radius: var(--ds-radius-note);
   background: var(--ds-surface-raised);
+}
+
+.details:empty {
+  display: none;
 }
 
 .notices {

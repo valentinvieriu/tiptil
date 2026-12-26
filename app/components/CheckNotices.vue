@@ -1,7 +1,7 @@
 <template>
-  <div v-if="checkError || skipped > 0 || unanswered > 1">
+  <div v-if="!hasListNotice && (checkError || skipped > 0 || unanswered > 1)">
     <PageNotice v-if="checkError" tone="danger" role="alert">
-      <strong>The check stopped with an error.</strong> {{ checkError }}
+      <strong>{{ checkError }}</strong>
       <template #action><Button class="tt-link" @click="rerun()">try again</Button></template>
     </PageNotice>
 
@@ -31,6 +31,13 @@ import { getMarkLook, getResultTone, getUnsureCause, joinNames } from '~/utils/r
 const props = defineProps<{ session: PageSession }>()
 
 const { checkError, wasCancelled, skipped, silentProviders, isOpenChecking, openResults, rerun } = props.session
+
+const hasListNotice = computed(
+  () =>
+    props.session.searched.value.length > 1 &&
+    props.session.searched.value.includes(props.session.openName.value) &&
+    (checkError.value || props.session.unchecked.value),
+)
 
 const unanswered = computed(() =>
   isOpenChecking.value

@@ -2,7 +2,8 @@
   <!-- The marks as they look on the sheet, each with its name. -->
   <ul class="marks tt-caps" aria-label="What the marks mean">
     <li v-for="(tone, index) in tones" :key="tone">
-      <span class="mark" :class="getMarkLook(tone)" aria-hidden="true">
+      <span v-if="tone === 'skipped'" class="missing" aria-hidden="true"></span>
+      <span v-else class="mark" :class="getMarkLook(tone)" aria-hidden="true">
         <CatalogMark :tone="tone" :variant="index" still class="mark-pen" />
       </span>
       {{ TONE_LABELS[tone] }}
@@ -13,7 +14,7 @@
 <script setup lang="ts">
 import { TONE_LABELS, getMarkLook, type ResultTone } from '~/utils/resultPresentation'
 
-defineProps<{ tones: ResultTone[] }>()
+defineProps<{ tones: (ResultTone | 'skipped')[] }>()
 </script>
 
 <style scoped>
@@ -31,6 +32,13 @@ defineProps<{ tones: ResultTone[] }>()
   display: inline-flex;
   gap: var(--ds-gap-group);
   align-items: center;
+}
+
+.missing {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ds-pencil);
 }
 
 .mark {

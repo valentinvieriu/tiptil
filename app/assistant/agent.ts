@@ -3,16 +3,20 @@ import { createOllama } from 'ai-sdk-ollama/browser'
 import type { NamingTask } from '~/composables/useNaming'
 import type { SearchSession } from '~/composables/useSearchSession'
 import { ASSISTANT_CONTEXT_TOKENS, MAX_ASSISTANT_STEPS } from '~/config/appConfig'
+import { requestedNames } from '~/utils/domainInput'
 import { createAssistantTools } from './tools'
 
-const INSTRUCTIONS = `You find names for the visitor of tiptil, a page that checks which domain names are still free. The visitor typed something in the search field. This is one search, not a conversation: never ask a question. If something is unclear, choose the most likely meaning.
+const instructions = (
+  limit?: number,
+) => `You find names for the visitor of tiptil, a page that checks which domain names are still free. The visitor typed something in the search field. This is one search, not a conversation: never ask a question. If something is unclear, choose the most likely meaning.
 
 How you work:
-- Think of 8 to 10 names that fit, in different styles, and do not build more than two of them on the same word. Good names are short, easy to say, and easy to spell after hearing them once.
+- Think of ${limit ? `exactly ${limit}` : '8 to 10'} names that fit, in different styles, and do not build more than two of them on the same word. Good names are short, easy to say, and easy to spell after hearing them once.
 - The visitor reads your thoughts while waiting. Keep them short: one or two sentences about what matters, then the names. Do not count letters or words.
 - Call compare_names with all of them in one call, each with a reason of a few words. The page shows every name with a free ending.
 - Real words and obvious compounds are almost always taken with .com. Prefer invented words, unusual blends and rare words.
-- If fewer than 4 names have a free ending, try once or twice more with new names in another style.
+- ${limit ? `The visitor wants ${limit} suggestions. Try replacements only once, and only for names without a free or unsure ending. Stop when you have ${limit} choices, or after two rounds even if there are fewer.` : 'If fewer than 4 names have a free ending, try once or twice more with new names in another style.'}
+- Speak only about the names from this request. Leave earlier suggestions out of your answer.
 - Then answer in one or two short sentences: which name is your favourite, and why. The page shows the names already, so do not list them.
 
 What you must not get wrong:
@@ -69,14 +73,22 @@ export const suggestNames = async (
   if (!run) return
   const { url, model, thinks } = session.settings.assistant.value
   const ollama = createOllama({ baseURL: url })
+  const limit = block.like ? undefined : requestedNames(block.text)
   const agent = new ToolLoopAgent({
     // A model that cannot think rejects the option, so it is left out then.
     model: ollama(model, { ...(thinks ? { think: true } : {}), options: { num_ctx: ASSISTANT_CONTEXT_TOKENS } }),
-    instructions: `${INSTRUCTIONS}\n\nOn the page now:\n${describePage(session)}`,
-    tools: createAssistantTools(session, { block, group }),
+    instructions: `${instructions(limit)}\n\nOn the page now:\n${describePage(session)}`,
+    tools: createAssistantTools(session, { block, group }, limit),
     stopWhen: isStepCount(MAX_ASSISTANT_STEPS),
-    // Old thoughts only fill the model's memory.
-    prepareStep: ({ messages }) => ({ messages: pruneMessages({ messages, reasoning: 'before-last-message' }) }),
+    // Leave room for an answer even if the model keeps trying to replace taken names.
+    prepareStep: ({ messages, stepNumber, steps }) => {
+      const rounds = steps.filter(step => step.toolCalls.some(call => call.toolName === 'compare_names')).length
+      const finish = stepNumber === MAX_ASSISTANT_STEPS - 1 || (limit && rounds >= 2)
+      return {
+        messages: pruneMessages({ messages, reasoning: 'before-last-message' }),
+        ...(finish ? { activeTools: [] } : {}),
+      }
+    },
   })
 
   const { stream } = await agent.stream({ prompt: task, abortSignal: signal })

@@ -9,7 +9,7 @@ const ENDINGS_KEY = 'tiptil:endings'
 // One name, a list of names, or a text with spaces: a description, or a name of
 // several words.
 export type SearchRequest =
-  | { kind: 'name'; label: string }
+  | { kind: 'name'; label: string; domain?: string }
   | { kind: 'list'; labels: string[] }
   // The names that its words give when they are joined.
   | { kind: 'phrase'; text: string; labels: string[] }
@@ -169,9 +169,10 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
       return { kind: 'list', labels: listed.value }
     }
 
+    const suffix = knownSuffix.value
     name.value = parsed.value.label
     attempted.value = false
-    return { kind: 'name', label: name.value.toLowerCase() }
+    return { kind: 'name', label: name.value, domain: suffix ? name.value + suffix : undefined }
   }
 
   // Set when a link, not the visitor, changed the endings, so opening a
@@ -197,6 +198,19 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
 
   /** Adds endings that a tool asked for. The visitor did not choose them, so they are not remembered. */
   const addEndings = (tlds: string[]) => fill({ tlds: Array.from(new Set([...endings.value, ...tlds])) })
+
+  // A comparison can add a column without changing the last search or its link.
+  const beforeComparison = ref<string[]>()
+  const searchEndings = computed(() => beforeComparison.value ?? orderedEndings.value)
+  const useAllEndings = () => {
+    beforeComparison.value = undefined
+  }
+  watch(endings, useAllEndings, { flush: 'sync' })
+  const addComparedEndings = (tlds: string[]) => {
+    const current = searchEndings.value
+    addEndings(tlds)
+    if (current.length !== endings.value.length) beforeComparison.value = current
+  }
 
   /** Reads the endings this device remembers and keeps them up to date. Call it once mounted. */
   const remember = () => {
@@ -237,6 +251,9 @@ export const useSearchForm = ({ canSuggest = ref(false) }: { canSuggest?: Ref<bo
     submit,
     fill,
     addEndings,
+    addComparedEndings,
+    searchEndings,
+    useAllEndings,
     remember,
   }
 }

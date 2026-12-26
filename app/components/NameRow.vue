@@ -14,7 +14,12 @@
           </Button>
           <p v-if="why" class="why">{{ why }}</p>
         </div>
-        <Button v-if="tally.waiting > 0 && isOpen" class="tt-link" @click="session.stop()">stop</Button>
+        <Button
+          v-if="tally.waiting > 0 && isOpen && session.searched.value.length < 2"
+          class="tt-link"
+          @click="session.stop()"
+          >stop</Button
+        >
         <span class="tally tt-caps" :class="{ some: tally.free > 0 && !tally.waiting }">{{
           describeTally(tally)
         }}</span>
@@ -92,7 +97,7 @@ const tally = computed(() => countTones(orderedEndings.value.map(toneOf)))
 const folds = computed(() =>
   layout.value.folds.map(fold => {
     const counts = countTones(fold.tlds.map(toneOf))
-    const text = counts.waiting > 0 ? '…' : counts.skipped === counts.total ? 'look up' : describeTally(counts)
+    const text = counts.waiting > 0 ? '…' : counts.skipped ? 'look up' : describeTally(counts)
     return { ...fold, free: counts.free, text }
   }),
 )

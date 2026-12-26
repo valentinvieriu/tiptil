@@ -132,6 +132,15 @@ test('a name leaves the sheet with the names like it, and comes back in its plac
   expect(sheet.labels.value).toEqual(['pebble', ...before])
 })
 
+test('undo keeps a grouped name that has since been searched for on its own exactly once', async () => {
+  const { sheet } = setUp()
+  await sheet.compare([{ name: 'lumen' }, { name: 'tide' }])
+  const undo = sheet.removeName('lumen')
+  sheet.addSearched(['lumen'])
+  undo()
+  expect(sheet.labels.value).toEqual(['lumen', 'tide'])
+})
+
 test('names like a removed one go with it, however deep', async () => {
   const { sheet } = setUp()
   sheet.addSearched(['lumen', 'tide'])
@@ -208,13 +217,25 @@ test('two words are checked joined as well, before the model answers', async () 
   expect(checked[0]).toEqual(['quietbackup.io', 'quietbackup.dev', 'quiet-backup.io', 'quiet-backup.dev'])
 })
 
-test('when Ollama does not answer, the page says so and checks the words', async () => {
-  const { naming, ideas } = setUpNaming([], async () => {
+test('when Ollama fails, retry sends the description only to the model', async () => {
+  const { naming, checked, tasks, ideas } = setUpNaming([], async () => {
     throw new TypeError('Failed to fetch')
   })
   await naming.suggest('a quiet backup tool for hobby developers')
   expect(ideas()?.run).toMatchObject({ phase: 'done', problem: 'Your Ollama does not answer.' })
-  expect(ideas()?.names.map(({ label }) => label)).toEqual(['quietbackup', 'backuptool', 'hobbydevelopers'])
+  expect(ideas()?.names).toEqual([])
+  expect(checked).toEqual([])
+  await naming.retry(ideas()!)
+  await naming.suggest('a quiet backup tool for hobby developers')
+  expect(tasks).toHaveLength(3)
+  expect(tasks.every(task => task.task === tasks[0]!.task)).toBe(true)
+  expect(checked).toEqual([])
+})
+
+test('a request for three names is not itself a name to check with DNS', async () => {
+  const { naming, checked } = setUpNaming([], async () => {})
+  await naming.suggest('three short names')
+  expect(checked).toEqual([])
 })
 
 test('a stop ends the run without a trace when there are no names yet', async () => {
@@ -286,7 +307,7 @@ test('names like a taken one stand under it, in two groups', async () => {
     await sheet.compare([{ name: 'lumenly' }, { name: 'solenne' }], undefined, { block, group })
   })
   await naming.suggestLike('lumen', ['.blog'])
-  expect(tasks[0]!.task).toContain('Only these endings are free: .blog.')
+  expect(tasks[0]!.task).toContain('Likely free endings include .blog.')
   expect(ideas()?.like).toBe('lumen')
   const groupOf = Object.fromEntries(ideas()!.names.map(({ label, group }) => [label, group]))
   expect(groupOf).toMatchObject({ getlumen: 'Close to yours', lumenly: 'Close to yours', solenne: 'Same feel' })

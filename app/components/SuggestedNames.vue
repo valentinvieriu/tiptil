@@ -28,12 +28,27 @@
       </div>
 
       <template v-else>
-        <p v-if="block.run.problem" class="says">
-          <strong>{{ block.run.problem }}</strong>
-          {{ hasOwnWords ? 'tiptil checked your words, joined.' : '' }}
-          <Button class="note-link" @click="openPanel({ name: 'settings' })">Look at the settings</Button>
-        </p>
+        <div v-if="block.run.problem" class="says">
+          <p role="alert"><strong>{{ block.run.problem }}</strong></p>
+          <div v-if="isAssistantReady" class="names-foot" data-agent-hidden>
+            <Button class="tt-btn tt-btn-sm" :disabled="naming.isBusy.value" @click="naming.retry(block)"
+              >Try Ollama again</Button
+            >
+            <Button class="tt-link" @click="openPanel({ name: 'settings' })">Settings</Button>
+          </div>
+          <template v-if="fallback.length">
+            <p>You can send these joined words to public DNS instead. <strong>{{ joinNames(fallback) }}</strong></p>
+            <Button
+              class="tt-link"
+              data-agent-confirm="Sends words from your description to public DNS"
+              :aria-label="`look up these names with DNS for ${block.text}`"
+              @click="session.run(fallback.join(', '))"
+              >look up these names with DNS</Button
+            >
+          </template>
+        </div>
         <p v-else-if="answer.length" class="says">
+          <strong v-if="block.run.asked in MORE_NAMES" class="tt-caps">For “{{ block.run.asked }}” · </strong>
           <template v-for="(part, index) in answer" :key="index">
             <strong v-if="part.isName" class="mono">{{ part.text }}</strong>
             <template v-else>{{ part.text }}</template>
@@ -51,12 +66,14 @@
       </template>
     </div>
 
-    <template v-for="group in groups" :key="group.title">
-      <h3 v-if="group.title" class="group-title tt-caps">{{ group.title }}</h3>
-      <NameRow v-for="item in group.names" :key="item.label" :session="session" :label="item.label" :why="item.why" />
-    </template>
-    <template v-if="isRunning">
-      <div v-for="index in blankRows" :key="index" class="sheet-row blank" aria-hidden="true"></div>
+    <template v-if="!reportOnly">
+      <template v-for="group in groups" :key="group.title">
+        <h3 v-if="group.title" class="group-title tt-caps">{{ group.title }}</h3>
+        <NameRow v-for="item in group.names" :key="item.label" :session="session" :label="item.label" :why="item.why" />
+      </template>
+      <template v-if="isRunning">
+        <div v-for="index in blankRows" :key="index" class="sheet-row blank" aria-hidden="true"></div>
+      </template>
     </template>
 
     <footer v-if="canAskMore || hopeless.length" class="names-foot">
@@ -72,41 +89,41 @@
         </Button>
       </template>
       <p v-if="hopeless.length">
-        Nothing free {{ hopelessScope }}:
+        {{
+          partiallyChecked ? 'No free ending found so far. Open a name to try more endings.' : 'No free endings found.'
+        }}
         <!-- Opening one checks its other endings. -->
         <Button
           v-for="label in hopeless"
           :key="label"
           class="hopeless mono"
+          :class="{ partial: partiallyChecked }"
           :aria-label="`open ${label}`"
           @click="session.toggleName(label)"
           >{{ label }}</Button
         >
       </p>
     </footer>
-    <p v-if="offersAssistant" class="says">
-      To get new names from a description,
-      <Button class="note-link" @click="openPanel({ name: 'settings' })">connect your own AI model</Button>.
-    </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import type { NamesBlock, SheetName } from '~/composables/useNameSheet'
-import { MORE_NAMES, OWN_WORDS, SAME_FEEL, type MoreNames } from '~/composables/useNaming'
+import { MORE_NAMES, SAME_FEEL, type MoreNames } from '~/composables/useNaming'
 import type { PageSession } from '~/composables/useSearchSession'
-import { MAX_COMPARED_ENDINGS } from '~/config/appConfig'
 import { splitAnswer } from '~/utils/answerParts'
-import { isDescription } from '~/utils/domainInput'
+import { isDescription, joinWords } from '~/utils/domainInput'
 import { isPanelOpen, openPanel, togglePanel, type PanelView } from '~/utils/panel'
-import { isFreeTone, joinNames } from '~/utils/resultPresentation'
+import { joinNames } from '~/utils/resultPresentation'
 
 const props = defineProps<{
   session: PageSession
   block: NamesBlock
   // It stands under the row of the name that it is like.
   nested?: boolean
+  // In a sorted sheet the rows stand on their own.
+  reportOnly?: boolean
 }>()
 
 const HEADINGS: Record<NamesBlock['kind'], string> = {
@@ -122,35 +139,22 @@ const { naming, checks, sheet, form, openName } = props.session
 const { isAssistantReady } = props.session.settings
 
 const isRunning = computed(() => naming.isRunning(props.block))
-const heading = computed(() => (props.nested ? 'Names like' : HEADINGS[props.block.kind]))
+const heading = computed(() => (props.block.like ? 'Names like' : HEADINGS[props.block.kind]))
 const title = computed(() => `${heading.value} ${props.block.text}`.trim())
 
 // --- Which names get a row ---
 
-type Verdict = 'show' | 'wait' | 'hopeless'
-
-/** A suggestion gets a row when it has a free ending, or when DNS cannot rule that out. */
-const judge = (label: string): Verdict => {
-  if (props.block.kind !== 'ideas' || openName.value === label) return 'show'
-  const tones = form.orderedEndings.value
-    .map(tld => checks.getTone(`${label}${tld}`))
-    .filter(tone => tone !== 'skipped')
-  if (tones.some(isFreeTone)) return 'show'
-  if (tones.includes('pending')) return 'wait'
-  return tones.length === 0 || tones.some(tone => tone === 'unclear' || tone === 'error') ? 'show' : 'hopeless'
-}
+const judge = (label: string) =>
+  props.block.kind === 'ideas' && openName.value !== label ? sheet.suggestionState(label) : 'show'
 
 const verdicts = computed(() => new Map(props.block.names.map(({ label }) => [label, judge(label)])))
 const hopeless = computed(() =>
   props.block.names.flatMap(({ label }) => (verdicts.value.get(label) === 'hopeless' ? [label] : [])),
 )
 // Only the first few endings were asked about, so the line must not claim more.
-const hopelessScope = computed(() => {
-  const asked = form.orderedEndings.value.filter(tld =>
-    hopeless.value.some(label => checks.getTone(`${label}${tld}`) !== 'skipped'),
-  )
-  return asked.length > MAX_COMPARED_ENDINGS ? `with ${asked.length} endings` : `with ${joinNames(asked)}`
-})
+const partiallyChecked = computed(() =>
+  hopeless.value.some(label => form.orderedEndings.value.some(tld => checks.getTone(label + tld) === 'skipped')),
+)
 const shown = computed(() => props.block.names.filter(({ label }) => verdicts.value.get(label) === 'show'))
 
 // What was asked for last stands on top. "Close to yours" stays above "Same feel".
@@ -171,10 +175,14 @@ const thoughts = computed<PanelView | null>(() =>
   !isRunning.value && props.block.run?.thoughts.trim() ? { name: 'thoughts', block: props.block } : null,
 )
 const answer = computed(() => splitAnswer(props.block.run?.answer ?? '', sheet.labels.value))
-const hasOwnWords = computed(() => props.block.names.some(({ group }) => group === OWN_WORDS))
-const canAskMore = computed(() => props.block.kind === 'ideas' && isAssistantReady.value && !naming.isBusy.value)
-const offersAssistant = computed(
-  () => props.block.kind === 'words' && !isAssistantReady.value && isDescription(props.block.text),
+const fallback = computed(() => {
+  const { text, like, names, run } = props.block
+  if (!run?.problem || like || names.length || !isDescription(text) || !form.endings.value.length) return []
+  const labels = joinWords(text)
+  return labels.every(sheet.has) ? [] : labels
+})
+const canAskMore = computed(
+  () => props.block.kind === 'ideas' && !props.block.run?.problem && isAssistantReady.value && !naming.isBusy.value,
 )
 
 const announcement = computed(() => {
@@ -340,6 +348,10 @@ watch(isRunning, async () => {
   text-decoration-color: var(--ds-pencil);
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+.hopeless.partial {
+  text-decoration: underline;
 }
 
 .hopeless:hover {

@@ -53,12 +53,14 @@ In a browser with WebMCP (`document.modelContext`, a W3C draft), the page offers
 | Tool | Input | What it does |
 | --- | --- | --- |
 | `check_domains` | `name` (required), `tlds` (list), `groups` (list) | Starts a search, as a link does, and waits up to 90 seconds for the results. The rules for `name`, `tlds` and `groups` are the same as in a link. |
-| `compare_names` | `names` (required, a list of `{ "name": "lumen", "why": "short, means light" }`), `endings` (list) | Checks up to 12 names at once with the same few endings (up to 6), and puts each one on the page as a row. Use it to find out which of your name ideas are still free. The page shows `why` next to the name. It does not change the current search. |
+| `compare_names` | `names` (required, a list of `{ "name": "lumen", "why": "short, means light" }`), `endings` (list) | Checks up to 12 names at once with the same few endings (up to 6), and puts each one on the page as a row. Use it to find out which of your name ideas are still free. The page shows `why` next to the name. It can add columns to the sheet. The current search and its URL keep their original endings until the visitor changes them or starts a new search. |
 | `get_results` | `statuses` (optional list, such as `["free"]`) | Returns the results of the last search, whether an agent or the visitor started it. It has `name`, or `names` when the search was for a list. Use it to wait while `state` is `checking` or `verifying`. |
 | `verify_with_registry` | `domains` (optional list) | Asks the registries (RDAP) about `free` and `unclear` names. Without `domains`, it asks about every such name of the last search whose registry offers a lookup. If the visitor has not agreed for good, the page asks them and the tool waits up to 2 minutes. If they decline, no registry is contacted. If they agreed for good, the page asks about the first 10 free and unsure domains of each search by itself, so you may not need this tool. A name becomes `confirmed`, `taken`, `expiring` or `reserved`. The page asks each registry server about one name at a time, so many names take a while. If a registry does not answer, the name keeps its status, and the page asks that registry no more in this batch. Ask again later, not at once. |
 | `save_domains` | `domains` (required list) | Saves domains from the page in the visitor's list on this device. Use it only when the visitor asks for it. |
 
-Each tool returns JSON with `ok` (`false` when the page could not do what was asked), `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `label`, `reason`, and, where it applies:
+Search reports count all selected name and ending combinations in `requested`, including endings in folded columns. `checked` counts answers, and `unchecked` counts gaps without an answer or a pending lookup. A status filter leaves those counts alone.
+
+The search tools return JSON with `ok` (`false` when the page could not do what was asked), `state` (the same values as `data-check` below), a `note`, `counts`, and `results`. Each result has `domain`, `status` (the same values as `data-status` below), `label`, `reason`, and, where it applies:
 
 - `unsure_cause`: for `unclear` names. `no-answer` means that a DNS service did not answer, so run the check again. `cannot-tell` means that DNS cannot decide it, so ask the registry or a registrar.
 - `registry`: `lookup` (if the registry offers a lookup), `answer` (`found`, `not_found`, `error`, `rate_limited` or `unsupported`), `phase` (`redemption`, `pending-delete` or `on-hold`), `expiry_date` (the day on which the registration ends or ended, not the day on which the name becomes free), and `note` (the words of the registry about a reserved name).
@@ -85,8 +87,11 @@ A step finds a control by any whole words in its label. These labels stay the sa
 | `choose endings` | `press` | Opens the panel with the list of endings, or closes it. |
 | `Chosen endings` | `setValue`, with a list | The exact endings to check, with the dot. It is in that panel. |
 | `Popular`, `Country`, `Modern` | `setPressed` | Adds or removes a whole group of endings. They are in the same panel. |
-| `check` | `press` | Starts the check. The step ends when all results are in (or after 15 seconds, while the check goes on). With the same name in the field, it checks everything again. |
+| `check` | `press` | Starts the check. The step ends after the current batches (or after 15 seconds, while the check goes on). With the same name in the field, it checks everything again. |
 | `stop` | `press` | Stops a running check. |
+| `look up the rest` | `press` | Finishes missing checks across the search or on an open row. |
+| `retry search` | `press` | Retries the missing domains after a failed list search. |
+| `stop the suggestions` | `press` | Stops the current model request, including while sorted. |
 | `open lumen` | `press` | Opens the row of a name, or closes it. One row is open at a time. Below it stands one domain in full: the answer, the evidence and the next step. |
 | `Endings of lumen` | `press`, with an ending such as `[".io"]` | The marks of the open row. It shows that domain below the row. |
 | `More endings for lumen` | `press`, with an ending | The marks of the endings that share a column. There is one such control for each group, and its label goes on with the first and the last ending. |
@@ -112,7 +117,9 @@ One `act` call can run a whole search:
 
 Then `get_results` returns the answers. For more than about 30 endings, use `check_domains` and `get_results`: `act` also lists every new button on the page, so its reply gets long.
 
-Two things stay with the visitor:
+The following choices stay with the visitor.
+
+- **Sending words from a description to DNS after the model fails.** The page previews the joined words. Only the visitor can approve the lookup.
 
 - **Agreeing to ask a registry.** The step fails with "Needs a person". Tell the visitor what the question says, and let them press a button: "yes, after each search" or "only this time". An agent can press "not now". The switch in the settings is for the visitor as well.
 - **Opening a registrar or another site.** These links are not in the list of controls. `get_results` has the address in `next_step`.
@@ -133,7 +140,8 @@ The sheet has a `data-check` attribute with the state of the last search:
 - `checking`: the check is running. Wait.
 - `verifying`: the registry lookups are running. Wait.
 - `awaiting-consent`: the page waits for the visitor to agree to the registry lookups.
-- `done`: all results are on the page.
+- `partial` means some selected domains have no result. This can happen after adding endings or after a long list starts with a few endings. Press `look up the rest` to finish.
+- `done` means every domain in the current search has a result.
 - `cancelled`: the visitor stopped the check. Some endings were not checked.
 - `error`: the check stopped with an error.
 - `invalid`: the link could not start a check. The name is not valid (the form shows why), or the link has no ending that tiptil checks.

@@ -109,8 +109,25 @@ const splitWords = (text: string): string[] =>
     .map(word => word.replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, ''))
     .filter(Boolean)
 
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+
+// Keep unrelated numbers such as "a notebook for 3 hikers" out of the limit.
+const NAME_COUNT = new RegExp(
+  String.raw`\b(\d{1,2}|${NUMBERS.join('|')})\s+` +
+    String.raw`(?:(?:short|shorter|catchy|unique|playful|creative|brand|domain|business|company|project|product|app|website|new|different|possible|available|good|great|memorable|fun)\s+){0,4}` +
+    String.raw`(?:names?|ideas?|options?|suggestions?|domains?|alternatives?)\b`,
+  'i',
+)
+
+export const requestedNames = (text: string): number | undefined => {
+  const word = NAME_COUNT.exec(text)?.[1]?.toLowerCase()
+  if (!word) return undefined
+  return Number(word) || NUMBERS.indexOf(word) + 1 || undefined
+}
+
 /** True for a text that describes something, and is not just a name with spaces. */
-export const isDescription = (text: string): boolean => splitWords(text).length > MAX_WORDS_IN_NAME
+export const isDescription = (text: string): boolean =>
+  splitWords(text).length > MAX_WORDS_IN_NAME || requestedNames(text) !== undefined
 
 /**
  * The names that a text with spaces can give without any help: "quiet backup"

@@ -74,13 +74,19 @@ export const useNameChecks = ({
         toAsk.forEach(domain => waiting.get(domain) === run && waiting.delete(domain))
         resolve()
       }
-      toAsk.forEach(domain => waiting.set(domain, run))
+      for (const domain of toAsk) {
+        waiting.set(domain, run)
+        // A stopped or failed refresh must not pass off the old answer as a new one.
+        answers.delete(domain)
+        cache.forget(domain)
+      }
       // At once, so a new check of the same domains does not wait for this one.
       signal?.addEventListener('abort', release, { once: true })
       try {
         await check(toAsk, {
           signal,
           onResult: fromDns => {
+            if (waiting.get(fromDns.domain) !== run) return
             const result = settle({ ...fromDns, checkedAt: Date.now() })
             cache.set(result)
             answers.set(result.domain, result)

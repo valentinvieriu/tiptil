@@ -20,7 +20,11 @@ export interface LinkState extends UrlView {
  * so any search can be shared. Each search is a step in the browser's history,
  * so Back returns to the one before. Format: utils/urlState.ts and public/llms.txt.
  */
-export const useSearchLink = (state: Ref<LinkState | null>, open: (request: UrlRequest) => void) => {
+export const useSearchLink = (
+  state: Ref<LinkState | null>,
+  open: (request: UrlRequest) => void,
+  invalid: Ref<boolean>,
+) => {
   let isReady = false
   let lastWritten = ''
   // The search that the current history entry holds.
@@ -28,6 +32,9 @@ export const useSearchLink = (state: Ref<LinkState | null>, open: (request: UrlR
   let writeTimer: ReturnType<typeof setTimeout> | undefined
 
   const write = (hash: string, search: number | undefined) => {
+    // Keep an invalid link intact. Dropping its unsupported endings would
+    // silently start a different search with the default endings on reload.
+    if (invalid.value) return
     // The page without a search is no place to go back to, so the first one replaces it.
     const isNewEntry = isStateHash(location.hash) && search !== entry
     entry = search

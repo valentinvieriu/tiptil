@@ -8,14 +8,35 @@
       </Switch>
       <FieldLabel class="switch-label">Suggest names with my AI model</FieldLabel>
       <FieldDescription class="switch-note">
-        The model runs in <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a>, a free
-        program on your own computer. What you write goes there and to nobody else. tiptil checks each suggested name
-        through DNS, like any other.
+        Run <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> on this device with a
+        local model that supports tools. Your description goes to the Ollama address you connect to. Your browser checks
+        candidate domains through public DNS.
       </FieldDescription>
     </Field>
 
     <template v-if="assistant.enabled">
-      <form class="connect" @submit.prevent="connect">
+      <div ref="setup" class="fix">
+        <p>Allow this site in Ollama’s CORS settings. If your browser asks, allow access to this device.</p>
+        <PageNotice v-if="problem === 'refused'" tone="danger" role="alert">
+          <strong>{{ PROBLEMS.refused.title }}</strong> {{ PROBLEMS.refused.body }}
+        </PageNotice>
+        <Collapsible v-model:open="showSetup">
+          <CollapsibleTrigger class="tt-link">How to allow this site</CollapsibleTrigger>
+          <CollapsiblePanel>
+            <p>If you run Ollama in a terminal, stop it first. Then start it with this command.</p>
+            <CopyLine label="Copy terminal command" :text="`OLLAMA_ORIGINS=&quot;${origin}&quot; ollama serve`" />
+            <p>For the Mac app, run this in Terminal, then fully quit and reopen Ollama.</p>
+            <CopyLine label="Copy Mac app command" :text="`launchctl setenv OLLAMA_ORIGINS &quot;${origin}&quot;`" />
+            <p>
+              On Windows or Linux,
+              <a href="https://docs.ollama.com/faq" target="_blank" rel="noopener noreferrer">set OLLAMA_ORIGINS</a>
+              to <code>{{ origin }}</code> and restart Ollama.
+            </p>
+            <p>Press Connect, then choose a model.</p>
+          </CollapsiblePanel>
+        </Collapsible>
+      </div>
+      <form class="connect" @submit.prevent="connect()">
         <Field class="address" :invalid="problem === 'bad-address' || undefined">
           <FieldLabel class="field-label tt-caps">Ollama address</FieldLabel>
           <Input
@@ -29,70 +50,66 @@
             :placeholder="DEFAULT_OLLAMA_URL"
           />
         </Field>
-        <Button type="submit" class="tt-btn" :disabled="isConnecting" @click.prevent="connect">
+        <Button type="submit" class="tt-btn" :disabled="isConnecting" @click.prevent="connect()">
           <span v-if="isConnecting" class="tt-spinner" aria-hidden="true"></span>
           {{ isConnecting ? 'connecting' : 'connect' }}
         </Button>
       </form>
 
-      <PageNotice v-if="isElsewhere" tone="warn">
-        <strong>This address is not on this computer.</strong> What you write goes there.
+      <p v-if="!isElsewhere" class="small">On a phone, localhost means the phone itself.</p>
+      <PageNotice v-else tone="warn">
+        <strong>This address is on another device.</strong> If you connect, your descriptions will go there.
       </PageNotice>
 
-      <div role="status" class="outcome">
-        <PageNotice v-if="isConnecting && isSlow">
-          Your browser may ask if this page can reach apps on your device. tiptil needs that to reach Ollama.
-        </PageNotice>
+      <div ref="outcome" class="outcome">
+        <div role="status">
+          <PageNotice v-if="isConnecting && isSlow">
+            Your browser may ask if this page can reach apps on your device. Allow access to reach Ollama.
+          </PageNotice>
+          <PageNotice v-else-if="problem && problem !== 'refused'" tone="danger">
+            <strong>{{ PROBLEMS[problem].title }}</strong> {{ PROBLEMS[problem].body }}
+          </PageNotice>
+          <PageNotice v-else-if="connection?.ok && !options.length" tone="warn">
+            <strong>No compatible local models found.</strong> Install a model that supports tools and connect again.
+          </PageNotice>
+          <p v-else-if="options.length" class="note">
+            {{ options.length }} compatible {{ options.length === 1 ? 'model' : 'models' }} found. Try a description in
+            the search field to test suggestions.
+          </p>
+          <p v-else-if="edited && !isConnecting && !problem" class="note">Connect to test this address.</p>
+        </div>
 
-        <PageNotice v-else-if="problem" tone="danger">
-          <strong>{{ PROBLEMS[problem].title }}</strong> {{ PROBLEMS[problem].body }}
-        </PageNotice>
-
-        <PageNotice v-else-if="connection?.ok && !connection.models.length" tone="warn">
-          <strong>Ollama has no model that can do this.</strong> tiptil needs a model that can use tools. Install one
-          with Ollama, and connect again.
-        </PageNotice>
-      </div>
-
-      <div v-if="problem === 'refused'" class="fix">
-        <p>On a Mac with the Ollama app, run this in Terminal. Then quit Ollama and open it again:</p>
-        <CopyLine :text="`launchctl setenv OLLAMA_ORIGINS &quot;${origin}&quot;`" />
-        <p>If you start Ollama in a terminal yourself:</p>
-        <CopyLine :text="`OLLAMA_ORIGINS=&quot;${origin}&quot; ollama serve`" />
-        <p>
-          On Windows and Linux, set the same variable
-          <a href="https://docs.ollama.com/faq" target="_blank" rel="noopener noreferrer">as Ollama describes</a>.
+        <p v-if="isAssistantReady" class="note">
+          {{ edited ? 'Still using' : 'Suggestions use' }} <strong class="mono">{{ assistant.model }}</strong> at
+          <span class="mono">{{ assistant.url }}</span>.
+          <Button v-if="edited" class="tt-link" @click="revert">Revert address</Button>
         </p>
+
+        <template v-if="options.length">
+          <Select :items="options" :value="assistant.model || null" placeholder="Choose a model" @value-change="choose">
+            <div class="model">
+              <SelectLabel class="field-label tt-caps">Model</SelectLabel>
+              <SelectTrigger class="tt-input model-trigger mono">
+                <SelectValue />
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+              </SelectTrigger>
+            </div>
+            <SelectContent class="page-popup model-list" :side-offset="8">
+              <SelectItem v-for="option in options" :key="option.value" :value="option.value" class="model-item">
+                <SelectItemText class="mono">{{ option.label }}</SelectItemText>
+                <span class="model-note">{{ option.note }}</span>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <p v-if="leftOut" class="small">{{ leftOut }}</p>
+        </template>
       </div>
-
-      <template v-if="options.length">
-        <Select :items="options" :value="assistant.model || null" placeholder="Choose a model" @value-change="choose">
-          <div class="model">
-            <SelectLabel class="field-label tt-caps">Model</SelectLabel>
-            <SelectTrigger class="tt-input model-trigger mono">
-              <SelectValue />
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
-            </SelectTrigger>
-          </div>
-          <SelectContent class="page-popup model-list" :side-offset="8">
-            <SelectItem v-for="option in options" :key="option.value" :value="option.value" class="model-item">
-              <SelectItemText class="mono">{{ option.label }}</SelectItemText>
-              <span class="model-note">{{ option.note }}</span>
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        <p v-if="leftOut" class="small">{{ leftOut }}</p>
-      </template>
-
-      <p v-if="isAssistantReady && !problem" class="note">
-        Your model is ready. Write what you want to name in the search field.
-      </p>
     </template>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useSettings } from '~/composables/useSettings'
 import { DEFAULT_OLLAMA_URL } from '~/config/appConfig'
 import {
@@ -106,8 +123,8 @@ import {
 
 const PROBLEMS: Record<OllamaProblem, { title: string; body: string }> = {
   refused: {
-    title: 'Ollama is running, but it does not accept this page.',
-    body: 'You have to allow the address of this page once.',
+    title: 'This site could not read the response.',
+    body: 'Allow this site in Ollama, then connect again.',
   },
   blocked: {
     title: 'Your browser blocks this page from reaching your device.',
@@ -127,6 +144,10 @@ const isConnecting = ref(false)
 const isSlow = ref(false)
 const connection = shallowRef<OllamaConnection>()
 const origin = ref('')
+const showSetup = ref(false)
+const setup = useTemplateRef<HTMLElement>('setup')
+const outcome = useTemplateRef<HTMLElement>('outcome')
+const edited = computed(() => address.value !== assistant.value.url)
 
 const problem = computed(() => (connection.value && !connection.value.ok ? connection.value.problem : undefined))
 const isElsewhere = computed(() => {
@@ -136,7 +157,6 @@ const isElsewhere = computed(() => {
 
 const formatSize = (bytes: number) => (bytes >= 1e9 ? `${Math.round(bytes / 1e9)} GB` : `${Math.round(bytes / 1e6)} MB`)
 
-// Before the list is loaded, the chosen model is the only one known.
 const options = computed(() => {
   if (connection.value?.ok) {
     return connection.value.models.map(({ name, size, thinks }) => ({
@@ -145,8 +165,7 @@ const options = computed(() => {
       note: [formatSize(size), thinks ? 'can think' : ''].filter(Boolean).join(' · '),
     }))
   }
-  const { model } = assistant.value
-  return model ? [{ value: model, label: model, note: '' }] : []
+  return []
 })
 
 const leftOut = computed(() => {
@@ -166,37 +185,68 @@ const choose = (name: string | null) => {
   if (model) setAssistant({ model: model.name, thinks: model.thinks })
 }
 
-const connect = async () => {
-  if (isConnecting.value) return
-  isConnecting.value = true
-  const timer = setTimeout(() => (isSlow.value = true), SLOW_MS)
-  try {
-    const found = await connectToOllama(address.value)
-    connection.value = found
-    if (!found.ok) return
+// A response belongs to the address that was tested, even if the visitor
+// edits the field, switches off suggestions or closes the panel meanwhile.
+let attempt = 0
+const reset = () => {
+  attempt++
+  connection.value = undefined
+  isSlow.value = false
+  isConnecting.value = false
+}
+watch([address, () => assistant.value.enabled], reset, { flush: 'sync' })
+onUnmounted(reset)
 
-    const url = readOllamaUrl(address.value)
-    address.value = url
+const connect = async (reveal = true) => {
+  if (isConnecting.value) return
+  reset()
+  const id = attempt
+  const draft = address.value
+  isConnecting.value = true
+  const timer = setTimeout(() => {
+    if (attempt === id) isSlow.value = true
+  }, SLOW_MS)
+  const found = await connectToOllama(draft).catch((): OllamaConnection => ({ ok: false, problem: 'not-ollama' }))
+  clearTimeout(timer)
+  if (attempt !== id) return
+  isSlow.value = false
+  isConnecting.value = false
+
+  if (found.ok && found.models.length) {
+    const url = readOllamaUrl(draft)
     const model = found.models.find(({ name }) => name === assistant.value.model) ?? suggestModel(found.models)
+    address.value = url
     setAssistant({ url, model: model?.name ?? '', thinks: model?.thinks ?? false })
-  } finally {
-    clearTimeout(timer)
-    isSlow.value = false
-    isConnecting.value = false
   }
+  connection.value = found
+  const refused = !found.ok && found.problem === 'refused'
+  if (refused) showSetup.value = true
+  if (reveal) {
+    await nextTick()
+    const target = refused ? setup.value : outcome.value
+    target?.scrollIntoView({ block: refused ? 'start' : 'nearest' })
+  }
+}
+
+const revert = () => {
+  address.value = assistant.value.url
+  return connect()
 }
 
 onMounted(() => {
   origin.value = location.origin
   address.value = assistant.value.url
   // The visitor connected before, so this asks for nothing new.
-  if (isAssistantReady.value) void connect()
+  if (isAssistantReady.value) void connect(false)
 })
 </script>
 
 <style scoped>
-.ai {
+.ai,
+.outcome {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--ds-gap-group);
 }
 
@@ -204,7 +254,7 @@ onMounted(() => {
   margin-bottom: 0;
 }
 
-.ai > .note {
+.ai .note {
   margin: 0;
 }
 
@@ -226,7 +276,8 @@ onMounted(() => {
   border-color: var(--ds-danger);
 }
 
-.outcome:empty {
+.outcome > div:empty,
+.outcome:has(> div:only-child:empty) {
   display: none;
 }
 
@@ -235,6 +286,7 @@ onMounted(() => {
 }
 
 .fix {
+  scroll-margin-top: var(--ds-gap-group);
   color: var(--ds-ink-2);
   font-size: var(--ds-text-sm);
 }
@@ -250,6 +302,9 @@ onMounted(() => {
 
 .model-trigger {
   display: flex;
+  min-height: 44px;
+  height: auto;
+  padding-block: 8px;
   align-items: center;
   justify-content: space-between;
   text-align: left;
@@ -257,11 +312,18 @@ onMounted(() => {
 }
 
 .model-trigger svg {
+  flex-shrink: 0;
   width: 12px;
   height: 12px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
+}
+
+@media (max-width: 640px) {
+  .connect {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .small {
@@ -286,6 +348,7 @@ onMounted(() => {
 }
 
 .model-item {
+  overflow-wrap: anywhere;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;

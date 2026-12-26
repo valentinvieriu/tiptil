@@ -32,6 +32,7 @@ export type CheckState =
   | 'checking'
   | 'verifying'
   | 'awaiting-consent'
+  | 'partial'
   | 'done'
   | 'cancelled'
   | 'error'
@@ -41,8 +42,9 @@ export interface PageSnapshot {
   state: CheckState
   // The names of the last search. Empty before the first one.
   names: string[]
-  // How many domains the search asked about.
+  // All selected combinations, including those a staged check skipped.
   requested: number
+  unchecked?: number
   results: DomainResult[]
   // Answers about every other name on the page.
   compared: DomainResult[]
@@ -168,6 +170,7 @@ const STATE_NOTES: Record<CheckState, string> = {
   checking: 'The check is still running. Call get_results again in a few seconds.',
   verifying: 'The registry lookups are still running. Call get_results again in a few seconds.',
   'awaiting-consent': 'The page waits for the visitor to agree to the registry lookups.',
+  partial: 'Some domains have not been checked. Run the search again to include every selected ending.',
   done: 'All results are in.',
   cancelled: 'The visitor stopped the check. Some endings were not checked.',
   error: 'The check stopped with an error.',
@@ -185,6 +188,7 @@ export interface Report {
   names?: string[]
   checked?: number
   requested?: number
+  unchecked?: number
   counts?: Partial<Record<ResultTone, number>>
   results?: ResultSummary[]
   ignored?: string[]
@@ -239,6 +243,7 @@ export const buildReport = (
     ...(snapshot.names.length > 1 ? { names: snapshot.names } : snapshot.names[0] ? { name: snapshot.names[0] } : {}),
     checked: snapshot.results.length,
     requested: snapshot.requested,
+    unchecked: snapshot.unchecked ?? Math.max(0, snapshot.requested - snapshot.results.length),
     counts,
     results,
     ...(snapshot.ignored.length ? { ignored: snapshot.ignored } : {}),

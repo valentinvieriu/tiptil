@@ -34,7 +34,9 @@ export const createWebMcpHost = (session: SearchSession, { block, group }: HostO
   // Every other answer on the page.
   const others = () => {
     const inSearch = new Set(session.results.value.map(result => result.domain))
-    return Array.from(checks.answers.values()).filter(({ domain }) => !inSearch.has(domain))
+    return Array.from(checks.answers.values()).filter(
+      ({ domain }) => !inSearch.has(domain) && !checks.isWaiting(domain),
+    )
   }
 
   const askable = (results: DomainResult[]) => results.filter(lookups.canAsk).map(result => result.domain)
@@ -44,6 +46,7 @@ export const createWebMcpHost = (session: SearchSession, { block, group }: HostO
       state: session.state.value,
       names: session.searched.value,
       requested: session.total.value,
+      unchecked: session.unchecked.value,
       results: session.results.value,
       compared: others(),
       ignored: session.linkIgnored.value,

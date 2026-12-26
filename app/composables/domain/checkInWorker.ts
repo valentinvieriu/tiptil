@@ -29,6 +29,7 @@ export const checkInWorker = (domains: string[], { onResult, signal, concurrency
       if (data.type === 'result') onResult(data.result)
       else finish(data.type === 'error' ? new Error(data.message) : undefined)
     }
-    worker.onerror = event => finish(new Error(event.message || 'The check failed.'))
+    worker.onerror = event =>
+      finish(new Error(event.message || 'Could not start the DNS check. Check your connection and try again.'))
     worker.postMessage({ domains, concurrency } satisfies DomainCheckRequest)
   })

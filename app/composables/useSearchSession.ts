@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import type { DomainResult } from '~/composables/domain/types'
 import { useNameChecks, type CheckOptions } from '~/composables/useNameChecks'
-import { useNameSheet } from '~/composables/useNameSheet'
+import { restoreRemoved, useNameSheet } from '~/composables/useNameSheet'
 import { useNaming } from '~/composables/useNaming'
 import { useRegistryLookups } from '~/composables/useRegistryLookups'
 import { findNameProblem, useSearchForm } from '~/composables/useSearchForm'
@@ -45,12 +45,14 @@ export const useSearchSession = () => {
   // Counts the searches, so that each becomes a step for the Back button.
   const searchId = ref(0)
 
-  const domains = computed(() => searched.value.flatMap(domainsOf))
+  const domains = computed(() => searched.value.flatMap(label => form.searchEndings.value.map(tld => label + tld)))
   const results = computed(() => answersOf(domains.value))
-  const isChecking = computed(() => domains.value.some(checks.isWaiting))
-  // A long list starts with a few endings, so only what was asked about counts.
-  const done = computed(() => domains.value.filter(domain => answers.has(domain) && !checks.isWaiting(domain)).length)
-  const total = computed(() => domains.value.filter(domain => answers.has(domain) || checks.isWaiting(domain)).length)
+  // A staged list is still running between its first and second batches.
+  const checkingList = ref<number>()
+  const isChecking = computed(() => checkingList.value === searchId.value || domains.value.some(checks.isWaiting))
+  const done = computed(() => results.value.length)
+  const total = computed(() => domains.value.length)
+  const unchecked = computed(() => domains.value.filter(domain => checks.getTone(domain) === 'skipped').length)
 
   // --- The open name ---
 
@@ -145,6 +147,10 @@ export const useSearchSession = () => {
     if (!task.signal.aborted) await suggestNames(session, task)
   })
 
+  watch(settings.isAssistantReady, enabled => {
+    if (!enabled) naming.stop()
+  })
+
   // --- Checks ---
 
   const checkError = ref('')
@@ -155,12 +161,15 @@ export const useSearchSession = () => {
   const track = async (check: (options: CheckOptions) => Promise<unknown>) => {
     checkError.value = ''
     wasCancelled.value = false
+    const id = searchId.value
     const stopper = new AbortController()
     running.add(stopper)
     try {
       await check({ signal: stopper.signal })
     } catch (error) {
-      checkError.value = error instanceof Error ? error.message : String(error)
+      if (!stopper.signal.aborted && searchId.value === id) {
+        checkError.value = error instanceof Error ? error.message : String(error)
+      }
     } finally {
       running.delete(stopper)
     }
@@ -180,19 +189,29 @@ export const useSearchSession = () => {
   // validation, or none of its endings is one tiptil checks.
   const linkInvalid = ref(false)
 
+  let submittedText = ''
+  const followSearch = (name: string) => {
+    form.fill({ name })
+    submittedText = name
+  }
   const beginSearch = (labels: string[]) => {
+    submittedText = form.name.value
+    wasCancelled.value = false
+    checkError.value = ''
+    form.useAllEndings()
     linkInvalid.value = false
     searched.value = labels
     searchId.value++
   }
 
   /** Searches for one name: a row on top, open, with every ending checked. */
-  const searchName = (label: string, again: CheckOptions['again'] = 'stale') => {
+  const searchName = (label: string, again: CheckOptions['again'] = 'stale', domain = '') => {
     const isOnSheet = sheet.has(label)
     beginSearch([label])
     shortlist.addRecent(label)
     sheet.addSearched([label])
-    open(label)
+    select(domain)
+    openName.value = label
     settleWithRegistry()
     if (isOnSheet) void jumpTo(`name-${label}`, 'nearest')
     return checkOpenName(again)
@@ -204,7 +223,14 @@ export const useSearchSession = () => {
     sheet.addSearched(labels)
     close()
     settleWithRegistry()
-    return track(options => sheet.checkListed(labels, { ...options, again }))
+    return checkList(labels, again)
+  }
+
+  const checkList = async (labels: string[], again?: CheckOptions['again']) => {
+    const id = searchId.value
+    checkingList.value = id
+    await track(options => sheet.checkListed(labels, { ...options, again }))
+    if (checkingList.value === id) checkingList.value = undefined
   }
 
   // The sheet shows an answer for each of these names.
@@ -225,7 +251,7 @@ export const useSearchSession = () => {
     const request = form.submit()
     if (!request) return
 
-    if (request.kind === 'name') return searchName(request.label, again)
+    if (request.kind === 'name') return searchName(request.label, again, request.domain)
     if (request.kind === 'list') return searchList(request.labels, again)
     close()
     if (settings.isAssistantReady.value) {
@@ -236,21 +262,22 @@ export const useSearchSession = () => {
 
     beginSearch(request.labels)
     const block = sheet.addBlock({ kind: 'words', text: request.text })
-    await track(options =>
-      sheet.compare(
-        request.labels.map(label => ({ name: label })),
-        undefined,
-        { ...options, block },
-      ),
+    sheet.addNames(
+      block,
+      request.labels.map(label => ({ label, group: '', why: '' })),
     )
+    await checkList(request.labels, again)
   }
 
   /** Opens the row of a name, for this domain or the best one, and checks the endings that have no answer. */
   const showName = async (label: string, domain = '') => {
     // The field follows, unless the visitor is writing something else.
-    if (sheet.has(form.label.value)) form.fill({ name: label })
+    if (!form.name.value.trim() || (form.name.value === submittedText && form.label.value)) followSearch(label)
     // With a list, the address keeps the list.
-    if (searched.value.length < 2) searched.value = [label]
+    if (searched.value.length < 2) {
+      if (!searched.value.includes(label)) form.useAllEndings()
+      searched.value = [label]
+    }
     open(label, domain)
     settleWithRegistry()
     await checkOpenName()
@@ -282,6 +309,9 @@ export const useSearchSession = () => {
     if (openName.value && !isOpenChecking.value) await checkOpenName('stale')
   }
 
+  /** Finish a whole search without sending the domains that already have answers. */
+  const finishSearch = () => track(options => checks.checkDomains(domains.value, options))
+
   /** Asks DNS about one domain again, for one that got no answer. */
   const checkOne = (domain: string) => track(options => checks.checkDomains([domain], { ...options, again: 'stale' }))
 
@@ -295,30 +325,62 @@ export const useSearchSession = () => {
     if (openName.value && !sheet.has(openName.value)) close()
   }
 
-  const removeName = (label: string): (() => void) => {
-    const before = searched.value
-    const undo = sheet.removeName(label)
-    forgetRemoved()
-    return () => {
-      undo()
-      searched.value = before
+  // Undo restores the field and the open domain unless the visitor has moved on.
+  const rememberSearch = () => {
+    const before = {
+      names: searched.value,
+      input: form.name.value,
+      submittedText,
+      open: openName.value,
+      domain: selected.value,
+    }
+    return (undo: () => void) => {
+      const after = {
+        id: searchId.value,
+        names: searched.value,
+        input: form.name.value,
+        open: openName.value,
+        domain: selected.value,
+      }
+      return () => {
+        undo()
+        if (searchId.value !== after.id || openName.value !== after.open || selected.value !== after.domain) return
+        const restored = restoreRemoved(before.names, after.names, searched.value).filter(sheet.has)
+        const complete = restored.join() === before.names.join()
+        const follow = form.name.value === after.input || form.name.value === submittedText
+        searched.value = restored
+        submittedText = complete ? before.submittedText : restored.join(', ')
+        if (follow) form.fill({ name: complete ? before.input : submittedText })
+        if (sheet.has(before.open)) open(before.open, before.domain)
+      }
     }
   }
 
-  const startOver = (): (() => void) => {
+  const removeName = (label: string): (() => void) => {
+    const restore = rememberSearch()
     const before = searched.value
+    const undo = sheet.removeName(label)
+    forgetRemoved()
+    if (
+      before.length !== searched.value.length &&
+      form.name.value === submittedText &&
+      (!form.isPhrase.value || form.labels.value.includes(label))
+    ) {
+      followSearch(searched.value.join(', '))
+    }
+    return restore(undo)
+  }
+
+  const startOver = (): (() => void) => {
+    const restore = rememberSearch()
     naming.stop()
     running.forEach(stopper => stopper.abort())
     const undo = sheet.clear()
     close()
-    beginSearch([])
     form.fill({ name: '' })
+    beginSearch([])
     linkIgnored.value = []
-    checkError.value = ''
-    return () => {
-      undo()
-      searched.value = before
-    }
+    return restore(undo)
   }
 
   // --- The sheet lasts as long as the tab ---
@@ -367,7 +429,7 @@ export const useSearchSession = () => {
     // A link holds names. It does not start the joining of words, or the AI model.
     const submitted = form.isPhrase.value ? null : form.submit()
     if (submitted?.kind === 'name') {
-      void searchName(submitted.label)
+      void searchName(submitted.label, 'stale', submitted.domain)
       if (request.verify) pendingVerify.value = 'all'
     } else if (submitted?.kind === 'list') void searchList(submitted.labels)
     else linkInvalid.value = true
@@ -384,10 +446,11 @@ export const useSearchSession = () => {
   useSearchLink(
     computed(() =>
       searched.value.length > 0
-        ? { names: searched.value, tlds: form.orderedEndings.value, search: searchId.value }
+        ? { names: searched.value, tlds: form.searchEndings.value, search: searchId.value }
         : null,
     ),
     openLink,
+    linkInvalid,
   )
 
   // --- Saved names ---
@@ -421,17 +484,25 @@ export const useSearchSession = () => {
     if (lookups.pending.value) return 'awaiting-consent'
     // A batch pauses between two questions, so no domain need be waiting right now.
     if (pendingVerify.value || lookups.isBusy.value) return 'verifying'
-    if (searched.value.length === 0) return 'idle'
-    return wasCancelled.value ? 'cancelled' : 'done'
+    if (searched.value.length === 0 || !total.value) return 'idle'
+    if (wasCancelled.value && unchecked.value) return 'cancelled'
+    return unchecked.value ? 'partial' : 'done'
   })
 
   // Said once when the check ends, and once when a batch of registry lookups
   // ends; the running count is not live.
   const announcement = computed(() => {
-    if (results.value.length === 0 || isChecking.value || lookups.isBatchRunning.value) return ''
+    if (!total.value || isChecking.value || lookups.isBatchRunning.value || linkInvalid.value) return ''
+    const status = checkError.value
+      ? 'Check failed.'
+      : state.value === 'cancelled'
+        ? 'Check stopped.'
+        : unchecked.value
+          ? 'Check incomplete.'
+          : 'Check finished.'
     const names = searched.value.length > 1 ? `${searched.value.length} names: ` : ''
     const notice = lookups.notice.value
-    return [`Check finished. ${names}${summarizeResults(results.value)}.`, notice?.title, notice?.body]
+    return [`${status} ${names}${summarizeResults(results.value, unchecked.value)}.`, notice?.title, notice?.body]
       .filter(Boolean)
       .join(' ')
   })
@@ -449,6 +520,8 @@ export const useSearchSession = () => {
     isChecking,
     total,
     done,
+    unchecked,
+    finishSearch,
     openName,
     selected,
     openResults,

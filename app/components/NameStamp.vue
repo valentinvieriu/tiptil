@@ -133,34 +133,32 @@ button.stamp:focus-visible {
   background-size: 4px 4px;
 }
 
-/* Nobody asked yet: only a dot. */
+/* The dot needs the ending beside it wherever there is no column heading. */
 .stamp.skipped {
   border-color: transparent;
+  color: var(--ds-ink-3);
   background: none;
-}
-
-.stamp.skipped .stamp-tld {
-  display: none;
 }
 
 .stamp.skipped::after {
   content: '';
-  width: 3px;
-  height: 3px;
+  position: absolute;
+  bottom: 1px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: var(--ds-pencil);
 }
 
 /* The head of the column says which ending it is. */
 @media (min-width: 1181px) {
-  .in-columns > .stamp.crossed .stamp-tld {
+  .in-columns > .stamp.crossed .stamp-tld,
+  .in-columns > .stamp.skipped .stamp-tld {
     visibility: hidden;
   }
-}
 
-@media (max-width: 1180px) {
-  .stamp.skipped {
-    display: none;
+  .in-columns > .stamp.skipped::after {
+    bottom: auto;
   }
 }
 </style>

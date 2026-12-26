@@ -22,7 +22,7 @@ It must never look like:
 - **Every removal has a way back.** Remove at once, without a question, and offer "Undo".
 - **One press, one Tab stop.** A row of marks is a toolbar: Tab goes to the next row, and the arrow keys go along it. When a pressed control disappears, move the focus to what took its place.
 - **Ask once.** After the visitor has agreed to something, do it. Do not make them press again for each result.
-- **An empty thing takes no space.** Saved names appear when there are some. AI is not mentioned to someone who has it switched off, except when they type a description.
+- **An empty thing takes no space.** Saved names appear when there are some. With AI switched off, the search previews the names it will send to DNS and leaves setup in Settings.
 - **Never overstate.** "Free" is "likely free" until the registry confirms it, and "none free" needs an answer for every ending. Show facts, never a score.
 
 | What the visitor chose | How long it lasts |
@@ -103,7 +103,9 @@ Do not add a fourth without a reason that you write down here. Where the pointer
 
 A row is one name, a column is one ending. The first 18 endings keep a column; with more than 20, the rest share one column per group. The head sticks to the top of the window. With several names, pressing a column head puts the names that are free there on top.
 
-Pressing a name or a mark opens the row. Below it, in one box, stand: one domain in full (the answer and the next step on the left, what tiptil asked on the right), the endings without a column of their own, and what the name needs next. At first it shows the best domain: free, or else the closest to it.
+Pressing a name or a mark opens the row. Below it, in one box, stand: one domain in full (the answer and the next step on the left, what tiptil asked on the right), the endings without a column of their own, and what the name needs next. A supported domain typed in full opens on that domain. A bare name opens on the best result, with a free ending first.
+
+A partial row says how many endings have answers. A notice above a list counts all combinations, including folded endings. It offers to finish the missing checks or retry a failed search. Removing a name and undoing a removal update the field only while the visitor has no new draft.
 
 | Mark | Meaning |
 | --- | --- |
@@ -113,15 +115,20 @@ Pressing a name or a mark opens the row. Below it, in one box, stand: one domain
 | Pencil strike | Taken. The ending is left out below a column head |
 | Strike with a blue tag, `$` or clock | Parked, for sale, expiring: it can still come to you |
 | Crossed out twice | Reserved by the registry |
-| Pale ink, a dot | Not answered yet, not asked |
+| Pale ink | Waiting for DNS |
+| Dot | Not checked. Without a column heading, the ending appears above the dot |
 
 The key under the sheet explains the marks that are on it, and only those. The same domain always gets the same loop.
 
 The line at the side of a group of names says how far the group goes. Its heading says what the names have in common, such as "Names like lumen".
 
-Names from the AI model are ordinary rows below a heading with the description, each with a few words on why it fits. While the model works, a strip shows its thoughts and "stop". It follows the newest line until the visitor scrolls back to read. Then one or two sentences name its favourite, and "what it thought" keeps the thoughts of every request.
+Names from the AI model are ordinary rows below a heading with the description, each with a few words on why it fits. While the model works, a strip shows its thoughts and "stop". It follows the newest line until the visitor scrolls back to read. Then one or two sentences name its favourite, and "what it thought" keeps the thoughts of every request. Sorting leaves progress and Stop in view. The order stays in effect until the visitor clears it or removes the column. A follow-up answer names its request.
+
+The search explains which words will go to public DNS. If the model cannot answer a description, the visitor can retry, open Settings or explicitly look up the previewed names.
 
 ## The side panel
+
+Ollama setup explains site access before Connect. Commands use the current site address and wrap beside their copy buttons. A new address stays separate from the active model until discovery finds a compatible model there. Show the outcome in view, including on a phone.
 
 One panel ([SidePanel.vue](./app/components/SidePanel.vue)) lies over the right side of the page. A view is a name in [panel.ts](./app/utils/panel.ts), and a title and a component in [PanelBody.vue](./app/components/PanelBody.vue).
 

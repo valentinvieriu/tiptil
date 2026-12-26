@@ -32,6 +32,10 @@ export const createResultCache = (ttlMs: number = CACHE_TTL_MS, now: () => numbe
       return cloneResult(entry.result)
     },
 
+    forget(domain: string) {
+      entries.delete(domain)
+    },
+
     // Storing a non-definitive result evicts any older definitive entry, so a
     // domain that just turned uncertain is re-checked next time.
     set(result: DomainResult, storedAt: number = now()) {

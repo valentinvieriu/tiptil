@@ -53,10 +53,6 @@
           </template>
         </template>
       </p>
-      <p v-else-if="offersAssistant" class="note">
-        {{ note }} For new names from a description,
-        <Button class="note-link" @click="openPanel({ name: 'settings' })">connect your own AI model</Button>.
-      </p>
       <p v-else-if="note" class="note">{{ note }}</p>
       <slot />
     </div>
@@ -68,7 +64,6 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch, type Compone
 import { useShortcut } from '@ui-sdk/vue/shortcuts'
 import type { PageSession } from '~/composables/useSearchSession'
 import { isDescription } from '~/utils/domainInput'
-import { openPanel } from '~/utils/panel'
 import { joinNames } from '~/utils/resultPresentation'
 import { isStateHash } from '~/utils/urlState'
 
@@ -90,10 +85,6 @@ const text = computed(() => name.value.trim().replace(/\s+/g, ' '))
 const isStart = computed(() => sheet.blocks.value.length === 0)
 // The AI model answers this text.
 const isSuggesting = computed(() => isPhrase.value && isAssistantReady.value)
-// The sheet has names for this text already.
-const isKnownPhrase = computed(() =>
-  sheet.blocks.value.some(block => block.kind !== 'name' && block.text === text.value),
-)
 
 const isFinding = computed(() => naming.running.value?.text === text.value && !naming.running.value.like)
 const isCheckingThis = computed(() => isChecking.value && searched.value.join() === labels.value.join())
@@ -110,21 +101,16 @@ const buttonText = computed(() => {
     : `check ${counted(count.value, 'ending')}`
 })
 
-const offersAssistant = computed(
-  () => isPhrase.value && !isAssistantReady.value && !isKnownPhrase.value && isDescription(name.value),
-)
-
 const note = computed(() => {
   if (count.value === 0) return 'Choose at least one ending.'
   if (form.note.value) return form.note.value
   if (isPhrase.value) {
-    if (isKnownPhrase.value) return ''
     if (!isAssistantReady.value) {
-      return `A name has no spaces, so tiptil checks ${joinNames(labels.value)}. For separate names, put a comma between them.`
+      return `tiptil will look up ${joinNames(labels.value)} through public DNS. For separate names, put a comma between them.`
     }
     return isDescription(name.value) || labels.value.length === 0
-      ? 'You get names that fit. Each one is checked before you see it.'
-      : `${joinNames(labels.value)} ${labels.value.length === 1 ? 'is' : 'are'} checked first.`
+      ? 'Your description goes to your model. Suggested names are checked through public DNS.'
+      : `${joinNames(labels.value)} ${labels.value.length === 1 ? 'is' : 'are'} checked through public DNS first.`
   }
   return isStart.value && !isList.value
     ? 'One name, or several with commas between them. Nothing goes into a domain shop’s search box.'

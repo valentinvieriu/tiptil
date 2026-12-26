@@ -43,11 +43,24 @@
 
     <SheetPreview v-if="blocks.length === 0" :session="session" />
     <template v-else>
+      <PageNotice v-if="showSearchNotice" :tone="checkError ? 'danger' : undefined">
+        <strong v-if="checkError">{{ checkError }}</strong>
+        <strong v-else-if="wasCancelled">You stopped the check.</strong>
+        {{ done }} of {{ total }} {{ total === 1 ? 'domain' : 'domains' }} checked.
+        <template #action>
+          <Button v-if="isChecking" class="tt-link" @click="session.stop()">stop</Button>
+          <Button :hidden="isChecking" class="tt-link" @click="session.finishSearch">
+            {{ checkError ? 'retry search' : 'look up the rest' }}
+          </Button>
+        </template>
+      </PageNotice>
+
       <template v-if="sortedBy">
         <p class="sorted">
           <span>Names with a free <strong class="mono">{{ sortedBy }}</strong> first.</span>
           <Button class="tt-link" @click="sortedBy = ''">usual order</Button>
         </p>
+        <SuggestedNames v-if="report" :session="session" :block="report" report-only />
         <NameRow v-for="name in sorted" :key="name.label" :session="session" :label="name.label" :why="name.why" flat />
       </template>
       <template v-for="block in topBlocks" v-else :key="block.id">
@@ -59,7 +72,7 @@
         <MarkLegend :tones="tones" />
         <div class="sheet-actions">
           <Button class="tt-link" @click="openPanel({ name: 'how' })">what the marks mean</Button>
-          <Button class="tt-link" @click="copyLink">
+          <Button v-if="linked.length" class="tt-link" @click="copyLink">
             copy a link to {{ linked.length === 1 ? 'this name' : `${linked.length} names` }}
           </Button>
           <Button class="tt-link" @click="emit('start-over')">start over</Button>
@@ -72,6 +85,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { toast } from '@ui-sdk/vue/toast'
+import type { NamesBlock } from '~/composables/useNameSheet'
 import type { PageSession } from '~/composables/useSearchSession'
 import { MAX_LISTED_NAMES } from '~/config/appConfig'
 import { isPanelOpen, openPanel, togglePanel } from '~/utils/panel'
@@ -84,7 +98,17 @@ const emit = defineEmits<{ 'start-over': [] }>()
 
 const { blocks, labels, layout } = props.session.sheet
 const { endings, orderedEndings } = props.session.form
-const { state, searchId, naming, checks } = props.session
+const { state, naming, checks, done, total, isChecking, wasCancelled, checkError, unchecked, openName, searched } =
+  props.session
+
+// A closed row has no notices or controls of its own.
+const showSearchNotice = computed(
+  () =>
+    total.value > 0 &&
+    !props.session.linkInvalid.value &&
+    (searched.value.length > 1 || !searched.value.includes(openName.value)) &&
+    (isChecking.value || checkError.value || unchecked.value > 0),
+)
 
 // Names like another one stand under the row of that name.
 const topBlocks = computed(() => blocks.value.filter(block => block.kind === 'name' || !block.like))
@@ -97,8 +121,20 @@ const columnWidths = computed(
 // --- Which of my names is free with .com? ---
 
 const sortedBy = ref('')
-// A new search, or new ideas, want to be seen on top.
-watch([searchId, naming.running], () => (sortedBy.value = ''))
+// Sorting only moves rows. Keep the current request, its Stop button and its answer.
+const latest = ref<number>()
+watch(
+  naming.running,
+  block => {
+    if (block) latest.value = block.id
+  },
+  { immediate: true },
+)
+const report = computed(
+  () =>
+    blocks.value.find((block): block is NamesBlock => block.kind === 'ideas' && block.id === latest.value) ??
+    blocks.value.find((block): block is NamesBlock => block.kind === 'ideas'),
+)
 watch([labels, () => layout.value.columns], ([names, columns]) => {
   if (names.length < 2 || !columns.includes(sortedBy.value)) sortedBy.value = ''
 })
@@ -113,7 +149,14 @@ const rank = (tone: BoardTone): number => {
 
 const sorted = computed(() =>
   blocks.value
-    .flatMap(block => (block.kind === 'name' ? [{ label: block.label, why: '' }] : block.names))
+    .flatMap(block => {
+      if (block.kind === 'name') return [{ label: block.label, why: '' }]
+      // The report keeps the unavailable names as links, just as it does in the usual order.
+      if (block.id !== report.value?.id) return block.names
+      return block.names.filter(
+        ({ label }) => label === openName.value || props.session.sheet.suggestionState(label) === 'show',
+      )
+    })
     .map(name => ({ ...name, rank: rank(checks.getTone(`${name.label}${sortedBy.value}`)) }))
     .sort((a, b) => a.rank - b.rank),
 )
@@ -122,7 +165,8 @@ const sorted = computed(() =>
 
 const tones = computed(() => {
   const present = new Set(labels.value.flatMap(label => orderedEndings.value.map(tld => checks.getTone(label + tld))))
-  return [...GUIDE_TONES, ...RESULT_TONES.filter(tone => !GUIDE_TONES.includes(tone))].filter(tone => present.has(tone))
+  const ordered = [...GUIDE_TONES, ...RESULT_TONES.filter(tone => !GUIDE_TONES.includes(tone)), 'skipped' as const]
+  return ordered.filter(tone => present.has(tone))
 })
 
 const linked = computed(() => labels.value.slice(0, MAX_LISTED_NAMES))

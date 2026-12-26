@@ -48,8 +48,9 @@ export const countTones = (tones: BoardTone[]): Tally => ({
  */
 export const describeTally = ({ free, unsure, waiting, skipped, total }: Tally): string => {
   const asked = total - skipped
-  if (waiting > 0) return `${asked - waiting} of ${asked}`
+  if (waiting > 0) return `${asked - waiting} of ${total}`
   if (asked === 0) return 'not checked'
+  if (skipped > 0) return `${asked} of ${total} checked`
   if (free > 0) return `${free} free`
   return unsure > 0 ? `${unsure} unsure` : 'none free'
 }
@@ -58,16 +59,17 @@ export const describeTally = ({ free, unsure, waiting, skipped, total }: Tally):
 const WORTH_NAMING: ResultTone[] = ['expiring', 'forsale', 'parked']
 
 /** "8 free, 2 unsure, 9 taken (1 for sale)", for the details of a name and for screen readers. */
-export const summarizeResults = (results: DomainResult[]): string => {
+export const summarizeResults = (results: DomainResult[], unchecked = 0): string => {
   const { free, unclear, taken } = groupResults(results)
   const worth = WORTH_NAMING.flatMap(tone => {
     const count = taken.filter(result => getResultTone(result) === tone).length
     return count ? [`${count} ${TONE_LABELS[tone]}`] : []
   })
   return [
-    free.length ? `${free.length} free` : unclear.length ? '' : 'none free',
+    free.length ? `${free.length} free` : unclear.length || unchecked || !taken.length ? '' : 'none free',
     unclear.length ? `${unclear.length} unsure` : '',
     taken.length ? `${taken.length} taken${worth.length ? ` (${worth.join(', ')})` : ''}` : '',
+    unchecked ? `${unchecked} not checked` : '',
   ]
     .filter(Boolean)
     .join(', ')

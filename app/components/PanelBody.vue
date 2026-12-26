@@ -18,9 +18,10 @@
     <SettingsForm v-else />
   </div>
   <!-- The panel can cover the page's own button. -->
-  <footer v-if="view.name === 'endings' && skipped > 0" class="panel-foot">
-    <Button class="tt-btn tt-btn-ink" data-agent-hidden @click="rerun()">
-      check {{ skipped }} more {{ skipped === 1 ? 'ending' : 'endings' }}
+  <footer v-if="view.name === 'endings' && (remaining > 0 || skipped > 0)" class="panel-foot">
+    <Button class="tt-btn tt-btn-ink" data-agent-hidden @click="remaining ? session.finishSearch() : rerun()">
+      <template v-if="remaining">look up {{ remaining }} more {{ remaining === 1 ? 'domain' : 'domains' }}</template>
+      <template v-else>look up {{ skipped }} more {{ skipped === 1 ? 'ending' : 'endings' }}</template>
     </Button>
   </footer>
 </template>
@@ -36,7 +37,8 @@ const props = defineProps<{
 }>()
 
 const { endings } = props.session.form
-const { skipped, rerun } = props.session
+const { skipped, rerun, isChecking, unchecked, searched } = props.session
+const remaining = computed(() => (searched.value.length > 1 && !isChecking.value ? unchecked.value : 0))
 
 // Each request to the AI model, oldest first.
 const thoughtful = computed(() => {

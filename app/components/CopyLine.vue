@@ -1,14 +1,14 @@
 <template>
   <div class="copy-line">
     <code class="mono">{{ text }}</code>
-    <Button class="tt-link" @click="copy">copy</Button>
+    <Button class="tt-link" :aria-label="label" @click="copy">copy</Button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { toast } from '@ui-sdk/vue/toast'
 
-const props = defineProps<{ text: string }>()
+const props = defineProps<{ text: string; label: string }>()
 
 const copy = async () => {
   try {
@@ -35,8 +35,9 @@ const copy = async () => {
 }
 
 .copy-line code {
-  overflow-x: auto;
+  min-width: 0;
   font-size: var(--ds-text-xs);
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>

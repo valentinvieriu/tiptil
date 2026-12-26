@@ -79,6 +79,20 @@ export interface CompareOptions {
   group?: (label: string) => string
 }
 
+// Put each removed item before its old neighbour, leaving later additions and
+// removals alone. The field, the sheet and a group of suggestions use the same order.
+export const restoreRemoved = <T>(before: T[], kept: T[], current: T[]): T[] => {
+  const next = [...current]
+  let index = next.length
+  for (let i = before.length - 1; i >= 0; i--) {
+    const item = before[i]!
+    const at = next.indexOf(item)
+    if (at >= 0) index = at
+    else if (!kept.includes(item)) next.splice(index, 0, item)
+  }
+  return next
+}
+
 /**
  * The sheet: every name of this visit is a row, and every chosen ending a
  * column. It does not matter whether the visitor typed a name, the AI model
@@ -90,9 +104,9 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
   let lastId = 0
 
   const layout = computed(() => splitColumns(form.endings.value))
-  const labels = computed(() =>
-    blocks.value.flatMap(block => (block.kind === 'name' ? [block.label] : block.names.map(({ label }) => label))),
-  )
+  const labelsOf = (block: SheetBlock) =>
+    block.kind === 'name' ? [block.label] : block.names.map(({ label }) => label)
+  const labels = computed(() => blocks.value.flatMap(labelsOf))
   const has = (label: string): boolean => labels.value.includes(label)
 
   /** Gives each name a row of its own on top, in this order, unless it is on the sheet already. */
@@ -101,48 +115,58 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
     if (added.length > 0) blocks.value = [...added, ...blocks.value]
   }
 
-  /** Remembers the rows. Calling the result brings them back, under the ones added since. */
-  const remember = (): (() => void) => {
-    const before = blocks.value.map(block => ({ block, names: block.kind === 'name' ? [] : block.names }))
-    const known = new Set(before.map(({ block }) => (block.kind === 'name' ? block.label : block.id)))
+  /** Undo only the rows removed by this action. Other removals may still have an Undo on screen. */
+  const remove = (change: () => void): (() => void) => {
+    const before = blocks.value
+    const groups = before.flatMap(block => (block.kind === 'name' ? [] : [{ block, names: block.names }]))
+    const all = labels.value
+    change()
+    const kept = blocks.value
+    const removed = new Set(all.filter(label => !has(label)))
     return () => {
-      for (const { block, names } of before) if (block.kind !== 'name') block.names = names
-      blocks.value = [
-        ...blocks.value.filter(block => !known.has(block.kind === 'name' ? block.label : block.id)),
-        ...before.map(({ block }) => block),
-      ]
+      // If the visitor searched for the same name again, keep just one row.
+      const standalone = new Set(
+        before.flatMap(block => (block.kind === 'name' && removed.has(block.label) ? [block.label] : [])),
+      )
+      const current = blocks.value.filter(block => block.kind !== 'name' || !standalone.has(block.label))
+      const shown = new Set(current.flatMap(labelsOf))
+      for (const { block, names } of groups) {
+        const keptNames = names.filter(name => !removed.has(name.label) || shown.has(name.label))
+        block.names = restoreRemoved(names, keptNames, current.includes(block) ? block.names : [])
+      }
+      blocks.value = restoreRemoved(before, kept, current).filter(
+        block =>
+          current.includes(block) ||
+          (block.kind === 'name' ? !shown.has(block.label) : block.names.length || block.run),
+      )
     }
   }
 
   /** Without the names that are like one that is gone, and the names like those. */
   const dropOrphans = (all: SheetBlock[]): SheetBlock[] => {
-    const present = new Set(
-      all.flatMap(block => (block.kind === 'name' ? [block.label] : block.names.map(({ label }) => label))),
-    )
+    const present = new Set(all.flatMap(labelsOf))
     const kept = all.filter(block => block.kind === 'name' || !block.like || present.has(block.like))
     return kept.length === all.length ? kept : dropOrphans(kept)
   }
 
   /** Takes a name off the sheet, with the names that are like it. Returns the way back. */
-  const removeName = (label: string): (() => void) => {
-    const undo = remember()
-    for (const block of blocks.value) {
-      if (block.kind !== 'name') block.names = block.names.filter(name => name.label !== label)
-    }
-    blocks.value = dropOrphans(
-      blocks.value.filter(block =>
-        block.kind === 'name' ? block.label !== label : block.names.length > 0 || block.run,
-      ),
-    )
-    return undo
-  }
+  const removeName = (label: string) =>
+    remove(() => {
+      for (const block of blocks.value) {
+        if (block.kind !== 'name') block.names = block.names.filter(name => name.label !== label)
+      }
+      blocks.value = dropOrphans(
+        blocks.value.filter(block =>
+          block.kind === 'name' ? block.label !== label : block.names.length > 0 || block.run,
+        ),
+      )
+    })
 
   /** Empties the sheet. Returns the way back. */
-  const clear = (): (() => void) => {
-    const undo = remember()
-    blocks.value = []
-    return undo
-  }
+  const clear = () =>
+    remove(() => {
+      blocks.value = []
+    })
 
   /** Puts blocks back, such as those from before a reload. */
   const restore = (saved: SheetBlock[]) => {
@@ -181,6 +205,14 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
     )
   }
 
+  /** The flat and grouped views should present the same suggestions. */
+  const suggestionState = (label: string): 'show' | 'wait' | 'hopeless' => {
+    const tones = form.orderedEndings.value.map(tld => checks.getTone(label + tld)).filter(tone => tone !== 'skipped')
+    if (tones.some(isFreeTone)) return 'show'
+    if (tones.includes('pending')) return 'wait'
+    return !tones.length || tones.some(tone => tone === 'unclear' || tone === 'error') ? 'show' : 'hopeless'
+  }
+
   const hasFreeEnding = (label: string, endings: string[]): boolean =>
     endings.some(tld => isFreeTone(checks.getTone(`${label}${tld}`)))
 
@@ -199,19 +231,24 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
    * Checks each name with a few endings, and then those with a free one with the
    * other columns too. Resolves after the first step; `rest` is the second.
    */
-  const checkInSteps = async (names: string[], endings: string[], options: CheckOptions) => {
+  const checkInSteps = async (
+    names: string[],
+    endings: string[],
+    options: CheckOptions,
+    selected = layout.value.columns,
+  ) => {
     await checks.checkDomains(expand(names, endings), options)
     const promising = names.filter(label => hasFreeEnding(label, endings))
-    return { rest: checks.checkDomains(expand(promising, layout.value.columns), { signal: options.signal }) }
+    return { rest: checks.checkDomains(expand(promising, selected), { signal: options.signal }) }
   }
 
   /** Checks names that the visitor listed: with every column at once, unless the list is long. */
   const checkListed = async (names: string[], options: CheckOptions) => {
-    const { columns } = layout.value
-    if (names.length * columns.length <= MAX_DOMAINS_AT_ONCE) {
-      return checks.checkDomains(expand(names, columns), options)
+    const endings = form.orderedEndings.value
+    if (options.again === 'all' || names.length * endings.length <= MAX_DOMAINS_AT_ONCE) {
+      return checks.checkDomains(expand(names, endings), options)
     }
-    const { rest } = await checkInSteps(names, firstEndings(), options)
+    const { rest } = await checkInSteps(names, firstEndings(), options, endings)
     await rest
   }
 
@@ -246,7 +283,7 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
     if (outcome.labels.length === 0 || signal?.aborted) return outcome
 
     // An ending needs a column to be seen.
-    form.addEndings(outcome.endings)
+    form.addComparedEndings(outcome.endings)
     addNames(block ?? comparedBlock(), added)
     const { rest } = await checkInSteps(outcome.labels, outcome.endings, { signal })
     rest.catch(() => {
@@ -261,12 +298,14 @@ export const useNameSheet = ({ checks, form }: { checks: NameChecks; form: Searc
     labels,
     has,
     addSearched,
+    addNames,
     addBlock,
     removeBlock,
     removeName,
     clear,
     restore,
     firstEndings,
+    suggestionState,
     checkListed,
     compare,
   }

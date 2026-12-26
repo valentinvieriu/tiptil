@@ -86,23 +86,37 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     } else if (block.run) block.run.answer = ''
   }
 
+  /** Repeat the failed request, including the particular follow-up that failed. */
+  const retry = (block: NamesBlock) => {
+    const asked = block.run?.asked
+    if (asked && Object.hasOwn(MORE_NAMES, asked)) return more(block, asked as MoreNames)
+    if (block.like) return like(block, block.like)
+    return first(block)
+  }
+
+  const first = (block: NamesBlock) => run(block, FIRST_NAMES, `The visitor typed: "${block.text}"`, () => '')
+
   /** Names for a text such as "a quiet backup tool for hobby developers". */
   const suggest = async (text: string) => {
-    const known = sheet.blocks.value.find(block => block.kind === 'ideas' && !block.like && block.text === text)
-    if (known) return more(known as NamesBlock, 'more names')
+    const known = sheet.blocks.value.find(
+      (block): block is NamesBlock => block.kind === 'ideas' && !block.like && block.text === text,
+    )
+    if (known) return known.run?.problem ? retry(known) : more(known, 'more names')
 
     const block = sheet.addBlock({ kind: 'ideas', text, run: newRun(FIRST_NAMES) })
-    const own = joinWords(text).map(name => ({ name }))
-    const checkOwn = () => sheet.compare(own, undefined, { block, group: () => OWN_WORDS })
-    // Two or three words can be the name already, so these come first.
-    if (!isDescription(text)) void checkOwn()
-    await run(block, FIRST_NAMES, `The visitor typed: "${text}"`, () => '')
-    if (block.run?.problem && block.names.length === 0) await checkOwn()
+    // Only the names previewed before submission go to DNS automatically.
+    if (!isDescription(text)) {
+      const own = joinWords(text).map(name => ({ name }))
+      void sheet.compare(own, undefined, { block, group: () => OWN_WORDS }).catch(() => {
+        // The rows stay on the sheet as unchecked and can be opened to retry.
+      })
+    }
+    await first(block)
   }
 
   /** Names close to one that is mostly taken, and names with the same feel. */
+  const groupLike = (label: string) => (name: string) => (plain(name).includes(plain(label)) ? CLOSE_NAMES : SAME_FEEL)
   const suggestLike = async (label: string, free: string[]) => {
-    const group = (name: string) => (plain(name).includes(plain(label)) ? CLOSE_NAMES : SAME_FEEL)
     const known = sheet.blocks.value.find(block => block.kind === 'ideas' && block.like === label)
     if (known) return more(known as NamesBlock, 'more names')
 
@@ -110,13 +124,19 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     const variations = getVariations(label)
       .slice(0, 3)
       .map(name => ({ name }))
-    void sheet.compare(variations, undefined, { block, group })
-    const still = free.length ? `Only these endings are free: ${free.slice(0, 6).join(', ')}.` : 'No ending is free.'
+    void sheet.compare(variations, undefined, { block, group: groupLike(label) }).catch(() => {
+      // Opening the unchecked rows can retry the lookup.
+    })
+    await like(block, label, free)
+  }
+
+  const like = async (block: NamesBlock, label: string, free: string[] = []) => {
+    const still = free.length ? `Likely free endings include ${free.slice(0, 6).join(', ')}.` : ''
     await run(
       block,
       FIRST_NAMES,
-      `The visitor wants the name "${label}", but most endings are taken. ${still} Suggest about 5 names that keep "${label}" or change it a little, and about 5 other names with the same feel.`,
-      group,
+      `The visitor wants the name "${label}", and wants alternatives. ${still} Suggest about 5 names that keep "${label}" or change it a little, and about 5 other names with the same feel.`,
+      groupLike(label),
     )
   }
 
@@ -126,7 +146,7 @@ export const useNaming = (sheet: NameSheet, askModel: (task: NamingTask) => Prom
     await run(block, what, `The visitor looks for ${about} and saw your first ones. ${MORE_NAMES[what]}`, () => what)
   }
 
-  return { running, isBusy, isRunning, stop, suggest, suggestLike, more }
+  return { running, isBusy, isRunning, stop, retry, suggest, suggestLike, more }
 }
 
 export type Naming = ReturnType<typeof useNaming>

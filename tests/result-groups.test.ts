@@ -47,9 +47,9 @@ test('"none free" needs an answer for every ending', () => {
   assert.equal(tally('taken', 'parked', 'reserved'), 'none free')
   assert.equal(tally('taken', 'unclear', 'error'), '2 unsure')
   assert.equal(tally('free', 'confirmed', 'unclear', 'taken'), '2 free')
-  assert.equal(tally('free', 'pending', 'taken', 'skipped'), '2 of 3')
+  assert.equal(tally('free', 'pending', 'taken', 'skipped'), '2 of 4')
   assert.equal(tally('skipped', 'skipped'), 'not checked')
-  assert.equal(tally('skipped', 'taken'), 'none free')
+  assert.equal(tally('skipped', 'taken'), '1 of 2 checked')
 })
 
 test('the summary counts by what to do next, and names the taken ones that can still come free', () => {
@@ -64,6 +64,8 @@ test('the summary counts by what to do next, and names the taken ones that can s
     ]),
     '1 free, 1 unsure, 3 taken (1 for sale, 1 parked)',
   )
+  assert.equal(summarizeResults([]), '')
+  assert.equal(summarizeResults([taken()], 1), '1 taken, 1 not checked')
   assert.equal(summarizeResults([taken()]), 'none free, 1 taken')
   assert.equal(summarizeResults([make(), taken()]), '1 unsure, 1 taken')
 })
